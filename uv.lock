@@ -1475,10 +1475,16 @@ version = "0.1.0"
 source = { editable = "packages/assistant" }
 dependencies = [
     { name = "objhist-core" },
+    { name = "objhist-tracking" },
+    { name = "pydantic" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "objhist-core", editable = "packages/core" }]
+requires-dist = [
+    { name = "objhist-core", editable = "packages/core" },
+    { name = "objhist-tracking", editable = "packages/tracking" },
+    { name = "pydantic", specifier = ">=2.10,<3" },
+]
 
 [[package]]
 name = "objhist-core"

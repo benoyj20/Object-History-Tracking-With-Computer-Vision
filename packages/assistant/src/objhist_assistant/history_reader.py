@@ -1,0 +1,279 @@
+"""Read-only answers about the counting history, for the assistant's tools.
+
+The history is opened with SQLite's read-only mode, so nothing here can change it, and every
+query is fixed and parameterized. A `HistoryReader` is bound to one resolved preset: it reads
+that preset's tracker runs, their sessions' photos, and their class-count events once, when it
+is created, and answers from that snapshot. Runs added to the history later are seen only by a
+new reader.
+
+Snapshots are sparse, so a change is never reported at one instant: each one lies between the
+last photo that showed the old count and the first that showed the new one. Between sessions,
+and after the last photo, nothing was observed; answers say "as of" the photo they rest on.
+Times are given in each photo's own UTC offset.
+"""
+
+import sqlite3
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Literal
+
+from objhist_assistant.presets import ResolvedPreset
+
+REQUIRED_SCHEMA_VERSION = 4
+"""Migration `0004_class_count_events` added the counting tracker's events."""
+
+
+class HistoryReaderError(RuntimeError):
+    """The history cannot be read as the assistant needs."""
+
+
+@dataclass(frozen=True)
+class Photo:
+    frame_id: str
+    session_id: str
+    captured_at: datetime
+    """Timezone-aware, in the photo's own UTC offset."""
+
+
+@dataclass(frozen=True)
+class CountChange:
+    session_id: str
+    class_name: str
+    change: Literal["added", "removed", "present_at_first_photo"]
+    count_before: int
+    count_after: int
+    happened_after: Photo | None
+    """The last photo with `count_before`; None when the items were already in the session's
+    first photo, so their placement time is unknown."""
+    happened_by: Photo
+    """The first photo with `count_after`."""
+
+
+@dataclass(frozen=True)
+class SessionSummary:
+    session_id: str
+    photo_count: int
+    first_photo: Photo
+    last_photo: Photo
+
+
+CountsStatus = Literal["within_session", "after_session_end", "before_first_photo"]
+
+
+@dataclass(frozen=True)
+class CountsAt:
+    status: CountsStatus
+    """`within_session`: the time falls inside a session's photos. `after_session_end`: it falls
+    after a session's last photo, before any later one, so the counts are as of that photo and
+    nothing since was observed. `before_first_photo`: before any photo; nothing is known."""
+    as_of: Photo | None
+    """The last photo at or before the time; None for `before_first_photo`."""
+    counts: dict[str, int]
+    """Confirmed count per class as of `as_of`; classes with none are left out."""
+    changes_in_progress: tuple[CountChange, ...]
+    """Changes whose interval contains the time, so the count at that moment is uncertain."""
+    next_photo: Photo | None
+    """The first photo after the time, if any."""
+
+
+@dataclass(frozen=True)
+class EventPage:
+    events: tuple[CountChange, ...]
+    truncated: bool
+    """More events matched than were returned."""
+
+
+def open_history_readonly(path: Path) -> sqlite3.Connection:
+    """Open the history at `path` read-only and check it has the counting tracker's tables."""
+    if not path.is_file():
+        raise HistoryReaderError(
+            f"no history at {path}; create one with python -m objhist_tracking.import_detections"
+        )
+    connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        row = connection.execute("SELECT max(version) FROM schema_migrations").fetchone()
+    except sqlite3.DatabaseError as error:
+        connection.close()
+        raise HistoryReaderError(f"{path} is not a usable history: {error}") from error
+    version = row[0] if row else None
+    if version is None or version < REQUIRED_SCHEMA_VERSION:
+        connection.close()
+        raise HistoryReaderError(
+            f"{path} is at schema version {version}, but the assistant needs "
+            f"{REQUIRED_SCHEMA_VERSION} (class-count events); run "
+            "python -m objhist_tracking.count_session on it first"
+        )
+    return connection
+
+
+class HistoryReader:
+    """Answers about the sessions and runs that one resolved preset selects."""
+
+    def __init__(self, connection: sqlite3.Connection, resolved: ResolvedPreset) -> None:
+        self._connection = connection
+        self.resolved = resolved
+        self._run_by_session = {run.session_id: run for run in resolved.runs}
+        self._photos = self._load_photos()
+        """Every photo of the covered sessions the preset's detector processed, by time."""
+        self._photos_by_id = {photo.frame_id: photo for photo in self._photos}
+        self._changes = self._load_changes()
+        """Every class-count event of the preset's runs, by the time it was confirmed."""
+
+    # Queries --------------------------------------------------------------------------------
+
+    def sessions(self) -> tuple[SessionSummary, ...]:
+        by_session: dict[str, list[Photo]] = defaultdict(list)
+        for photo in self._photos:
+            by_session[photo.session_id].append(photo)
+        return tuple(
+            SessionSummary(session_id, len(photos), photos[0], photos[-1])
+            for session_id, photos in sorted(
+                by_session.items(), key=lambda item: item[1][0].captured_at
+            )
+        )
+
+    def class_names(self) -> tuple[str, ...]:
+        """Every class any covered session ever counted."""
+        return tuple(sorted({change.class_name for change in self._changes}))
+
+    def counts_at(self, at: datetime | None) -> CountsAt:
+        """Confirmed counts per class at `at` (timezone-aware), or as of the latest photo."""
+        if not self._photos:
+            return CountsAt("before_first_photo", None, {}, (), None)
+        if at is None:
+            at = self._photos[-1].captured_at
+        _require_aware(at)
+        earlier = [photo for photo in self._photos if photo.captured_at <= at]
+        later = [photo for photo in self._photos if photo.captured_at > at]
+        next_photo = later[0] if later else None
+        if not earlier:
+            return CountsAt("before_first_photo", None, {}, (), next_photo)
+        as_of = earlier[-1]
+        session_changes = [c for c in self._changes if c.session_id == as_of.session_id]
+        counts: dict[str, int] = {}
+        for change in session_changes:
+            if change.happened_by.captured_at <= as_of.captured_at:
+                counts[change.class_name] = change.count_after
+        in_progress = tuple(
+            change
+            for change in session_changes
+            if change.happened_after is not None
+            and change.happened_after.captured_at <= at < change.happened_by.captured_at
+        )
+        within = at == as_of.captured_at or (
+            next_photo is not None and next_photo.session_id == as_of.session_id
+        )
+        return CountsAt(
+            "within_session" if within else "after_session_end",
+            as_of,
+            {name: count for name, count in sorted(counts.items()) if count > 0},
+            in_progress,
+            next_photo,
+        )
+
+    def class_events(
+        self,
+        class_name: str | None = None,
+        session_id: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int = 100,
+    ) -> EventPage:
+        """Count changes, oldest first, optionally for one class or session, and only those
+        whose interval overlaps `start`..`end` (both timezone-aware, both optional)."""
+        for bound in (start, end):
+            if bound is not None:
+                _require_aware(bound)
+        matching = [
+            change
+            for change in self._changes
+            if (class_name is None or change.class_name == class_name)
+            and (session_id is None or change.session_id == session_id)
+            and (end is None or _interval_start(change) <= end)
+            and (start is None or change.happened_by.captured_at >= start)
+        ]
+        return EventPage(tuple(matching[:limit]), len(matching) > limit)
+
+    def latest_photo_detections(self) -> tuple[Photo, dict[str, int]] | None:
+        """The latest photo and how many boxes of each class the detector found in it, at the
+        run's confidence threshold. One photo's detections can miss or double-count objects."""
+        if not self._photos:
+            return None
+        photo = self._photos[-1]
+        run = self._run_by_session[photo.session_id]
+        rows = self._connection.execute(
+            "SELECT class_name, count(*) FROM detections "
+            "WHERE frame_id = ? AND detector_version = ? AND confidence >= ? "
+            "GROUP BY class_name ORDER BY class_name",
+            (photo.frame_id, self.resolved.preset.detector_version, run.confidence_threshold),
+        ).fetchall()
+        return photo, {name: count for name, count in rows}
+
+    # Loading --------------------------------------------------------------------------------
+
+    def _load_photos(self) -> tuple[Photo, ...]:
+        if not self._run_by_session:
+            return ()
+        placeholders = ", ".join("?" for _ in self._run_by_session)
+        rows = self._connection.execute(
+            "SELECT f.frame_id, f.session_id, f.captured_at_utc, f.utc_offset_seconds "
+            "FROM frames f JOIN processed_frames p ON p.frame_id = f.frame_id "
+            f"WHERE p.detector_version = ? AND f.session_id IN ({placeholders}) "
+            "ORDER BY f.captured_at_utc",
+            (self.resolved.preset.detector_version, *self._run_by_session),
+        ).fetchall()
+        return tuple(_photo(*row) for row in rows)
+
+    def _load_changes(self) -> tuple[CountChange, ...]:
+        run_ids = self.resolved.tracker_run_ids
+        if not run_ids:
+            return ()
+        placeholders = ", ".join("?" for _ in run_ids)
+        rows = self._connection.execute(
+            "SELECT r.session_id, e.class_name, e.event_type, e.count_before, e.count_after, "
+            "e.frame_before_id, e.frame_after_id "
+            "FROM class_count_events e JOIN tracker_runs r USING (tracker_run_id) "
+            f"WHERE e.tracker_run_id IN ({placeholders}) ORDER BY e.event_id",
+            run_ids,
+        ).fetchall()
+        changes = []
+        for session_id, class_name, event_type, before, after, before_id, after_id in rows:
+            happened_by = self._known_photo(after_id)
+            happened_after = None if before_id is None else self._known_photo(before_id)
+            change = event_type if before_id is not None else "present_at_first_photo"
+            changes.append(
+                CountChange(
+                    session_id, class_name, change, before, after, happened_after, happened_by
+                )
+            )
+        changes.sort(key=lambda c: (c.happened_by.captured_at, c.session_id, c.class_name))
+        return tuple(changes)
+
+    def _known_photo(self, frame_id: str) -> Photo:
+        photo = self._photos_by_id.get(frame_id)
+        if photo is None:
+            # The schema links events to frames, but not to the run's detector or session; a
+            # mismatch means the history is inconsistent, which must not be answered around.
+            raise HistoryReaderError(
+                f"an event refers to photo {frame_id}, which the preset's detector did not "
+                "process in that session"
+            )
+        return photo
+
+
+def _photo(frame_id: str, session_id: str, captured_at_utc: str, offset_seconds: int) -> Photo:
+    captured_utc = datetime.fromisoformat(captured_at_utc).astimezone(UTC)
+    local = captured_utc.astimezone(timezone(timedelta(seconds=offset_seconds)))
+    return Photo(frame_id, session_id, local)
+
+
+def _interval_start(change: CountChange) -> datetime:
+    """When a change could have started; for items present at the first photo, that photo."""
+    return (change.happened_after or change.happened_by).captured_at
+
+
+def _require_aware(moment: datetime) -> None:
+    if moment.tzinfo is None or moment.utcoffset() is None:
+        raise HistoryReaderError(f"time {moment.isoformat()} has no UTC offset")

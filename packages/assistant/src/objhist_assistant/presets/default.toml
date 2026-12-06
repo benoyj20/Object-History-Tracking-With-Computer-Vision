@@ -1,0 +1,8 @@
+# Default data version for the assistant: the counting tracker (ADR 0007) over the current
+# best detector's output. Change it here, or select another preset with
+# OBJHIST_ASSISTANT_PRESET=<name or path to a .toml file>.
+name = "default"
+description = "Class counts from the 2026-10-28 YOLO26s detector, newest run per session"
+tracker_version = "class-count-v1"
+detector_version = "yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15-57f3572d41b0-single1280-merged"
+run_choice = "latest"
