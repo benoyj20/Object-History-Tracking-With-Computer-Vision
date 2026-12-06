@@ -139,7 +139,9 @@ trains with `make train`.
 ## Milestone 3: tracking and history (lead: Justin)
 
 Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
-`packages/tracking`.
+`packages/tracking`. The counting tracker (`class-count-v1`,
+[ADR 0007](adr/0007-class-count-history.md), proposed) is on `feature/class-count-tracker`
+(2026-12-05), which builds on it.
 
 - [ ] Association by position and DINOv2/CLIP appearance embeddings across snapshots.
   Position and DINOv2 are implemented (`tracker.py`), with optional camera-movement
@@ -163,14 +165,17 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   `test_tracker_tables.py`, and `test_embed_detections.py`.
 - [x] Unit tests for duplicates, occlusion, swaps, and empty frames (2026-11-17): 96 tracking
   tests on synthetic detections and stub embeddings, including identical cups, cups that trade
-  places, camera moves, a moved object, one missed photo, and empty photos.
+  places, camera moves, a moved object, one missed photo, and empty photos. The counting
+  tracker adds 36 (`test_class_counter.py`, `test_count_session.py`): missed and doubled
+  detections, counts that wander or flicker, empty photos, changes unconfirmed at a session's
+  end, and the swap it cannot see.
 
 **Real-data runs (2026-11-17, informal):** the current best detector
 (`yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15`, single pass at 1280 px) on all
 19 sessions gave 3,067 detections in 450 photos; these photos are in its training data, so the
 detections are better than on new photos. DINOv2 (`facebook/dinov2-small`, revision
 `ed25f3a31f01632728cabb09d1542f84ab7b0056`) embedded every detection locally. The first
-kitchen's 8 sessions (151 photos) hold the same seven objects in every photo, with one or two
+kitchen's 8 sessions (145 photos) hold the same seven objects in every photo, with one or two
 moved between shots (data card, change logs, and Benoy, 2026-11-17), so the correct history is
 56 objects with no added or removed events after the first photo:
 
@@ -187,6 +192,24 @@ not evaluation results. Cutlery causes most errors: the one knife in each first-
 scores below the 0.5 similarity threshold against itself in 55% of consecutive photos (fork
 44%, spoon 29%; cups 4%). Next: split these sessions into tuning and held-out sets in the
 evaluation protocol before tuning.
+
+**Counting tracker runs (2026-12-05, informal):** `class-count-v1` (2-photo confirmation) on
+the same detections, all 19 sessions, run on a copy of the history:
+
+```sh
+uv run python -m objhist_tracking.count_session $(ls data/raw/sequences) --history <copy>
+```
+
+On the first kitchen it gave **1 false event** after the first photo, against 323 for
+`appearance-aligned-v2`: in `2026-10-12-1635` the spoon was missed in the first photo and so
+recorded as added between the first and second. Every session started and ended at the
+seven-object list, but the 3 second-kitchen sessions gave 16 more events: in `-1055` the glass
+was missed in the first photo (1 event, the same kind as the spoon), and `-1140` (9) and
+`-1155` (6) show removed-then-added pairs of a plate, fork, spoon, or knife 2 to 4 photos
+apart, which the 2-photo rule does not filter. Whether those objects really left the counter
+is not recorded, so they are not counted as false here. The third kitchen's 8 sessions gave no
+events. No session has a record of real changes, so this measures false events only; whether
+counting catches real additions and removals is tested only on synthetic sequences.
 
 **Exit test:** synthetic `FrameDetections` sequences produce the expected event log, including
 the edge cases above.

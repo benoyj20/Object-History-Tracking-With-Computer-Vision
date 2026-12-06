@@ -531,10 +531,11 @@ def _update_missing(
     tracks.active = still_active
 
 
-def _check_frames(frames: Sequence[TrackerFrame], settings: TrackerSettings) -> None:
+def check_frame_sequence(frames: Sequence[TrackerFrame]) -> None:
+    """Photos must be distinct, in strictly increasing capture order, with an image size, and
+    no detection may appear twice; anything else would misplace events in time."""
     seen_frames: set[str] = set()
     seen_detections: set[int] = set()
-    dimensions: int | None = None
     for index, frame in enumerate(frames):
         if frame.frame_id in seen_frames:
             raise TrackerInputError(f"frame {frame.frame_id} appears twice")
@@ -549,6 +550,13 @@ def _check_frames(frames: Sequence[TrackerFrame], settings: TrackerSettings) -> 
             if detection.detection_id in seen_detections:
                 raise TrackerInputError(f"detection {detection.detection_id} appears twice")
             seen_detections.add(detection.detection_id)
+
+
+def _check_frames(frames: Sequence[TrackerFrame], settings: TrackerSettings) -> None:
+    check_frame_sequence(frames)
+    dimensions: int | None = None
+    for frame in frames:
+        for detection in frame.detections:
             if settings.appearance is None or detection.confidence < settings.min_confidence:
                 continue
             if detection.embedding is None:

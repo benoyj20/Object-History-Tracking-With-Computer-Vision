@@ -10,3 +10,4 @@ consequences. To change a decision, add a new record that supersedes the old one
 - [0004: Next.js front end for the web page](0004-nextjs-front-end.md)
 - [0005: Detector output file for the tracker](0005-detector-output-file-for-the-tracker.md)
 - [0006: History store schema and detection import](0006-history-store-schema-and-detection-import.md) (proposed)
+- [0007: Class-count history as the default tracker](0007-class-count-history.md) (proposed)

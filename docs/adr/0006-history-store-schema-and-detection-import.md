@@ -229,6 +229,9 @@ detections.
       detections ||--o{ detection_embeddings : "described by"
   ```
 
+- **Class-count events** (migration `0004_class_count_events`, added 2026-12-05): events of the
+  counting tracker, which belong to a class rather than an object; see
+  [ADR 0007](0007-class-count-history.md).
 - **Import:** `python -m objhist_tracking.import_detections <files or folders>` imports each
   file in one transaction. Importing identical detections again changes nothing. The import
   stops with an error, leaving that file's data out, when:

@@ -110,6 +110,49 @@ def detector_confidence_threshold(connection: sqlite3.Connection, detector_versi
     return float(row[0])
 
 
+def resolve_min_confidence(
+    connection: sqlite3.Connection, detector_version: str, min_confidence: float | None
+) -> float:
+    """The threshold to apply: the one asked for, or the detector's own, which is the lowest
+    possible because weaker detections were never stored."""
+    detector_threshold = detector_confidence_threshold(connection, detector_version)
+    if min_confidence is None:
+        return detector_threshold
+    if min_confidence < detector_threshold:
+        raise TrackSessionError(
+            f"detections from {detector_version} were kept only at confidence "
+            f"{detector_threshold} or above, so the tracker cannot use {min_confidence}"
+        )
+    return min_confidence
+
+
+def insert_tracker_run(
+    connection: sqlite3.Connection,
+    session_id: str,
+    detector_version: str,
+    tracker_version: str,
+    appearance_model: str | None,
+    min_confidence: float,
+    settings_record: dict[str, str | float | int],
+) -> int:
+    """Add a `tracker_runs` row inside the caller's transaction and return its ID."""
+    cursor = connection.execute(
+        "INSERT INTO tracker_runs (tracker_version, detector_version, session_id, "
+        "appearance_model, confidence_threshold, settings_json, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            tracker_version,
+            detector_version,
+            session_id,
+            appearance_model,
+            min_confidence,
+            json.dumps(settings_record, sort_keys=True),
+            datetime.now(UTC).isoformat(timespec="microseconds"),
+        ),
+    )
+    return row_id(cursor)
+
+
 def load_session_frames(
     connection: sqlite3.Connection,
     session_id: str,
@@ -180,14 +223,7 @@ def run_tracker(
     embeddings from that model; without it, by position only. With `align`, compensate for
     camera movement before matching."""
     detector_version = resolve_detector_version(connection, session_id, detector_version)
-    detector_threshold = detector_confidence_threshold(connection, detector_version)
-    if min_confidence is None:
-        min_confidence = detector_threshold
-    elif min_confidence < detector_threshold:
-        raise TrackSessionError(
-            f"detections from {detector_version} were kept only at confidence "
-            f"{detector_threshold} or above, so the tracker cannot use {min_confidence}"
-        )
+    min_confidence = resolve_min_confidence(connection, detector_version, min_confidence)
     embedding_model: str | None = None
     embeddings: dict[int, Embedding] | None = None
     if appearance_model_id is not None:
@@ -222,28 +258,22 @@ def _save_run(
     result: TrackingResult,
 ) -> int:
     with connection:
-        cursor = connection.execute(
-            "INSERT INTO tracker_runs (tracker_version, detector_version, session_id, "
-            "appearance_model, confidence_threshold, settings_json, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                settings.tracker_version,
-                detector_version,
-                session_id,
-                None if settings.appearance is None else settings.appearance.embedding_model,
-                settings.min_confidence,
-                json.dumps(settings.as_record(), sort_keys=True),
-                datetime.now(UTC).isoformat(timespec="microseconds"),
-            ),
+        tracker_run_id = insert_tracker_run(
+            connection,
+            session_id,
+            detector_version,
+            settings.tracker_version,
+            None if settings.appearance is None else settings.appearance.embedding_model,
+            settings.min_confidence,
+            settings.as_record(),
         )
-        tracker_run_id = _row_id(cursor)
         object_ids: dict[int, int] = {}
         for tracked in result.objects:
             cursor = connection.execute(
                 "INSERT INTO objects (tracker_run_id, class_name) VALUES (?, ?)",
                 (tracker_run_id, tracked.class_name),
             )
-            object_ids[tracked.object_key] = _row_id(cursor)
+            object_ids[tracked.object_key] = row_id(cursor)
         connection.executemany(
             "INSERT INTO observations (tracker_run_id, object_id, detection_id, "
             "position_distance, appearance_similarity, match_cost) VALUES (?, ?, ?, ?, ?, ?)",
@@ -276,7 +306,7 @@ def _save_run(
     return tracker_run_id
 
 
-def _row_id(cursor: sqlite3.Cursor) -> int:
+def row_id(cursor: sqlite3.Cursor) -> int:
     if cursor.lastrowid is None:
         raise sqlite3.DatabaseError("SQLite did not return the new row's ID")
     return cursor.lastrowid
