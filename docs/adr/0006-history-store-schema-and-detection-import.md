@@ -1,7 +1,6 @@
 # 0006: History store schema and detection import
 
-Date: 2026-11-17. Status: proposed by Justin; needs Benoy's agreement, because the history
-service and the assistant will read this schema.
+Date: 2026-11-17. Status: accepted (proposed by Justin; agreed by Benoy on 2026-12-06).
 
 ## Context
 
