@@ -139,9 +139,8 @@ trains with `make train`.
 ## Milestone 3: tracking and history (lead: Justin)
 
 Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
-`packages/tracking`. The counting tracker (`class-count-v1`,
-[ADR 0007](adr/0007-class-count-history.md), proposed) is on `feature/class-count-tracker`
-(2026-12-05), which builds on it.
+`packages/tracking`, including the counting tracker (`class-count-v1`,
+[ADR 0007](adr/0007-class-count-history.md), proposed), added 2026-12-05.
 
 - [ ] Association by position and DINOv2/CLIP appearance embeddings across snapshots.
   Position and DINOv2 are implemented (`tracker.py`), with optional camera-movement

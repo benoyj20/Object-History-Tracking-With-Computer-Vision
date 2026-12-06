@@ -9,6 +9,10 @@ and stored as one tracker run (`tracker_runs`, version `class-count-v1`) with it
 `class_count_events`, in one transaction. Running again adds a new run beside the earlier
 ones; nothing is replaced. `--detector` and `--min-confidence` behave as in
 `objhist_tracking.track_session`.
+
+Opening a history applies migration `0004_class_count_events` to it if it is missing. That
+cannot be undone, and code without that migration then refuses to open the history, so try it
+on a copy of a history that older code still needs.
 """
 
 import argparse

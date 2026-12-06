@@ -1,4 +1,4 @@
-# 0007: Class-count history as the default tracker
+# 0007: Class-count history as the proposed default tracker
 
 Date: 2026-12-05. Status: proposed by Justin; needs Benoy's agreement, because it changes what
 the history records and what evaluation scores.
@@ -19,7 +19,9 @@ every difference lasts one photo.
 
 ## Decision
 
-- **Count by default.** A new tracker version, `class-count-v1`
+- **Count by default, once agreed.** Until both contributors agree, counting is a separate
+  command (`objhist_tracking.count_session`) beside the object tracker
+  (`objhist_tracking.track_session`); nothing selects it automatically. A new tracker version, `class-count-v1`
   (`objhist_tracking.class_counter`), never tells objects of one class apart. It counts each
   class's detections per processed photo and records an `added` or `removed` event only when a
   class's count changes and the new count holds in `CHANGE_CONFIRMATION_FRAMES` (2) photos in a
@@ -27,6 +29,11 @@ every difference lasts one photo.
 - **Intervals.** An event runs from the last photo that still showed the old count to the
   first photo of the run that confirmed the new one. The first photo's counts are recorded as
   `added` events with no earlier photo, because their placement time is unknown.
+- **Starting counts are not confirmed.** The first photo alone sets them, so an object missed
+  in the first photo is recorded as added between the first photo and a later one. Confirming
+  the starting counts too was considered (2026-12-06) and not adopted: it would have removed 2
+  of the 17 events on the provided sessions, but the rule would have been chosen after seeing
+  those sessions.
 - **Storage.** Migration `0004_class_count_events` adds `class_count_events`, keyed to an
   ordinary `tracker_runs` row, with the class, both counts, and the two photos. Counting runs
   write no `objects`, `observations`, or `events`; readers tell the two kinds of run apart by
