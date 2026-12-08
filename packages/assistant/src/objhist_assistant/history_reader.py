@@ -9,7 +9,8 @@ new reader.
 Snapshots are sparse, so a change is never reported at one instant: each one lies between the
 last photo that showed the old count and the first that showed the new one. Between sessions,
 and after the last photo, nothing was observed; answers say "as of" the photo they rest on.
-Times are given in each photo's own UTC offset.
+Times are given in each photo's own UTC offset. A photo's detector boxes are read on request,
+at the confidence threshold of the counting run that covers its session.
 """
 
 import sqlite3
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Literal
 
 from objhist_assistant.presets import ResolvedPreset
+from objhist_assistant.spatial import Box
 
 REQUIRED_SCHEMA_VERSION = 4
 """Migration `0004_class_count_events` added the counting tracker's events."""
@@ -76,6 +78,20 @@ class CountsAt:
     """Changes whose interval contains the time, so the count at that moment is uncertain."""
     next_photo: Photo | None
     """The first photo after the time, if any."""
+
+
+@dataclass(frozen=True)
+class PhotoDetections:
+    status: CountsStatus
+    """As for `CountsAt`."""
+    photo: Photo | None
+    """The last photo at or before the time; None for `before_first_photo`."""
+    next_photo: Photo | None
+    image_width_px: int
+    image_height_px: int
+    boxes: tuple[Box, ...]
+    """The detector's boxes in `photo` at the counting run's confidence threshold, in the
+    detector's order."""
 
 
 @dataclass(frozen=True)
@@ -140,17 +156,10 @@ class HistoryReader:
 
     def counts_at(self, at: datetime | None) -> CountsAt:
         """Confirmed counts per class at `at` (timezone-aware), or as of the latest photo."""
-        if not self._photos:
-            return CountsAt("before_first_photo", None, {}, (), None)
-        if at is None:
-            at = self._photos[-1].captured_at
-        _require_aware(at)
-        earlier = [photo for photo in self._photos if photo.captured_at <= at]
-        later = [photo for photo in self._photos if photo.captured_at > at]
-        next_photo = later[0] if later else None
-        if not earlier:
-            return CountsAt("before_first_photo", None, {}, (), next_photo)
-        as_of = earlier[-1]
+        status, as_of, next_photo = self._photo_at(at)
+        if as_of is None:
+            return CountsAt(status, None, {}, (), next_photo)
+        at = as_of.captured_at if at is None else at
         session_changes = [c for c in self._changes if c.session_id == as_of.session_id]
         counts: dict[str, int] = {}
         for change in session_changes:
@@ -162,15 +171,33 @@ class HistoryReader:
             if change.happened_after is not None
             and change.happened_after.captured_at <= at < change.happened_by.captured_at
         )
-        within = at == as_of.captured_at or (
-            next_photo is not None and next_photo.session_id == as_of.session_id
-        )
         return CountsAt(
-            "within_session" if within else "after_session_end",
+            status,
             as_of,
             {name: count for name, count in sorted(counts.items()) if count > 0},
             in_progress,
             next_photo,
+        )
+
+    def photo_detections(self, at: datetime | None) -> PhotoDetections:
+        """The detector's boxes in the last photo at or before `at` (timezone-aware), or in the
+        latest photo. One photo's detections can miss or double-count objects."""
+        status, photo, next_photo = self._photo_at(at)
+        if photo is None:
+            return PhotoDetections(status, None, next_photo, 0, 0, ())
+        run = self._run_by_session[photo.session_id]
+        width_px, height_px = self._connection.execute(
+            "SELECT image_width_px, image_height_px FROM frames WHERE frame_id = ?",
+            (photo.frame_id,),
+        ).fetchone()
+        rows = self._connection.execute(
+            "SELECT class_name, confidence, x_min_px, y_min_px, x_max_px, y_max_px "
+            "FROM detections WHERE frame_id = ? AND detector_version = ? AND confidence >= ? "
+            "ORDER BY detection_index",
+            (photo.frame_id, self.resolved.preset.detector_version, run.confidence_threshold),
+        ).fetchall()
+        return PhotoDetections(
+            status, photo, next_photo, width_px, height_px, tuple(Box(*row) for row in rows)
         )
 
     def class_events(
@@ -196,20 +223,24 @@ class HistoryReader:
         ]
         return EventPage(tuple(matching[:limit]), len(matching) > limit)
 
-    def latest_photo_detections(self) -> tuple[Photo, dict[str, int]] | None:
-        """The latest photo and how many boxes of each class the detector found in it, at the
-        run's confidence threshold. One photo's detections can miss or double-count objects."""
+    def _photo_at(self, at: datetime | None) -> tuple[CountsStatus, Photo | None, Photo | None]:
+        """The status of `at`, the last photo at or before it, and the next photo after it.
+        `at=None` means the latest photo."""
         if not self._photos:
-            return None
-        photo = self._photos[-1]
-        run = self._run_by_session[photo.session_id]
-        rows = self._connection.execute(
-            "SELECT class_name, count(*) FROM detections "
-            "WHERE frame_id = ? AND detector_version = ? AND confidence >= ? "
-            "GROUP BY class_name ORDER BY class_name",
-            (photo.frame_id, self.resolved.preset.detector_version, run.confidence_threshold),
-        ).fetchall()
-        return photo, {name: count for name, count in rows}
+            return "before_first_photo", None, None
+        if at is None:
+            return "within_session", self._photos[-1], None
+        _require_aware(at)
+        earlier = [photo for photo in self._photos if photo.captured_at <= at]
+        later = [photo for photo in self._photos if photo.captured_at > at]
+        next_photo = later[0] if later else None
+        if not earlier:
+            return "before_first_photo", None, next_photo
+        as_of = earlier[-1]
+        within = at == as_of.captured_at or (
+            next_photo is not None and next_photo.session_id == as_of.session_id
+        )
+        return ("within_session" if within else "after_session_end"), as_of, next_photo
 
     # Loading --------------------------------------------------------------------------------
 

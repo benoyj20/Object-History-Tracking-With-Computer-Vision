@@ -193,14 +193,48 @@ def test_event_limit_reports_truncation(reader: HistoryReader) -> None:
     assert page.truncated is True
 
 
-def test_latest_photo_detections_use_the_runs_threshold(scenario: "Scenario") -> None:
+def test_photo_detections_use_the_runs_threshold(scenario: "Scenario") -> None:
     evening = scenario.afternoon_start + timedelta(hours=4)
     scenario.add_session("2026-10-18-1730", evening, ["glass glass?"] * 2, min_confidence=0.5)
 
     with closing(open_history_readonly(scenario.path)) as connection:
-        latest = scenario.reader(connection).latest_photo_detections()
+        latest = scenario.reader(connection).photo_detections(None)
 
-    assert latest is not None
-    photo, detected = latest
-    assert photo.session_id == "2026-10-18-1730"
-    assert detected == {"glass": 1}
+    assert latest.photo is not None
+    assert latest.photo.session_id == "2026-10-18-1730"
+    assert [box.class_name for box in latest.boxes] == ["glass"]
+
+
+def test_photo_detections_at_a_time_use_the_photo_before_it(
+    scenario: "Scenario", reader: HistoryReader
+) -> None:
+    found = reader.photo_detections(scenario.morning_photo(5) + MINUTE)
+
+    assert found.status == "within_session"
+    assert found.photo is not None
+    assert found.photo.captured_at == scenario.morning_photo(5)
+    assert (found.image_width_px, found.image_height_px) == (1000, 1000)
+    assert [(b.class_name, b.x_min_px, b.x_max_px) for b in found.boxes] == [
+        ("cup", 10, 50),
+        ("fork", 70, 110),
+        ("knife", 130, 170),
+    ]
+
+
+def test_photo_detections_between_sessions_are_the_last_photo(
+    scenario: "Scenario", reader: HistoryReader
+) -> None:
+    found = reader.photo_detections(scenario.morning_photo(6) + timedelta(hours=1))
+
+    assert found.status == "after_session_end"
+    assert found.photo is not None and found.photo.session_id == scenario.morning
+    assert found.next_photo is not None
+    assert found.next_photo.session_id == scenario.afternoon
+
+
+def test_photo_detections_before_the_first_photo_are_empty(
+    scenario: "Scenario", reader: HistoryReader
+) -> None:
+    found = reader.photo_detections(scenario.morning_photo(0) - MINUTE)
+
+    assert (found.status, found.photo, found.boxes) == ("before_first_photo", None, ())

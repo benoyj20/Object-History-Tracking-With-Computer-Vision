@@ -15,12 +15,13 @@ if TYPE_CHECKING:
 NO_FILTERS = {"class_name": None, "session_id": None, "start": None, "end": None}
 
 
-def test_tools_are_the_four_read_only_queries() -> None:
+def test_tools_are_the_read_only_queries() -> None:
     assert [tool["name"] for tool in TOOL_DEFINITIONS] == [
         "list_sessions",
         "counts_at",
         "class_events",
         "latest_snapshot",
+        "photo_detections",
     ]
 
 
@@ -169,6 +170,45 @@ def test_latest_snapshot(reader: HistoryReader) -> None:
     assert result.content["confirmed_counts"] == {"plate": 1}
 
 
+def test_photo_detections_place_objects_in_one_photo(reader: HistoryReader) -> None:
+    # Morning p5 (10:45): cup, fork, knife side by side in the top left, 20 px apart.
+    result = run_tool(reader, "photo_detections", {"at": "2026-10-18T10:50:00-04:00"})
+
+    assert not result.is_error
+    content = result.content
+    assert content["status"] == "within_session"
+    assert content["photo"] == {
+        "session_id": "2026-10-18-0930",
+        "photo_at": "2026-10-18T10:45:00-04:00",
+    }
+    assert content["left_to_right"] == ["cup 1", "fork 1", "knife 1"]
+    objects = content["objects"]
+    assert isinstance(objects, list)
+    cup, fork, _knife = objects
+    assert cup["box"] == {"left": 0.01, "top": 0.01, "right": 0.05, "bottom": 0.05}
+    assert cup["region"] == "top left"
+    assert cup["nearest"] == [{"label": "fork 1", "gap": 0.02}]
+    assert [n["label"] for n in fork["nearest"]] == ["cup 1", "knife 1"]
+    assert "another session" in str(content["note"])
+
+
+def test_photo_detections_before_the_first_photo_say_so(reader: HistoryReader) -> None:
+    result = run_tool(reader, "photo_detections", {"at": "2026-10-18T09:00:00-04:00"})
+
+    assert result.content["photo"] is None
+    assert result.content["objects"] == []
+    assert "before the first photo" in str(result.content["empty_reason"])
+
+
+@pytest.mark.parametrize(
+    "arguments", [{}, {"at": "2026-10-18T10:00:00"}, {"at": None, "session_id": "x"}]
+)
+def test_photo_detections_refuse_invalid_arguments(
+    reader: HistoryReader, arguments: dict[str, object]
+) -> None:
+    assert run_tool(reader, "photo_detections", arguments).is_error
+
+
 @pytest.mark.parametrize(
     ("name", "arguments"),
     [
@@ -176,6 +216,7 @@ def test_latest_snapshot(reader: HistoryReader) -> None:
         ("counts_at", {"at": None}),
         ("class_events", NO_FILTERS),
         ("latest_snapshot", {}),
+        ("photo_detections", {"at": None}),
     ],
 )
 def test_every_result_is_json(reader: HistoryReader, name: str, arguments: object) -> None:

@@ -10,6 +10,7 @@ results say so explicitly, so "nothing happened" is never confused with "no data
 """
 
 import json
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Self
@@ -17,6 +18,7 @@ from typing import Annotated, Self
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from objhist_assistant.history_reader import CountChange, HistoryReader, Photo
+from objhist_assistant.spatial import place_objects
 
 MAX_EVENTS_RETURNED = 100
 """Upper bound on events in one result, so a broad question cannot flood the model's context."""
@@ -159,15 +161,15 @@ def _class_events(reader: HistoryReader, arguments: str) -> dict[str, object]:
 
 def _latest_snapshot(reader: HistoryReader, arguments: str) -> dict[str, object]:
     NoInput.model_validate_json(arguments)
-    latest = reader.latest_photo_detections()
-    if latest is None:
+    latest = reader.photo_detections(None)
+    if latest.photo is None:
         return {"photo_at": None, "empty_reason": "the selected data has no photos"}
-    photo, detected = latest
+    detected = Counter(box.class_name for box in latest.boxes)
     confirmed = reader.counts_at(None)
     return {
-        "session_id": photo.session_id,
-        "photo_at": _time(photo),
-        "detected_in_this_photo": detected,
+        "session_id": latest.photo.session_id,
+        "photo_at": _time(latest.photo),
+        "detected_in_this_photo": dict(sorted(detected.items())),
         "confirmed_counts": confirmed.counts,
         "changes_in_progress": [_change(c) for c in confirmed.changes_in_progress],
         "note": (
@@ -176,6 +178,55 @@ def _latest_snapshot(reader: HistoryReader, arguments: str) -> dict[str, object]
             "row. Nothing after this photo was observed. " + COUNTING_NOTE
         ),
     }
+
+
+POSITION_NOTE = (
+    "Positions describe this one photo as the camera saw it: left, right, top, and bottom are "
+    "image directions, not directions in the kitchen, and higher in the image usually means "
+    "farther from the camera, not on top of something. Box edges and centres are fractions of "
+    "the image width (x) and height (y); gap is the edge-to-edge distance between two boxes as "
+    "a fraction of the image width. Labels such as 'cup 1' number one class's boxes in this "
+    "photo from left to right; they do not identify the same item in another photo. Never "
+    "compare these positions with a photo from another session: the camera may have moved. "
+    "These are one photo's raw detections, which can miss or double objects, so they can "
+    "differ from the confirmed counts."
+)
+
+
+def _photo_detections(reader: HistoryReader, arguments: str) -> dict[str, object]:
+    tool_input = CountsAtInput.model_validate_json(arguments)
+    found = reader.photo_detections(tool_input.at)
+    result: dict[str, object] = {
+        "requested_at": None if tool_input.at is None else tool_input.at.isoformat(),
+        "status": found.status,
+        "photo": None
+        if found.photo is None
+        else {"session_id": found.photo.session_id, "photo_at": _time(found.photo)},
+        "next_photo_at": _time(found.next_photo),
+    }
+    if found.photo is None:
+        result["objects"] = []
+        result["empty_reason"] = "the time is before the first photo, so nothing was observed"
+        return result
+    placed = place_objects(list(found.boxes), found.image_width_px, found.image_height_px)
+    result["objects"] = [
+        {
+            "label": o.label,
+            "class_name": o.class_name,
+            "confidence": o.confidence,
+            "box": {"left": o.left, "top": o.top, "right": o.right, "bottom": o.bottom},
+            "centre": {"x": o.centre_x, "y": o.centre_y},
+            "region": f"{o.vertical} {o.horizontal}",
+            "nearest": [{"label": n.label, "gap": n.gap} for n in o.nearest],
+            "overlaps": list(o.overlaps),
+        }
+        for o in placed
+    ]
+    result["left_to_right"] = [o.label for o in placed]
+    if not placed:
+        result["empty_reason"] = "the detector found no objects in this photo"
+    result["note"] = POSITION_NOTE
+    return result
 
 
 @dataclass(frozen=True)
@@ -261,6 +312,31 @@ _TOOLS: dict[str, _ToolSpec] = {
             "strict": True,
         },
         _latest_snapshot,
+    ),
+    "photo_detections": _ToolSpec(
+        {
+            "name": "photo_detections",
+            "description": (
+                "Where the detector found objects in one photo: the last photo at or before a "
+                "time, or the latest photo for at=null. For each object it gives its box and "
+                "centre as fractions of the image, its region of the image (e.g. 'bottom "
+                "left'), its nearest other objects with the gap between them, and which boxes "
+                "overlap it; left_to_right lists all objects in image order. Use it for "
+                "questions about where things are or what is next to what. It describes a "
+                "single photo; never compare its positions with a photo from another session."
+            ),
+            "input_schema": _object_schema(
+                {
+                    "at": _nullable(
+                        _DATE_TIME,
+                        "ISO 8601 time with a UTC offset, e.g. 2026-10-12T16:30:00-04:00; "
+                        "null for the latest photo",
+                    )
+                }
+            ),
+            "strict": True,
+        },
+        _photo_detections,
     ),
 }
 

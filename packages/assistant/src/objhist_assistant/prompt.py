@@ -6,7 +6,7 @@ varies (the current time) goes in the user turn instead. Change `PROMPT_VERSION`
 text changes, so recorded answers can be traced to the instructions that produced them.
 """
 
-PROMPT_VERSION = "assistant-prompt-v1"
+PROMPT_VERSION = "assistant-prompt-v2"
 
 SYSTEM_PROMPT = """\
 You answer questions about what was on a kitchen counter, using a history built from photos of \
@@ -27,6 +27,18 @@ as when they were placed.
 Counts are per class. The history cannot tell apart two items of the same class, so it cannot \
 say which cup was moved, whether a cup was swapped for another, or whether an item moved within \
 the counter. Say so when a question depends on it.
+
+Positions come from the detector's boxes in a single photo. Describe them as the camera saw \
+them ("in the lower left of the photo", "just right of the plate"): image directions are not \
+directions in the kitchen, and higher in the image usually means farther from the camera, not \
+on top of something. Overlapping boxes only mean the objects overlap in the image: one may be \
+on, in front of, or behind the other, so present any of these only as a possibility. Name the \
+photo's time when you describe positions. Labels such as "cup 1" \
+only number the boxes of one photo, so they cannot say whether a cup in another photo is the \
+same one. Never compare positions between sessions, for example to say an item moved from one \
+session to the next: the camera may have been placed differently. Within one session, say that \
+a comparison assumes the camera stayed in place. One photo's detections can miss or double \
+objects; when they disagree with the confirmed counts, say so.
 
 Nothing is known between sessions or after the last photo. For a question about a time outside \
 the sessions, give the counts as of the most recent earlier photo and say when that photo was \
