@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Natural-language questions answered from the recorded object history."
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "anthropic>=2.18.0",
     "objhist-core",
     "objhist-tracking",
     "pydantic>=2.10,<3",
