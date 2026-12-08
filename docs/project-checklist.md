@@ -140,7 +140,7 @@ trains with `make train`.
 
 Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
 `packages/tracking`, including the counting tracker (`class-count-v1`,
-[ADR 0007](adr/0007-class-count-history.md), proposed), added 2026-12-05.
+[ADR 0007](adr/0007-class-count-history.md), accepted 2026-12-06), added 2026-12-05.
 
 - [ ] Association by position and DINOv2/CLIP appearance embeddings across snapshots.
   Position and DINOv2 are implemented (`tracker.py`), with optional camera-movement
@@ -159,9 +159,9 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   missing only at a session's end gives no event. Tests in `test_tracker.py`.
 - [x] SQLite history store with a documented schema and ordered migrations (2026-11-17):
   migrations `0001`–`0003` with recorded hashes, documented in
-  [ADR 0006](adr/0006-history-store-schema-and-detection-import.md) (proposed; needs Benoy's
-  agreement). Tests in `test_history_store.py`, `test_import_detections.py`,
-  `test_tracker_tables.py`, and `test_embed_detections.py`.
+  [ADR 0006](adr/0006-history-store-schema-and-detection-import.md) (accepted 2026-12-06).
+  Tests in `test_history_store.py`, `test_import_detections.py`, `test_tracker_tables.py`, and
+  `test_embed_detections.py`.
 - [x] Unit tests for duplicates, occlusion, swaps, and empty frames (2026-11-17): 96 tracking
   tests on synthetic detections and stub embeddings, including identical cups, cups that trade
   places, camera moves, a moved object, one missed photo, and empty photos. The counting

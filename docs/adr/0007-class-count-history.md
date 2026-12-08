@@ -1,7 +1,6 @@
 # 0007: Class-count history as the proposed default tracker
 
-Date: 2026-12-05. Status: proposed by Justin; needs Benoy's agreement, because it changes what
-the history records and what evaluation scores.
+Date: 2026-12-05. Status: accepted (proposed by Justin; agreed by Benoy on 2026-12-06).
 
 ## Context
 
