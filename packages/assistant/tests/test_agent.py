@@ -232,6 +232,8 @@ def test_tool_call_result_is_sent_back(
     assert [(c.name, c.arguments, c.is_error) for c in answer.tool_calls] == [
         ("counts_at", arguments, False)
     ]
+    # The answer keeps exactly what the model was sent, for callers that show the evidence.
+    assert answer.tool_calls[0].result == json.loads(result["content"])
 
 
 def test_parallel_tool_calls_answer_in_one_message(
@@ -266,6 +268,7 @@ def test_invalid_tool_call_gets_an_error_result(api: FakeApi, conversation: Conv
     assert unknown["is_error"] is True and "unknown tool" in unknown["content"]
     assert invalid["is_error"] is True and "invalid arguments" in invalid["content"]
     assert [c.is_error for c in answer.tool_calls] == [True, True]
+    assert all(c.result is not None and "error" in c.result for c in answer.tool_calls)
 
 
 def test_conversation_keeps_earlier_turns(api: FakeApi, conversation: Conversation) -> None:

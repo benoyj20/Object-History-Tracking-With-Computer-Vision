@@ -238,3 +238,74 @@ def test_photo_detections_before_the_first_photo_are_empty(
     found = reader.photo_detections(scenario.morning_photo(0) - MINUTE)
 
     assert (found.status, found.photo, found.boxes) == ("before_first_photo", None, ())
+
+
+def test_photos_lists_one_session_in_time_order(
+    scenario: "Scenario", reader: HistoryReader
+) -> None:
+    photos = reader.photos(scenario.afternoon)
+
+    assert [photo.frame_id for photo in photos] == [
+        f"{scenario.afternoon}/p0.jpg",
+        f"{scenario.afternoon}/p1.jpg",
+    ]
+    assert [photo.captured_at for photo in photos] == [
+        scenario.afternoon_photo(0),
+        scenario.afternoon_photo(1),
+    ]
+    assert reader.photos("no-such-session") == ()
+
+
+def test_photo_detections_of_picks_one_photo_by_id(
+    scenario: "Scenario", reader: HistoryReader
+) -> None:
+    frame_id = f"{scenario.morning}/p5.jpg"
+
+    found = reader.photo_detections_of(frame_id)
+
+    assert found is not None
+    assert found.photo == reader.photo(frame_id)
+    assert found.next_photo is not None
+    assert found.next_photo.frame_id == f"{scenario.morning}/p6.jpg"
+    assert sorted(box.class_name for box in found.boxes) == ["cup", "fork", "knife"]
+    assert reader.photo_detections_of(f"{scenario.morning}/missing.jpg") is None
+    assert reader.photo("missing") is None
+
+
+def test_shared_reader_answers_from_another_thread(scenario: "Scenario") -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    connection = open_history_readonly(scenario.path, check_same_thread=False)
+    try:
+        reader = scenario.reader(connection)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            sessions = pool.submit(reader.sessions).result()
+            boxes = pool.submit(reader.photo_detections, None).result()
+    finally:
+        connection.close()
+
+    assert [s.session_id for s in sessions] == [scenario.morning, scenario.afternoon]
+    assert boxes.photo is not None
+
+
+def test_shared_reader_answers_overlapping_queries(scenario: "Scenario") -> None:
+    """The history service shares one reader across its worker threads, and the web page asks
+    for a session's photos, counts and boxes at once. Overlapping queries on one connection
+    used to fail ("bad parameter or other API misuse") or return wrong rows."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    connection = open_history_readonly(scenario.path, check_same_thread=False)
+    try:
+        reader = scenario.reader(connection)
+        expected_counts = reader.detected_counts(scenario.morning)
+        frame_id = f"{scenario.morning}/p5.jpg"
+        expected_boxes = reader.photo_detections_of(frame_id)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            counts = [pool.submit(reader.detected_counts, scenario.morning) for _ in range(200)]
+            boxes = [pool.submit(reader.photo_detections_of, frame_id) for _ in range(200)]
+            results = [future.result() for future in counts], [f.result() for f in boxes]
+    finally:
+        connection.close()
+
+    assert all(found == expected_counts for found in results[0])
+    assert all(found == expected_boxes for found in results[1])

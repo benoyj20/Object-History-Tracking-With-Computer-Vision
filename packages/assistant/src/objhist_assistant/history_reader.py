@@ -14,6 +14,7 @@ at the confidence threshold of the counting run that covers its session.
 """
 
 import sqlite3
+import threading
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
@@ -95,19 +96,34 @@ class PhotoDetections:
 
 
 @dataclass(frozen=True)
+class DetectedCounts:
+    photo: Photo
+    counts: dict[str, int]
+    """Boxes per class the detector found in `photo` at the counting run's confidence
+    threshold: the per-photo counts the counting tracker read, before its confirmation rule.
+    Classes with no box are left out."""
+
+
+@dataclass(frozen=True)
 class EventPage:
     events: tuple[CountChange, ...]
     truncated: bool
     """More events matched than were returned."""
 
 
-def open_history_readonly(path: Path) -> sqlite3.Connection:
-    """Open the history at `path` read-only and check it has the counting tracker's tables."""
+def open_history_readonly(path: Path, *, check_same_thread: bool = True) -> sqlite3.Connection:
+    """Open the history at `path` read-only and check it has the counting tracker's tables.
+
+    A server that builds one reader and answers from worker threads passes
+    `check_same_thread=False`; that is safe because the connection is read-only and the reader
+    does not change after it is built."""
     if not path.is_file():
         raise HistoryReaderError(
             f"no history at {path}; create one with python -m objhist_tracking.import_detections"
         )
-    connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    connection = sqlite3.connect(
+        f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=check_same_thread
+    )
     try:
         row = connection.execute("SELECT max(version) FROM schema_migrations").fetchone()
     except sqlite3.DatabaseError as error:
@@ -129,6 +145,10 @@ class HistoryReader:
 
     def __init__(self, connection: sqlite3.Connection, resolved: ResolvedPreset) -> None:
         self._connection = connection
+        self._query_lock = threading.Lock()
+        """One `sqlite3.Connection` must not run two statements at once, even read-only: the
+        history service shares this reader across its worker threads, and overlapping queries
+        fail with "bad parameter or other API misuse" or return wrong rows."""
         self.resolved = resolved
         self._run_by_session = {run.session_id: run for run in resolved.runs}
         self._photos = self._load_photos()
@@ -185,17 +205,63 @@ class HistoryReader:
         status, photo, next_photo = self._photo_at(at)
         if photo is None:
             return PhotoDetections(status, None, next_photo, 0, 0, ())
+        return self._detections(status, photo, next_photo)
+
+    def photos(self, session_id: str) -> tuple[Photo, ...]:
+        """Every photo of one covered session that the preset's detector processed, by time;
+        empty for an unknown session."""
+        return tuple(photo for photo in self._photos if photo.session_id == session_id)
+
+    def photo(self, frame_id: str) -> Photo | None:
+        """One processed photo of a covered session, or None."""
+        return self._photos_by_id.get(frame_id)
+
+    def photo_detections_of(self, frame_id: str) -> PhotoDetections | None:
+        """The detector's boxes in one photo picked by its frame ID (not by time, so photos
+        that share a capture time stay distinct), or None for an unknown photo."""
+        photo = self._photos_by_id.get(frame_id)
+        if photo is None:
+            return None
+        index = self._photos.index(photo)
+        next_photo = self._photos[index + 1] if index + 1 < len(self._photos) else None
+        return self._detections("within_session", photo, next_photo)
+
+    def detected_counts(self, session_id: str) -> tuple[DetectedCounts, ...]:
+        """The detector's per-class counts in every photo of one covered session, by time;
+        empty for an unknown session. One query for the whole session."""
+        photos = self.photos(session_id)
+        if not photos:
+            return ()
+        run = self._run_by_session[session_id]
+        rows = self._rows(
+            "SELECT d.frame_id, d.class_name, COUNT(*) "
+            "FROM detections d JOIN frames f ON f.frame_id = d.frame_id "
+            "WHERE f.session_id = ? AND d.detector_version = ? AND d.confidence >= ? "
+            "GROUP BY d.frame_id, d.class_name",
+            (session_id, self.resolved.preset.detector_version, run.confidence_threshold),
+        )
+        by_photo: dict[str, dict[str, int]] = defaultdict(dict)
+        for frame_id, class_name, count in rows:
+            by_photo[frame_id][class_name] = count
+        return tuple(
+            DetectedCounts(photo, dict(sorted(by_photo[photo.frame_id].items())))
+            for photo in photos
+        )
+
+    def _detections(
+        self, status: CountsStatus, photo: Photo, next_photo: Photo | None
+    ) -> PhotoDetections:
         run = self._run_by_session[photo.session_id]
-        width_px, height_px = self._connection.execute(
+        ((width_px, height_px),) = self._rows(
             "SELECT image_width_px, image_height_px FROM frames WHERE frame_id = ?",
             (photo.frame_id,),
-        ).fetchone()
-        rows = self._connection.execute(
+        )
+        rows = self._rows(
             "SELECT class_name, confidence, x_min_px, y_min_px, x_max_px, y_max_px "
             "FROM detections WHERE frame_id = ? AND detector_version = ? AND confidence >= ? "
             "ORDER BY detection_index",
             (photo.frame_id, self.resolved.preset.detector_version, run.confidence_threshold),
-        ).fetchall()
+        )
         return PhotoDetections(
             status, photo, next_photo, width_px, height_px, tuple(Box(*row) for row in rows)
         )
@@ -241,6 +307,11 @@ class HistoryReader:
             next_photo is not None and next_photo.session_id == as_of.session_id
         )
         return ("within_session" if within else "after_session_end"), as_of, next_photo
+
+    def _rows(self, sql: str, parameters: tuple[object, ...]) -> list[tuple[object, ...]]:
+        """Run one fixed, parameterized query to completion, one thread at a time."""
+        with self._query_lock:
+            return self._connection.execute(sql, parameters).fetchall()
 
     # Loading --------------------------------------------------------------------------------
 

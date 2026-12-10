@@ -71,6 +71,8 @@ class ToolCall:
     name: str
     arguments: object
     is_error: bool
+    result: dict[str, object] | None = None
+    """The JSON the tool returned to the model, so callers can show the evidence it used."""
 
 
 @dataclass(frozen=True)
@@ -211,7 +213,7 @@ class Conversation:
             "content": json.dumps(result.content, ensure_ascii=False),
             "is_error": result.is_error,
         }
-        return ToolCall(tool_use.name, tool_use.input, result.is_error), block
+        return ToolCall(tool_use.name, tool_use.input, result.is_error, result.content), block
 
     def _send(self) -> BetaMessage:
         # System prompt and tools are constants, so every request in the conversation starts
