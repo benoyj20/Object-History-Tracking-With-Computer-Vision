@@ -56,6 +56,61 @@ def test_conversation_continues_with_its_id(
     assert len(api.requests[1]["messages"]) == 3
 
 
+MORNING_SESSION = "2026-12-01-0900"
+EVENING_SESSION = "2026-12-01-1830"
+
+
+def test_a_question_about_one_session_sees_only_that_session(
+    client: TestClient, api: "FakeApi", scripted: type["Scripted"]
+) -> None:
+    api.replies += [
+        scripted.message(scripted.tool_use("t1", "list_sessions", {}), stop_reason="tool_use"),
+        scripted.message(
+            scripted.tool_use("t2", "counts_at", {"at": None}), stop_reason="tool_use"
+        ),
+        scripted.message(scripted.text("Two cups.")),
+    ]
+
+    response = client.post(
+        "/ask", json={"question": "What is there now?", "session_id": MORNING_SESSION}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    listed, counted = body["evidence"]
+    assert [s["session_id"] for s in listed["result"]["sessions"]] == [MORNING_SESSION]
+    # "Now" is the end of this session, not of the latest one in the history.
+    assert counted["result"]["as_of_photo"]["session_id"] == MORNING_SESSION
+    assert body["history_through"]["session_id"] == MORNING_SESSION
+    assert body["data"]["tracker_run_ids"] and len(body["data"]["tracker_run_ids"]) == 1
+
+
+def test_a_conversation_stays_with_its_session(
+    client: TestClient, api: "FakeApi", scripted: type["Scripted"]
+) -> None:
+    api.replies += [scripted.message(scripted.text("First."))]
+    first = client.post("/ask", json={"question": "One?", "session_id": MORNING_SESSION}).json()
+
+    response = client.post(
+        "/ask",
+        json={
+            "question": "Two?",
+            "conversation_id": first["conversation_id"],
+            "session_id": EVENING_SESSION,
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["type"] == "invalid-request"
+
+
+def test_a_question_about_an_unknown_session_is_404(client: TestClient) -> None:
+    response = client.post("/ask", json={"question": "Hi?", "session_id": "no-such-session"})
+
+    assert response.status_code == 404
+    assert response.json()["type"] == "not-found"
+
+
 def test_unknown_conversation_is_404(client: TestClient) -> None:
     response = client.post("/ask", json={"question": "Hi?", "conversation_id": "0" * 32})
 
@@ -162,7 +217,7 @@ def test_second_question_while_one_runs_is_busy() -> None:
             release.wait(5)
             return _answer(question)
 
-    store = ConversationStore(SlowConversation)
+    store = ConversationStore(lambda _session: SlowConversation())
     worker = threading.Thread(target=store.ask, args=("first", None))
     worker.start()
     assert started.wait(5)
@@ -183,7 +238,7 @@ def test_conversations_are_capped_in_turns() -> None:
         def ask(self, question: str) -> Answer:
             return _answer(question)
 
-    store = ConversationStore(Echo, max_turns=2)
+    store = ConversationStore(lambda _session: Echo(), max_turns=2)
     conversation_id, _, _ = store.ask("1", None)
     store.ask("2", conversation_id)
 

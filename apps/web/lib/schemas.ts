@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SESSION_ID_PATTERN } from "@/lib/params";
 
 /*
  * Schemas of the history service's responses. They mirror
@@ -219,6 +220,8 @@ export const askRequestSchema = z.strictObject({
     .regex(/^[0-9a-f]{32}$/)
     .nullable()
     .optional(),
+  /** The session the page shows: the answer comes from that session alone. */
+  session_id: z.string().regex(SESSION_ID_PATTERN).optional(),
 });
 export type AskRequest = z.infer<typeof askRequestSchema>;
 

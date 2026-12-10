@@ -25,7 +25,7 @@ from .history import (
     load_assistant,
     load_history,
 )
-from .routes import router
+from .routes import router, session_reader
 from .routes_boxes import router as boxes_router
 from .routes_confidence import router as confidence_router
 from .routes_spot import router as spot_router
@@ -60,11 +60,13 @@ def create_app(
     if isinstance(history, LoadedHistory) and isinstance(assistant, AssistantReady):
         first_reader, ready = history.reader, assistant
 
-        def new_conversation() -> Conversation:
+        def new_conversation(session_id: str | None) -> Conversation:
             # The history now, which a finished video may have reloaded; a conversation
             # already under way keeps the history it started with.
             current = state.history
             reader = current.reader if isinstance(current, LoadedHistory) else first_reader
+            if session_id is not None:
+                reader = session_reader(reader, session_id)
             if conversation_clock is None:
                 return Conversation(ready.client, reader, model=ready.model)
             return Conversation(ready.client, reader, model=ready.model, clock=conversation_clock)

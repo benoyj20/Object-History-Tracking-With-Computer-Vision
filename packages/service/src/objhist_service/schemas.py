@@ -16,6 +16,7 @@ from objhist_assistant.answer_check import CheckStatus, ClaimKind, ClaimStatus
 from objhist_assistant.history_reader import CountChange, CountsAt, Photo, SessionSummary
 from objhist_assistant.spatial import PlacedObject
 
+from .photos import SESSION_ID_PATTERN
 from .session_names import MAX_SESSION_NAME_CHARACTERS, clean_session_name
 
 HistoryReason = Literal[
@@ -216,6 +217,9 @@ class AnswerCheckOut(_Model):
 class AskIn(_Model):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARACTERS)
     conversation_id: str | None = Field(default=None, pattern=CONVERSATION_ID_PATTERN)
+    session_id: str | None = Field(default=None, max_length=128, pattern=SESSION_ID_PATTERN.pattern)
+    """The session the page shows. When set, the conversation answers from that session
+    alone, and later questions in it must name the same session."""
 
 
 class AskOut(_Model):

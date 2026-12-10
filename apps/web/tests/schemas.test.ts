@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import type { z } from "zod";
 import {
+  askRequestSchema,
   askResponseSchema,
   eventsSchema,
   healthSchema,
@@ -88,4 +89,19 @@ test("a time without an offset is rejected", () => {
     photo: { ...snapshot.photo, captured_at: "2026-12-01T09:36:00" },
   };
   assert.equal(snapshotSchema.safeParse(broken).success, false);
+});
+
+test("a question names the session it is about, as a plain session ID", () => {
+  const ok = askRequestSchema.safeParse({
+    question: "What is on the counter?",
+    session_id: "video-2026-12-09-160330-r2",
+  });
+  assert.equal(ok.success, true);
+  for (const session_id of ["../history", "", "a b"]) {
+    assert.equal(
+      askRequestSchema.safeParse({ question: "Hi?", session_id }).success,
+      false,
+      session_id,
+    );
+  }
 });

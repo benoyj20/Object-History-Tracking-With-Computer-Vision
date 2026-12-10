@@ -309,3 +309,46 @@ def test_shared_reader_answers_overlapping_queries(scenario: "Scenario") -> None
 
     assert all(found == expected_counts for found in results[0])
     assert all(found == expected_boxes for found in results[1])
+
+
+def test_a_session_reader_sees_only_that_session(
+    scenario: "Scenario", reader: HistoryReader
+) -> None:
+    morning = reader.for_session(scenario.morning)
+
+    assert [s.session_id for s in morning.sessions()] == [scenario.morning]
+    assert {c.session_id for c in morning.class_events().events} == {scenario.morning}
+    assert morning.photos(scenario.afternoon) == ()
+    assert morning.photo(f"{scenario.afternoon}/p0.jpg") is None
+    assert reader.photo(f"{scenario.afternoon}/p0.jpg") is not None
+    assert [run.session_id for run in morning.resolved.runs] == [scenario.morning]
+    assert morning.resolved.sessions_without_run == ()
+
+
+def test_now_in_a_session_reader_is_that_sessions_last_photo(
+    scenario: "Scenario", reader: HistoryReader
+) -> None:
+    morning = reader.for_session(scenario.morning)
+
+    latest = morning.counts_at(None)
+    assert latest.as_of is not None
+    assert latest.as_of.captured_at == scenario.morning_photo(6)
+    assert latest.counts == {"cup": 1, "fork": 1, "knife": 1}
+    # After the morning ended, the afternoon is not the next photo: it is out of view.
+    later = morning.counts_at(scenario.afternoon_photo(1))
+    assert later.status == "after_session_end"
+    assert later.next_photo is None
+    assert morning.photo_detections(None).photo == latest.as_of
+
+
+def test_a_session_reader_leaves_the_full_reader_unchanged(
+    scenario: "Scenario", reader: HistoryReader
+) -> None:
+    reader.for_session(scenario.morning)
+
+    assert len(reader.sessions()) == 2
+
+
+def test_a_session_reader_for_an_unknown_session_is_refused(reader: HistoryReader) -> None:
+    with pytest.raises(KeyError, match="no-such-session"):
+        reader.for_session("no-such-session")

@@ -38,6 +38,11 @@ class Asker(Protocol):
     def ask(self, question: str) -> Answer: ...
 
 
+ConversationFactory = Callable[[str | None], Asker]
+"""Makes a conversation about one session, or about the whole history for None. Raises
+ServiceError for a session it cannot answer about."""
+
+
 class AskTracer(Protocol):
     """Records each question; tracing.py has the MLflow one. `traced` must not raise, and the
     asker it returns must answer exactly as `conversation` would, whatever the tracer does."""
@@ -49,12 +54,13 @@ class AskTracer(Protocol):
 class _Entry:
     conversation: Asker
     last_used: float
+    session_id: str | None
     turns: int = 0
 
 
 @dataclass
 class ConversationStore:
-    factory: Callable[[], Asker]
+    factory: ConversationFactory
     clock: Callable[[], float] = time.monotonic
     max_conversations: int = MAX_CONVERSATIONS
     idle_seconds: float = CONVERSATION_IDLE_SECONDS
@@ -65,9 +71,13 @@ class ConversationStore:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _slot: threading.Lock = field(default_factory=threading.Lock)
 
-    def ask(self, question: str, conversation_id: str | None) -> tuple[str, int, Answer]:
-        """Ask in an existing conversation, or a new one when `conversation_id` is None.
-        Returns the conversation ID, the turn number, and the answer."""
+    def ask(
+        self, question: str, conversation_id: str | None, session_id: str | None = None
+    ) -> tuple[str, int, Answer]:
+        """Ask in an existing conversation, or a new one when `conversation_id` is None. A
+        new conversation is about `session_id` alone (the whole history for None), and an
+        existing one only takes questions about the session it began with. Returns the
+        conversation ID, the turn number, and the answer."""
         if not self._slot.acquire(blocking=False):
             raise ServiceError(
                 "assistant-busy",
@@ -77,7 +87,7 @@ class ConversationStore:
                 retry_after_seconds=BUSY_RETRY_SECONDS,
             )
         try:
-            conversation_id, entry = self._entry(conversation_id)
+            conversation_id, entry = self._entry(conversation_id, session_id)
             if entry.turns >= self.max_turns:
                 raise ServiceError(
                     "conversation-full",
@@ -96,7 +106,7 @@ class ConversationStore:
         finally:
             self._slot.release()
 
-    def _entry(self, conversation_id: str | None) -> tuple[str, _Entry]:
+    def _entry(self, conversation_id: str | None, session_id: str | None) -> tuple[str, _Entry]:
         now = self.clock()
         with self._lock:
             for key in [
@@ -113,12 +123,20 @@ class ConversationStore:
                         "That conversation has ended (the service restarted or it was idle "
                         "too long). A new conversation will start with your next question.",
                     )
+                if entry.session_id != session_id:
+                    raise ServiceError(
+                        "invalid-request",
+                        409,
+                        "Another session",
+                        "This conversation is about another session. Start a new "
+                        "conversation to ask about this one.",
+                    )
                 self._entries.move_to_end(conversation_id)
                 return conversation_id, entry
             while len(self._entries) >= self.max_conversations:
                 self._entries.popitem(last=False)
             new_id = secrets.token_hex(16)
-            entry = _Entry(self.factory(), now)
+            entry = _Entry(self.factory(session_id), now, session_id)
             self._entries[new_id] = entry
             return new_id, entry
 

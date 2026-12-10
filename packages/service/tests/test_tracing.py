@@ -200,7 +200,7 @@ def test_the_conversation_is_left_as_it_was(
     tracer = ask_tracer(
         state.settings.model_copy(update={"mlflow_tracking_uri": tracking_uri}), state.history
     )
-    store = ConversationStore(lambda: conversation, tracer=tracer)
+    store = ConversationStore(lambda _session: conversation, tracer=tracer)
     script_grounded_answer(api, scripted)
 
     store.ask("How many cups at 9:20?", None)
