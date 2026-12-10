@@ -16,6 +16,8 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 
 VIDEO_SESSION_PREFIX = "video-"
 """Sessions made from an uploaded video (objhist_detection.video_frames names them so)."""
+VIDEO_CAMERA_MOVING_SHARE = 0.4
+"""`objhist_detection.video_frames.CAMERA_MOVING_SHARE`: a still limit must stay below it."""
 DEFAULT_VIDEO_WEIGHTS = Path(
     "runs/detect/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15/weights/best.pt"
 )
@@ -73,6 +75,10 @@ class ServiceSettings(BaseSettings):
     preset's detector, or the new session would not be shown; the job checks this."""
     video_device: str = "0"
     """`OBJHIST_VIDEO_DEVICE`: the CUDA device index for the detector, or `cpu`."""
+    video_still_motion_share: float | None = None
+    """`OBJHIST_VIDEO_STILL_MOTION_SHARE`: the share of the picture that may move while the
+    counter still counts as still, passed to `objhist_detection.video_frames`. Unset keeps
+    the frame picker's own default (2.5%)."""
 
     @field_validator("anthropic_api_key")
     @classmethod
@@ -88,6 +94,19 @@ class ServiceSettings(BaseSettings):
         if not re.fullmatch(r"cpu|mps|\d{1,2}(,\d{1,2})*", value.strip()):
             raise ValueError("OBJHIST_VIDEO_DEVICE must be a CUDA device index, cpu or mps")
         return value.strip()
+
+    @field_validator("video_still_motion_share")
+    @classmethod
+    def _still_share_in_range(cls, value: float | None) -> float | None:
+        # The frame picker's own range: above 0, below its camera-moving share. The service
+        # does not import the detection package, so the bound is repeated here to fail at
+        # startup rather than on the first upload.
+        if value is not None and not 0 < value < VIDEO_CAMERA_MOVING_SHARE:
+            raise ValueError(
+                "OBJHIST_VIDEO_STILL_MOTION_SHARE must be above 0 and below "
+                f"{VIDEO_CAMERA_MOVING_SHARE}"
+            )
+        return value
 
     @field_validator("assistant_preset", "llm_model", "mlflow_tracking_uri")
     @classmethod

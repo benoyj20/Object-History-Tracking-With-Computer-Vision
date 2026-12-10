@@ -165,6 +165,9 @@ service does the rest and the new session appears without a restart:
    the second before it, so hands are out of the way; long still stretches keep their first
    and last frame and one every 10 seconds. A moving camera is refused. `motion.csv` records
    which frames come right after motion, and the change-confidence estimate uses it.
+   "Nothing moved" means under 2.5% of the picture changed, so small leftover motion such as
+   a hand resting at the edge does not hide a settled moment; `OBJHIST_VIDEO_STILL_MOTION_SHARE`
+   (or `--still-motion-share`) sets another value. The frame picker reports the value it used.
 2. Each frame's time is the video's start time (from the file; only when the file has none
    does the page ask when recording started) plus its position in the video.
 3. It runs the served detector on the frames (`OBJHIST_VIDEO_WEIGHTS`, on

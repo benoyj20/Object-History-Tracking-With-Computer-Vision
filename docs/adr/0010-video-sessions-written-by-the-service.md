@@ -14,7 +14,7 @@ frames, many of them with a hand moving an object, and no EXIF capture times.
 ## Decision
 
 - **Frames.** `objhist_detection.video_frames` reduces a video to still frames: one candidate
-  every half second, kept only when under 1% of the picture moved in each of the five
+  every half second, kept only when under 2.5% of the picture moved in each of the five
   readings of the second before it, with each still run thinned to its first and last frame
   and one every 10 seconds. The session's `motion.csv` marks which frames come right after
   motion. A mostly moving picture (camera moving) or fewer than two still frames is
@@ -60,3 +60,8 @@ frames, many of them with a hand moving an object, and no EXIF capture times.
   (two frames half a second apart are enough to confirm it). Its confidence stays low,
   because no motion came before the frame where the count returned.
 - Changing the detector means changing both the preset and `OBJHIST_VIDEO_WEIGHTS`.
+- 2026-12-10: the still limit went from 1% to 2.5% (`OBJHIST_VIDEO_STILL_MOTION_SHARE` sets
+  another). In the first real video a glass away for about three seconds left one photo, as
+  the seconds around it moved 1.5-2%; at 2.5% it left two and no new changes appeared. A
+  looser limit lets more slightly-moving moments through, so a still hand at the edge is
+  likelier to be photographed; checked on that one video only.

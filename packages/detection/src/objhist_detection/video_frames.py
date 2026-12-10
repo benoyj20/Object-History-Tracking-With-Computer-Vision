@@ -50,8 +50,13 @@ MOTION_BLUR_KERNEL_PX = 5
 """Blur before comparing, so sensor noise and video compression do not count as motion."""
 MOTION_PIXEL_LEVELS = 12
 """A pixel moved when its brightness changed by more than this (of 255)."""
-STILL_MOTION_SHARE = 0.01
-"""A reading is still when under 1% of the picture moved since the previous one."""
+STILL_MOTION_SHARE = 0.025
+"""By default a reading is still when under 2.5% of the picture moved since the previous one.
+It was 1% until 2026-12-10: in video-2026-12-09-160330 a glass taken away for about three
+seconds left only one photo, because the seconds around it moved 1.5-2% (small leftover
+motion at the edge of a settled counter), so the two-photo rule could not record it; at
+2.5% the same video gave two photos of it and no new changes. `--still-motion-share` sets
+another value."""
 STILL_RUN_KEEP_EVERY_SECONDS = 10.0
 """Inside a still run, keep one frame this often besides its first and last."""
 CAMERA_MOVING_SHARE = 0.4
@@ -316,10 +321,12 @@ def still_frames(
     path: Path,
     emit: Callable[[StillFrame], None],
     progress: Callable[[int, int], None] | None = None,
+    still_motion_share: float = STILL_MOTION_SHARE,
 ) -> float:
     """Read the video once, calling `emit` with each kept frame in order. Returns the
     video's length in seconds. Raises VideoFramesError for an unreadable video, a moving
-    camera, or too few still moments."""
+    camera, or too few still moments, and ValueError for a still limit out of range."""
+    check_still_motion_share(still_motion_share)
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         raise VideoFramesError(
@@ -384,7 +391,7 @@ def still_frames(
                 settled = (
                     offset >= STILL_WINDOW_SECONDS
                     and len(window) >= reads_needed
-                    and max(window) < STILL_MOTION_SHARE
+                    and max(window) < still_motion_share
                 )
                 if settled:
                     thinner.still(StillFrame(at_seconds, offset, frame.copy()))
@@ -416,6 +423,15 @@ def still_frames(
     return max(total_seconds, last_offset)
 
 
+def check_still_motion_share(share: float) -> float:
+    """A still limit must leave room between "nothing moved" and the camera moving."""
+    if not 0 < share < CAMERA_MOVING_SHARE:
+        raise ValueError(
+            f"the still motion share must be above 0 and below {CAMERA_MOVING_SHARE}, not {share}"
+        )
+    return share
+
+
 # --- Writing the session -----------------------------------------------------------------
 
 
@@ -424,10 +440,12 @@ def write_video_session(
     out_dir: Path,
     start: VideoStart,
     progress: Callable[[int, int], None] | None = None,
+    still_motion_share: float = STILL_MOTION_SHARE,
 ) -> VideoSession:
     """Write the kept frames, `manifest.csv` and `motion.csv` to `out_dir/<session id>/`. Frames
     are written to a temporary folder next to `out_dir` (not inside it, where `detect` would
     take it for a session) and moved in once complete, so a failure leaves nothing behind."""
+    check_still_motion_share(still_motion_share)
     session_id = video_session_id(start.started_at)
     target = out_dir / session_id
     if target.exists():
@@ -454,7 +472,7 @@ def write_video_session(
             rows.append((filename, captured_at.isoformat(timespec="milliseconds")))
             motion_rows.append((filename, int(frame.after_motion)))
 
-        video_seconds = still_frames(video, save, progress)
+        video_seconds = still_frames(video, save, progress, still_motion_share)
         manifest = session_dir / SESSION_MANIFEST_FILENAME
         with manifest.open("w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f, lineterminator="\n")
@@ -483,6 +501,13 @@ def _aware_datetime(text: str) -> datetime:
     return parsed
 
 
+def _still_motion_share(text: str) -> float:
+    try:
+        return check_still_motion_share(float(text))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("video", type=Path, help="an MP4 or MOV recording")
@@ -493,6 +518,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--started-at",
         type=_aware_datetime,
         help="when recording started, with UTC offset; overrides the file's own time",
+    )
+    parser.add_argument(
+        "--still-motion-share",
+        type=_still_motion_share,
+        default=STILL_MOTION_SHARE,
+        help=f"share of the picture that may move while still (default {STILL_MOTION_SHARE})",
     )
     return parser
 
@@ -515,7 +546,9 @@ def main(argv: list[str] | None = None) -> int:
             raise NoStartTimeError(
                 "the video does not say when it was recorded; enter the time recording started"
             )
-        session = write_video_session(args.video, args.out_dir, start, report)
+        session = write_video_session(
+            args.video, args.out_dir, start, report, args.still_motion_share
+        )
     except VideoFramesError as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_NO_START_TIME if isinstance(error, NoStartTimeError) else 1
@@ -525,6 +558,7 @@ def main(argv: list[str] | None = None) -> int:
         "video_seconds": round(session.video_seconds, 3),
         "started_at": session.started_at.isoformat(),
         "start_time_source": session.start_time_source,
+        "still_motion_share": args.still_motion_share,
     }
     print(f"result {json.dumps(result)}", flush=True)
     return 0
