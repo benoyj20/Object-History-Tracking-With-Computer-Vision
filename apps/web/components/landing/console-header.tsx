@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
-import { DEMO_PHOTOS } from "@/lib/landing-demo";
 import { APP_PATH } from "@/lib/params";
 
 /*
  * The console's top bar, which is also the site navigation: the name, the
- * sections as links, the demo archive's status, and the way into the console.
+ * sections as links, and the way into the console.
  */
 
 const CONTENTS = [
@@ -47,10 +46,6 @@ export function ConsoleHeader() {
             ))}
           </ul>
         </nav>
-        <p className="console-label hidden items-center gap-2 text-graphite xl:flex">
-          <span className="status-dot" aria-hidden="true" />
-          Demo archive · {DEMO_PHOTOS.length} frames
-        </p>
         <Link
           href={APP_PATH}
           aria-label="Open the demo console"

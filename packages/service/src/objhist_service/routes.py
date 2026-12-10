@@ -3,6 +3,7 @@ block, so FastAPI runs them in its worker threads."""
 
 import sys
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime
 from typing import Annotated
 
@@ -374,8 +375,23 @@ def ask(body: AskIn, history: History, state: State) -> AskOut:
     if state.conversations is None or not isinstance(state.assistant, AssistantReady):
         detail = getattr(state.assistant, "detail", "The assistant is not configured.")
         raise ServiceError("assistant-unconfigured", 503, "Assistant not configured", detail)
-    conversation_id, turn, answer = state.conversations.ask(body.question, body.conversation_id)
+    conversation_id, turn, answer = state.conversations.ask(
+        body.question, body.conversation_id, body.session_id
+    )
+    if body.session_id is not None:
+        # Describe the answer by the data it could see: that session alone.
+        history = replace(history, reader=session_reader(history.reader, body.session_id))
     return ask_out(answer, conversation_id, turn, state.conversations.max_turns, history)
+
+
+def session_reader(reader: HistoryReader, session_id: str) -> HistoryReader:
+    """The reader of one session, or the problem the page shows for an unknown one."""
+    try:
+        return reader.for_session(session_id)
+    except KeyError as error:
+        raise ServiceError(
+            "not-found", 404, "Session not found", f"No counted session {session_id} here."
+        ) from error
 
 
 def ask_out(

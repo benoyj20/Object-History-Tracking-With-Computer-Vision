@@ -246,7 +246,7 @@ The hero stage is one Blender render of the demo morning's 9:42 am photo (synthe
 - **Lock-on.** Amber brackets snap onto the morning's latest change, and its readout types in ("spoon · put down · between 9:30 and 9:36 am"), with times from the demo history.
 - **Rescan.** "Rescan" replays it.
 - **Zoom.** Clicking an object locks class-coloured brackets onto it and zooms into its sharper close-up; the rest dims with a navy wash. The scan layer hides (not unmounts) while zoomed, so leaving a zoom never replays it.
-- **Text alternative.** The summary table below is the render's text alternative.
+- **Text alternative.** The class buttons under the print and the selected class's history sheet are the render's text alternative. A history longer than five entries shows four and a "Read more" button (`aria-expanded`) for the rest.
 
 ### The journey (landing signature)
 

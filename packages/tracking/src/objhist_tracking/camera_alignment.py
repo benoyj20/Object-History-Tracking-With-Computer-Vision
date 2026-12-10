@@ -10,6 +10,11 @@ fits a similarity transform (shift, rotation, uniform zoom) to box centres:
    hypothesis instead of a random sample (RANSAC) keeps results repeatable; with 5 to 8
    objects per photo there are at most a few thousand hypotheses.
 3. The best hypothesis is refit by least squares (Umeyama) on its inliers.
+4. Optionally (`still_camera_distance`), "no movement" replaces the fit when it lines up as many
+   objects with only detector jitter between them.
+
+Hypotheses with an implausible zoom are skipped, and, if `max_rotation_degrees` is set, those
+turning the picture further than that.
 
 Objects that were really added, removed, or moved do not line up and so do not bend the
 estimate. A similarity transform does not model perspective (tilting the camera); that needs
@@ -37,6 +42,21 @@ so two are no evidence at all."""
 MAX_ALIGNMENT_ZOOM = 2.0
 """Largest zoom in or out between consecutive photos accepted as camera movement."""
 
+MAX_ALIGNMENT_ROTATION_DEGREES = 45.0
+"""A bound on the camera's rotation between two photos of a counter, for callers that opt in
+(`AlignmentSettings.max_rotation_degrees`). Without one, three same-class objects can "line up"
+under a picture turned upside down once most of the counter has changed (found 2026-12-10 on a
+video session from a still camera: fits of about 180 degrees won with 3 inliers). Provisional."""
+
+STILL_CAMERA_DISTANCE = 0.01
+"""How close, on average in long-side units, the boxes of two photos must already be for "the
+camera did not move" to be preferred over a fitted transform, for callers that opt in
+(`AlignmentSettings.still_camera_distance`). Fitting to a still camera's detector jitter gives
+small spurious zooms and shifts, which add up when photos are aligned one after another.
+Measured 2026-12-10 over consecutive photo pairs where "no movement" lines up as many objects
+as the fit: the video session from a camera on a stand had a median of 0.003; the handheld
+photo sessions, whose camera really moves slightly, medians of 0.012-0.031. Provisional."""
+
 Point = tuple[float, float]
 Points = npt.NDArray[np.float64]
 
@@ -46,6 +66,11 @@ class AlignmentSettings:
     inlier_distance: float = ALIGNMENT_INLIER_DISTANCE
     min_inliers: int = MIN_ALIGNMENT_INLIERS
     max_zoom: float = MAX_ALIGNMENT_ZOOM
+    max_rotation_degrees: float | None = None
+    """Largest rotation either way accepted as camera movement; None accepts any."""
+    still_camera_distance: float | None = None
+    """When set, "no movement" is reported instead of the fit if it lines up at least as many
+    objects and their mean distance is at most this; None always reports the fit."""
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.inlier_distance) or self.inlier_distance <= 0:
@@ -54,6 +79,18 @@ class AlignmentSettings:
             raise ValueError(f"min_inliers {self.min_inliers} must be at least 2")
         if not math.isfinite(self.max_zoom) or self.max_zoom < 1:
             raise ValueError(f"max_zoom {self.max_zoom} must be 1 or more")
+        if self.max_rotation_degrees is not None and not 0 < self.max_rotation_degrees <= 180:
+            raise ValueError(
+                f"max_rotation_degrees {self.max_rotation_degrees} must be above 0 and at most 180"
+            )
+        if (
+            self.still_camera_distance is not None
+            and not 0 < self.still_camera_distance <= self.inlier_distance
+        ):
+            raise ValueError(
+                f"still_camera_distance {self.still_camera_distance} must be above 0 and at most "
+                f"inlier_distance {self.inlier_distance}"
+            )
 
 
 @dataclass(frozen=True)
@@ -72,6 +109,21 @@ class SimilarityTransform:
             self.scale * (cos * x - sin * y) + self.shift_x,
             self.scale * (sin * x + cos * y) + self.shift_y,
         )
+
+    def after(self, first: "SimilarityTransform") -> "SimilarityTransform":
+        """The transform that applies `first`, then this one."""
+        shift_x, shift_y = self.apply((first.shift_x, first.shift_y))
+        return SimilarityTransform(
+            scale=self.scale * first.scale,
+            rotation_radians=math.remainder(
+                self.rotation_radians + first.rotation_radians, math.tau
+            ),
+            shift_x=shift_x,
+            shift_y=shift_y,
+        )
+
+
+NO_MOVEMENT = SimilarityTransform(scale=1.0, rotation_radians=0.0, shift_x=0.0, shift_y=0.0)
 
 
 @dataclass(frozen=True)
@@ -116,6 +168,13 @@ def estimate_alignment(
     inliers, _ = _inliers(refined, source, target, settings.inlier_distance)
     if len(inliers) < settings.min_inliers:
         return None
+    if settings.still_camera_distance is not None:
+        still, still_total = _inliers(NO_MOVEMENT, source, target, settings.inlier_distance)
+        if (
+            len(still) >= len(inliers)
+            and still_total / len(still) <= settings.still_camera_distance
+        ):
+            return Alignment(NO_MOVEMENT, len(still))
     return Alignment(refined, len(inliers))
 
 
@@ -142,7 +201,12 @@ def fit_similarity(source: Points, target: Points) -> SimilarityTransform | None
 
 
 def _plausible(transform: SimilarityTransform, settings: AlignmentSettings) -> bool:
-    return 1 / settings.max_zoom <= transform.scale <= settings.max_zoom
+    if not 1 / settings.max_zoom <= transform.scale <= settings.max_zoom:
+        return False
+    return (
+        settings.max_rotation_degrees is None
+        or abs(math.degrees(transform.rotation_radians)) <= settings.max_rotation_degrees
+    )
 
 
 def _inliers(

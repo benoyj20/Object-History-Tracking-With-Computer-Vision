@@ -13,6 +13,8 @@ Times are given in each photo's own UTC offset. A photo's detector boxes are rea
 at the confidence threshold of the counting run that covers its session.
 """
 
+import copy
+import dataclasses
 import sqlite3
 import threading
 from collections import defaultdict
@@ -156,6 +158,22 @@ class HistoryReader:
         self._photos_by_id = {photo.frame_id: photo for photo in self._photos}
         self._changes = self._load_changes()
         """Every class-count event of the preset's runs, by the time it was confirmed."""
+
+    def for_session(self, session_id: str) -> "HistoryReader":
+        """A reader that sees only one covered session: its photos, its changes and its
+        run, as if the history held nothing else. It shares this reader's connection and
+        query lock, so it is cheap to make per conversation. Raises KeyError for a session
+        the preset does not cover."""
+        run = self._run_by_session.get(session_id)
+        if run is None:
+            raise KeyError(f"no counted session {session_id!r} in this history")
+        scoped = copy.copy(self)
+        scoped.resolved = dataclasses.replace(self.resolved, runs=(run,), sessions_without_run=())
+        scoped._run_by_session = {session_id: run}
+        scoped._photos = tuple(p for p in self._photos if p.session_id == session_id)
+        scoped._photos_by_id = {p.frame_id: p for p in scoped._photos}
+        scoped._changes = tuple(c for c in self._changes if c.session_id == session_id)
+        return scoped
 
     # Queries --------------------------------------------------------------------------------
 

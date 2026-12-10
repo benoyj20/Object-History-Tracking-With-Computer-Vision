@@ -47,6 +47,7 @@ const SUGGESTIONS = [
 async function sendQuestion(
   question: string,
   conversationId: string | null,
+  sessionId: string,
   signal: AbortSignal,
 ): Promise<
   { ok: true; answer: AskResponse } | { ok: false; failure: AskFailure }
@@ -56,7 +57,11 @@ async function sendQuestion(
     response = await fetch("/api/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question, conversation_id: conversationId }),
+      body: JSON.stringify({
+        question,
+        conversation_id: conversationId,
+        session_id: sessionId,
+      }),
       signal,
     });
   } catch (error) {
@@ -298,11 +303,14 @@ function FailureView({
 }
 
 export function AskPanel({
+  sessionId,
   configured,
   unconfiguredDetail,
   onJump,
   fill = false,
 }: {
+  /** Questions are about this session alone; the service sees nothing else. */
+  sessionId: string;
   configured: boolean;
   unconfiguredDetail: string | null;
   onJump: (session: string, at: string, className: string | null) => void;
@@ -337,6 +345,7 @@ export function AskPanel({
       const result = await sendQuestion(
         trimmed,
         state.conversationId,
+        sessionId,
         abort.signal,
       );
       if (result.ok) dispatch({ type: "answered", id, answer: result.answer });
@@ -374,10 +383,9 @@ export function AskPanel({
         context={
           state.turns.length > 0
             ? `${plural(state.turns.length, "question")} in this conversation`
-            : "From the recorded history"
+            : "From this session"
         }
         title="Ask the counter"
-        hint="Answers come only from the recorded history. Object names in an answer point at the photo."
         action={
           state.turns.length > 0 ? (
             <button

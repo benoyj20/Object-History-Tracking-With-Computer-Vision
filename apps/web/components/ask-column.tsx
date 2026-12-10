@@ -7,16 +7,19 @@ import { selectionHref } from "@/lib/params";
 
 /*
  * The question panel, rendered by the page outside the photo explorer so that
- * moving to another photo or session keeps the conversation. "Show this
+ * moving to another photo keeps the conversation. A conversation is about one
+ * session, so another session starts a new one (the panel is keyed by it). "Show this
  * photo" navigates to the photo by its time; the page picks the photo there.
  * A jump about a change also names its class, so the photo points at it.
  * It lives in the console's Ask tab; from lg it fills the side panel.
  */
 
 export function AskColumn({
+  sessionId,
   configured,
   unconfiguredDetail,
 }: {
+  sessionId: string;
   configured: boolean;
   unconfiguredDetail: string | null;
 }) {
@@ -38,6 +41,8 @@ export function AskColumn({
 
   return (
     <AskPanel
+      key={sessionId}
+      sessionId={sessionId}
       configured={configured}
       unconfiguredDetail={unconfiguredDetail}
       onJump={jump}

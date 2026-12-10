@@ -2,13 +2,21 @@
 
 `GET /sessions/{session_id}/boxes` returns each photo's boxes in the same format and order as
 `/snapshot` objects. With `aligned=true`, each photo's boxes are also mapped into the session's
-first photo's frame, correcting for the handheld camera moving between photos. The camera
-movement is estimated from the boxes alone with the tracking package's
+first photo's frame, correcting for the camera moving between photos. The camera movement is
+estimated from the boxes alone with the tracking package's
 `objhist_tracking.camera_alignment.estimate_alignment` (a similarity transform fitted to
-same-class box centres, in units of the photo's long side), directly from each photo onto the
-first photo rather than chained through the photos in between, so errors do not accumulate.
-A photo whose movement cannot be estimated (too few objects line up) is reported as not aligned
-and has no mapped boxes; nothing is guessed for it.
+same-class box centres, in units of the photo's long side).
+
+Each photo is aligned onto the last photo before it that was aligned, and that photo's own
+transform carries the result on into the first photo's frame. Neighbouring photos share most
+objects, so they line up reliably; aligning every photo straight onto the first one failed once
+most objects had changed (2026-12-10: on a video from a still camera, fits turning the picture
+upside down won with 3 same-class "matches"). Two settings stop errors from piling up along the
+chain: a still camera is reported as not moving rather than fitted to detector jitter, and
+rotations beyond `MAX_ALIGNMENT_ROTATION_DEGREES` are refused. When a photo does not line up with
+the photo before it, it is aligned straight onto the first photo instead. A photo whose movement
+cannot be estimated either way is reported as not aligned and has no mapped boxes; nothing is
+guessed for it, and the next photo is aligned onto the last one that was.
 
 These models are a contract with the web app's zod schema (apps/web/lib/session-boxes.ts).
 """
@@ -21,6 +29,9 @@ from pydantic import BaseModel, ConfigDict
 from objhist_assistant.history_reader import HistoryReader, Photo
 from objhist_assistant.spatial import PlacedObject, place_objects
 from objhist_tracking.camera_alignment import (
+    MAX_ALIGNMENT_ROTATION_DEGREES,
+    NO_MOVEMENT,
+    STILL_CAMERA_DISTANCE,
     AlignmentSettings,
     SimilarityTransform,
     estimate_alignment,
@@ -32,6 +43,12 @@ from .schemas import PhotoRef, SnapshotObject, photo_ref, snapshot_object
 
 BOX_DECIMALS = 3
 """Mapped box edges are rounded like `/snapshot` boxes (objhist_assistant.spatial)."""
+
+BOXES_ALIGNMENT = AlignmentSettings(
+    max_rotation_degrees=MAX_ALIGNMENT_ROTATION_DEGREES,
+    still_camera_distance=STILL_CAMERA_DISTANCE,
+)
+"""Alignment along the chain of photos: bounded rotation, and a still camera stays still."""
 
 router = APIRouter(responses=PROBLEM_RESPONSES)
 
@@ -60,6 +77,10 @@ class AlignmentUsed(_Model):
     """Long-side units."""
     min_inliers: int
     max_zoom: float
+    max_rotation_degrees: float | None
+    """None when any rotation is accepted."""
+    still_camera_distance: float | None
+    """Long-side units; None when the fit is always used."""
 
 
 class PhotoBoxes(_Model):
@@ -73,11 +94,12 @@ class PhotoBoxes(_Model):
     objects: list[SnapshotObject]
     """The detector's boxes in this photo, exactly as `/snapshot` gives them."""
     aligned: bool | None
-    """Whether the camera movement from this photo onto the first photo was found; always
-    true for the first photo itself. None when alignment was not requested."""
+    """Whether the camera movement from this photo into the first photo's frame was found;
+    always true for the first photo itself. None when alignment was not requested."""
     alignment_inliers: int | None
-    """How many objects lined up to support the alignment; None for the first photo and for
-    photos that were not aligned."""
+    """How many objects lined up with the photo it was aligned onto (the last aligned photo
+    before it, or else the first photo); None for the first photo and for photos that were not
+    aligned."""
     reference_boxes: list[ReferenceBox] | None
     """`objects`' boxes in the first photo's frame, in the same order; None when this photo
     was not aligned or alignment was not requested."""
@@ -112,19 +134,17 @@ def session_boxes(
             "not-found", 404, "Session not found", f"No session {session_id} in this history."
         )
     placed = [_placed(reader, photo) for photo in photos]
-    settings = AlignmentSettings()
-    reference = placed[0]
+    settings = BOXES_ALIGNMENT
+    not_requested: dict[str, object] = {
+        "aligned": None,
+        "alignment_inliers": None,
+        "reference_boxes": None,
+    }
+    alignments = _align_session(placed, settings) if aligned else [not_requested] * len(placed)
     out = []
-    for index, (photo, (objects, width_px, height_px)) in enumerate(
-        zip(photos, placed, strict=True)
+    for index, (photo, (objects, width_px, height_px), alignment_fields) in enumerate(
+        zip(photos, placed, alignments, strict=True)
     ):
-        alignment_fields: dict[str, object] = {
-            "aligned": None,
-            "alignment_inliers": None,
-            "reference_boxes": None,
-        }
-        if aligned:
-            alignment_fields = _align(index, (objects, width_px, height_px), reference, settings)
         out.append(
             PhotoBoxes.model_validate(
                 {
@@ -146,6 +166,8 @@ def session_boxes(
                 inlier_distance=settings.inlier_distance,
                 min_inliers=settings.min_inliers,
                 max_zoom=settings.max_zoom,
+                max_rotation_degrees=settings.max_rotation_degrees,
+                still_camera_distance=settings.still_camera_distance,
             )
             if aligned
             else None
@@ -184,12 +206,12 @@ def _long_side_points(placed: Placed) -> list[tuple[str, tuple[float, float]]]:
     ]
 
 
-def _align(
-    index: int, placed: Placed, reference: Placed, settings: AlignmentSettings
-) -> dict[str, object]:
-    objects, width_px, height_px = placed
-    if index == 0:
-        return {
+def _align_session(placed: list[Placed], settings: AlignmentSettings) -> list[dict[str, object]]:
+    """Every photo's alignment fields, in order (see the module docstring for the chain)."""
+    reference = placed[0]
+    objects, width_px, _ = reference
+    out: list[dict[str, object]] = [
+        {
             "aligned": True,
             "alignment_inliers": None,
             "reference_boxes": [
@@ -197,19 +219,49 @@ def _align(
                 for p in objects
             ],
         }
-    not_aligned = {"aligned": False, "alignment_inliers": None, "reference_boxes": None}
-    if width_px <= 0 or reference[1] <= 0:
-        return not_aligned
-    found = estimate_alignment(_long_side_points(placed), _long_side_points(reference), settings)
-    if found is None:
-        return not_aligned
-    return {
-        "aligned": True,
-        "alignment_inliers": found.inlier_count,
-        "reference_boxes": [
-            _map_box(p, found.transform, (width_px, height_px), reference[1:]) for p in objects
-        ],
-    }
+    ]
+    last_aligned: tuple[Placed, SimilarityTransform] | None = (
+        (reference, NO_MOVEMENT) if width_px > 0 else None
+    )
+    for photo in placed[1:]:
+        found = _to_reference(photo, last_aligned, reference, settings)
+        if found is None:
+            out.append({"aligned": False, "alignment_inliers": None, "reference_boxes": None})
+            continue
+        transform, inliers = found
+        last_aligned = (photo, transform)
+        out.append(
+            {
+                "aligned": True,
+                "alignment_inliers": inliers,
+                "reference_boxes": [
+                    _map_box(p, transform, photo[1:], reference[1:]) for p in photo[0]
+                ],
+            }
+        )
+    return out
+
+
+def _to_reference(
+    photo: Placed,
+    last_aligned: tuple[Placed, SimilarityTransform] | None,
+    reference: Placed,
+    settings: AlignmentSettings,
+) -> tuple[SimilarityTransform, int] | None:
+    """The transform from `photo` into the first photo's frame, and how many objects lined up
+    for it: through the last aligned photo if possible, else straight onto the first photo."""
+    if photo[1] <= 0 or reference[1] <= 0:
+        return None
+    points = _long_side_points(photo)
+    if last_aligned is not None:
+        previous, previous_transform = last_aligned
+        step = estimate_alignment(points, _long_side_points(previous), settings)
+        if step is not None:
+            return previous_transform.after(step.transform), step.inlier_count
+    direct = estimate_alignment(points, _long_side_points(reference), settings)
+    if direct is None:
+        return None
+    return direct.transform, direct.inlier_count
 
 
 def _map_box(

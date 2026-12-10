@@ -304,9 +304,10 @@ export default async function AppPage(props: PageProps<"/app">) {
           // Optional: without it the change log shows no estimates.
           confidence={confidence.kind === "ok" ? confidence.data.changes : null}
           // Rendered here, outside the workbench's key, so the conversation
-          // survives moving between photos and sessions.
+          // survives moving between photos; it is about this session alone.
           aside={
             <AskColumn
+              sessionId={sessionId}
               configured={status.assistant.configured}
               unconfiguredDetail={status.assistant.detail ?? null}
             />

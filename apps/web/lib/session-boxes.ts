@@ -47,6 +47,10 @@ export const sessionBoxesSchema = z.strictObject({
       inlier_distance: z.number().positive(),
       min_inliers: z.number().int().positive(),
       max_zoom: z.number().positive(),
+      /** Null when any rotation is accepted. */
+      max_rotation_degrees: z.number().positive().max(180).nullable(),
+      /** Null when the fitted movement is always used, even for a still camera. */
+      still_camera_distance: z.number().positive().nullable(),
     })
     .nullable(),
   photos: z.array(photoBoxesSchema).min(1),

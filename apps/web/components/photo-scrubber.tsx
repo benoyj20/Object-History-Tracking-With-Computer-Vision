@@ -8,8 +8,9 @@ import { cn } from "@/lib/utils";
 
 /*
  * Steps through one session's photos. The track follows the WAI-ARIA slider
- * pattern (arrows, Home/End, Page Up/Down, a spoken value); buttons give the
- * same moves without dragging, plus jumps to the previous and next change.
+ * pattern (arrows, Home/End, Page Up/Down, a spoken value); labelled buttons
+ * step one photo at a time (with the position between them) and jump to the
+ * previous and next change.
  * Change ticks on the track are decorative; the buttons are how to reach them.
  * `children` (the time-lapse controls) sit in the button row, so the whole
  * transport under the photo is two rows: the track, then the buttons.
@@ -142,26 +143,36 @@ export function PhotoScrubber({
         />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          className={buttonClass}
-          onClick={() => go(index - 1)}
-          disabled={index === 0}
-          aria-label="Earlier photo"
-          title="Earlier photo (←)"
-        >
-          <span aria-hidden="true">‹</span>
-        </button>
-        <button
-          type="button"
-          className={buttonClass}
-          onClick={() => go(index + 1)}
-          disabled={index === last}
-          aria-label="Later photo"
-          title="Later photo (→)"
-        >
-          <span aria-hidden="true">›</span>
-        </button>
+        {/* Each pair wraps as a unit, so a phone never splits a step from its partner. */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => go(index - 1)}
+            disabled={index === 0}
+            aria-label="Earlier photo"
+            title="Earlier photo (←)"
+          >
+            <span aria-hidden="true">‹</span> Photo
+          </button>
+          {/* The slider speaks the position; this is the same number to see. */}
+          <span
+            aria-hidden="true"
+            className="min-w-[3.5rem] px-1 text-center text-sm text-graphite tabular"
+          >
+            {index + 1} / {photos.length}
+          </span>
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => go(index + 1)}
+            disabled={index === last}
+            aria-label="Later photo"
+            title="Later photo (→)"
+          >
+            Photo <span aria-hidden="true">›</span>
+          </button>
+        </div>
         {/* On a phone the extra controls take their own row, after the steps. */}
         {children ? (
           <div className="order-last w-full sm:order-none sm:w-auto">
@@ -169,26 +180,28 @@ export function PhotoScrubber({
           </div>
         ) : null}
         <span className="hidden flex-1 sm:block" />
-        <button
-          type="button"
-          className={buttonClass}
-          onClick={() => previous !== null && go(previous)}
-          disabled={previous === null}
-          aria-label="Previous change"
-          title="Previous change (Shift + ←)"
-        >
-          <span aria-hidden="true">«</span> Change
-        </button>
-        <button
-          type="button"
-          className={buttonClass}
-          onClick={() => next !== null && go(next)}
-          disabled={next === null}
-          aria-label="Next change"
-          title="Next change (Shift + →)"
-        >
-          Change <span aria-hidden="true">»</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => previous !== null && go(previous)}
+            disabled={previous === null}
+            aria-label="Previous change"
+            title="Previous change (Shift + ←)"
+          >
+            <span aria-hidden="true">«</span> Change
+          </button>
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => next !== null && go(next)}
+            disabled={next === null}
+            aria-label="Next change"
+            title="Next change (Shift + →)"
+          >
+            Change <span aria-hidden="true">»</span>
+          </button>
+        </div>
       </div>
     </div>
   );
