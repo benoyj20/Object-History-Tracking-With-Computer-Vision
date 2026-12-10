@@ -57,6 +57,18 @@ def test_fit_recovers_a_known_transform_exactly() -> None:
     assert (fitted.shift_x, fitted.shift_y) == pytest.approx((0.08, -0.05))
 
 
+def test_chained_transforms_move_a_point_like_applying_both_in_turn() -> None:
+    second = SimilarityTransform(
+        scale=0.9, rotation_radians=math.radians(170), shift_x=-0.2, shift_y=0.3
+    )
+    point = (0.37, 0.61)
+
+    chained = second.after(CAMERA_MOVE)
+
+    assert chained.apply(point) == pytest.approx(second.apply(CAMERA_MOVE.apply(point)))
+    assert chained.rotation_radians == pytest.approx(math.radians(-178))
+
+
 def test_fit_refuses_coinciding_points() -> None:
     assert fit_similarity(np.array([[0.5, 0.5], [0.5, 0.5]]), np.array([[0, 0], [1, 1]])) is None
 
@@ -84,6 +96,76 @@ def test_implausible_zoom_is_refused() -> None:
     assert estimate_alignment(COUNTER, moved(COUNTER, zoom), SETTINGS) is None
 
 
+UPSIDE_DOWN = SimilarityTransform(scale=1.0, rotation_radians=math.pi, shift_x=1.0, shift_y=0.7)
+STILL_CAMERA = AlignmentSettings(max_rotation_degrees=45, still_camera_distance=0.01)
+# Detector jitter of a few thousandths of the long side, as a camera on a stand gives.
+JITTER = [
+    (0.003, -0.002),
+    (-0.002, 0.003),
+    (0.001, 0.002),
+    (-0.003, -0.001),
+    (0.002, 0.0),
+    (0, -0.003),
+]
+
+
+def jittered(scene: list[tuple[str, tuple[float, float]]]):
+    return [
+        (name, (x + dx, y + dy)) for (name, (x, y)), (dx, dy) in zip(scene, JITTER, strict=True)
+    ]
+
+
+def test_by_default_any_rotation_is_accepted() -> None:
+    alignment = estimate_alignment(COUNTER, moved(COUNTER, UPSIDE_DOWN), SETTINGS)
+
+    assert alignment is not None
+    assert abs(alignment.transform.rotation_radians) == pytest.approx(math.pi)
+
+
+def test_a_rotation_beyond_the_bound_is_refused() -> None:
+    assert estimate_alignment(COUNTER, moved(COUNTER, UPSIDE_DOWN), STILL_CAMERA) is None
+
+
+def test_a_rotation_within_the_bound_is_still_recovered() -> None:
+    alignment = estimate_alignment(COUNTER, moved(COUNTER, CAMERA_MOVE), STILL_CAMERA)
+
+    assert alignment is not None
+    assert alignment.transform.rotation_radians == pytest.approx(math.radians(12), abs=1e-6)
+
+
+def test_a_still_camera_with_detector_jitter_is_reported_as_not_moving() -> None:
+    fitted = estimate_alignment(COUNTER, jittered(COUNTER), SETTINGS)
+    still = estimate_alignment(COUNTER, jittered(COUNTER), STILL_CAMERA)
+
+    assert fitted is not None and fitted.transform != SimilarityTransform(1.0, 0.0, 0.0, 0.0)
+    assert still is not None
+    assert still.transform == SimilarityTransform(1.0, 0.0, 0.0, 0.0)
+    assert still.inlier_count == len(COUNTER)
+
+
+def test_a_small_real_move_is_not_mistaken_for_a_still_camera() -> None:
+    # Within the inlier distance, so "no movement" lines up every object too, but every
+    # object is off by the same 0.03: the camera moved.
+    nudge = SimilarityTransform(scale=1.0, rotation_radians=0.0, shift_x=0.03, shift_y=0.0)
+
+    alignment = estimate_alignment(COUNTER, moved(COUNTER, nudge), STILL_CAMERA)
+
+    assert alignment is not None
+    assert alignment.transform.shift_x == pytest.approx(0.03, abs=1e-6)
+
+
+def test_no_movement_must_line_up_as_many_objects_as_the_fit() -> None:
+    # Four objects moved together by more than the inlier distance; two stayed. "No movement"
+    # lines up only the two, so the move of the four wins.
+    shift = SimilarityTransform(scale=1.0, rotation_radians=0.0, shift_x=0.1, shift_y=0.0)
+    after = moved(COUNTER[:4], shift) + COUNTER[4:]
+
+    alignment = estimate_alignment(COUNTER, after, STILL_CAMERA)
+
+    assert alignment is not None
+    assert alignment.transform.shift_x == pytest.approx(0.1, abs=1e-6)
+
+
 @pytest.mark.parametrize(
     ("inlier_distance", "min_inliers", "max_zoom"), [(0, 3, 2), (0.04, 1, 2), (0.04, 3, 0.5)]
 )
@@ -92,6 +174,20 @@ def test_invalid_alignment_settings_are_refused(
 ) -> None:
     with pytest.raises(ValueError):
         AlignmentSettings(inlier_distance, min_inliers, max_zoom)
+
+
+@pytest.mark.parametrize(
+    ("max_rotation_degrees", "still_camera_distance"),
+    [(0, None), (181, None), (math.nan, None), (None, 0), (None, 0.05), (None, math.nan)],
+)
+def test_invalid_rotation_bound_or_still_distance_is_refused(
+    max_rotation_degrees: float | None, still_camera_distance: float | None
+) -> None:
+    with pytest.raises(ValueError):
+        AlignmentSettings(
+            max_rotation_degrees=max_rotation_degrees,
+            still_camera_distance=still_camera_distance,
+        )
 
 
 SIZE_PX = 1000

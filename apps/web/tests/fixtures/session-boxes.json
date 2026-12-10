@@ -9,7 +9,9 @@
   "alignment": {
     "inlier_distance": 0.04,
     "min_inliers": 3,
-    "max_zoom": 2.0
+    "max_zoom": 2.0,
+    "max_rotation_degrees": 45.0,
+    "still_camera_distance": 0.01
   },
   "photos": [
     {
@@ -224,39 +226,39 @@
       "reference_boxes": [
         {
           "left": 0.138,
-          "top": 0.276,
-          "right": 0.27,
-          "bottom": 0.466
+          "top": 0.277,
+          "right": 0.269,
+          "bottom": 0.467
         },
         {
-          "left": 0.264,
-          "top": 0.586,
-          "right": 0.314,
-          "bottom": 0.882
+          "left": 0.265,
+          "top": 0.587,
+          "right": 0.315,
+          "bottom": 0.883
         },
         {
-          "left": 0.35,
+          "left": 0.351,
           "top": 0.576,
-          "right": 0.394,
+          "right": 0.395,
           "bottom": 0.899
         },
         {
           "left": 0.312,
-          "top": 0.207,
+          "top": 0.208,
           "right": 0.438,
-          "bottom": 0.391
+          "bottom": 0.392
         },
         {
           "left": 0.477,
           "top": 0.436,
           "right": 0.739,
-          "bottom": 0.751
+          "bottom": 0.75
         },
         {
-          "left": 0.777,
-          "top": 0.194,
-          "right": 0.87,
-          "bottom": 0.418
+          "left": 0.776,
+          "top": 0.193,
+          "right": 0.869,
+          "bottom": 0.417
         }
       ]
     },
@@ -348,39 +350,39 @@
       "reference_boxes": [
         {
           "left": 0.14,
-          "top": 0.277,
+          "top": 0.278,
           "right": 0.271,
-          "bottom": 0.466
+          "bottom": 0.467
         },
         {
-          "left": 0.262,
+          "left": 0.263,
           "top": 0.584,
-          "right": 0.312,
-          "bottom": 0.884
+          "right": 0.313,
+          "bottom": 0.883
         },
         {
-          "left": 0.351,
+          "left": 0.352,
           "top": 0.578,
-          "right": 0.395,
+          "right": 0.396,
           "bottom": 0.9
         },
         {
-          "left": 0.313,
-          "top": 0.209,
-          "right": 0.438,
+          "left": 0.314,
+          "top": 0.21,
+          "right": 0.439,
           "bottom": 0.392
         },
         {
           "left": 0.474,
           "top": 0.433,
           "right": 0.738,
-          "bottom": 0.751
+          "bottom": 0.75
         },
         {
           "left": 0.777,
-          "top": 0.193,
-          "right": 0.872,
-          "bottom": 0.417
+          "top": 0.194,
+          "right": 0.871,
+          "bottom": 0.416
         }
       ]
     },
@@ -478,9 +480,9 @@
         },
         {
           "left": 0.477,
-          "top": 0.437,
+          "top": 0.436,
           "right": 0.74,
-          "bottom": 0.75
+          "bottom": 0.749
         },
         {
           "left": 0.776,
@@ -565,19 +567,19 @@
       "alignment_inliers": 5,
       "reference_boxes": [
         {
-          "left": 0.138,
-          "top": 0.277,
-          "right": 0.27,
-          "bottom": 0.466
+          "left": 0.139,
+          "top": 0.278,
+          "right": 0.271,
+          "bottom": 0.467
         },
         {
-          "left": 0.263,
+          "left": 0.264,
           "top": 0.585,
-          "right": 0.313,
+          "right": 0.314,
           "bottom": 0.883
         },
         {
-          "left": 0.349,
+          "left": 0.35,
           "top": 0.575,
           "right": 0.394,
           "bottom": 0.901
@@ -590,9 +592,9 @@
         },
         {
           "left": 0.777,
-          "top": 0.194,
+          "top": 0.195,
           "right": 0.871,
-          "bottom": 0.416
+          "bottom": 0.417
         }
       ]
     },
@@ -671,21 +673,21 @@
       "alignment_inliers": 5,
       "reference_boxes": [
         {
-          "left": 0.137,
-          "top": 0.274,
-          "right": 0.268,
-          "bottom": 0.466
+          "left": 0.138,
+          "top": 0.275,
+          "right": 0.269,
+          "bottom": 0.467
         },
         {
-          "left": 0.264,
-          "top": 0.586,
-          "right": 0.314,
-          "bottom": 0.882
+          "left": 0.265,
+          "top": 0.587,
+          "right": 0.315,
+          "bottom": 0.883
         },
         {
-          "left": 0.35,
+          "left": 0.351,
           "top": 0.576,
-          "right": 0.394,
+          "right": 0.395,
           "bottom": 0.899
         },
         {
@@ -695,10 +697,10 @@
           "bottom": 0.75
         },
         {
-          "left": 0.777,
-          "top": 0.194,
-          "right": 0.87,
-          "bottom": 0.418
+          "left": 0.776,
+          "top": 0.193,
+          "right": 0.869,
+          "bottom": 0.417
         }
       ]
     },
@@ -790,14 +792,14 @@
       "reference_boxes": [
         {
           "left": 0.138,
-          "top": 0.276,
+          "top": 0.277,
           "right": 0.269,
-          "bottom": 0.466
+          "bottom": 0.467
         },
         {
-          "left": 0.262,
+          "left": 0.263,
           "top": 0.584,
-          "right": 0.312,
+          "right": 0.313,
           "bottom": 0.883
         },
         {
@@ -808,21 +810,21 @@
         },
         {
           "left": 0.474,
-          "top": 0.434,
-          "right": 0.737,
-          "bottom": 0.751
+          "top": 0.433,
+          "right": 0.738,
+          "bottom": 0.75
         },
         {
           "left": 0.777,
           "top": 0.194,
           "right": 0.871,
-          "bottom": 0.417
+          "bottom": 0.416
         },
         {
           "left": 0.833,
-          "top": 0.536,
+          "top": 0.535,
           "right": 0.889,
-          "bottom": 0.851
+          "bottom": 0.85
         }
       ]
     },
@@ -910,43 +912,43 @@
         }
       ],
       "aligned": true,
-      "alignment_inliers": 5,
+      "alignment_inliers": 6,
       "reference_boxes": [
         {
-          "left": 0.139,
-          "top": 0.276,
+          "left": 0.14,
+          "top": 0.278,
           "right": 0.271,
-          "bottom": 0.465
+          "bottom": 0.467
         },
         {
-          "left": 0.263,
-          "top": 0.586,
-          "right": 0.313,
-          "bottom": 0.884
+          "left": 0.264,
+          "top": 0.587,
+          "right": 0.314,
+          "bottom": 0.883
         },
         {
-          "left": 0.349,
+          "left": 0.35,
           "top": 0.576,
-          "right": 0.393,
-          "bottom": 0.901
+          "right": 0.394,
+          "bottom": 0.9
         },
         {
           "left": 0.476,
           "top": 0.435,
           "right": 0.74,
-          "bottom": 0.751
+          "bottom": 0.75
         },
         {
-          "left": 0.776,
-          "top": 0.191,
-          "right": 0.87,
-          "bottom": 0.417
+          "left": 0.775,
+          "top": 0.192,
+          "right": 0.869,
+          "bottom": 0.416
         },
         {
           "left": 0.834,
-          "top": 0.537,
-          "right": 0.891,
-          "bottom": 0.851
+          "top": 0.536,
+          "right": 0.89,
+          "bottom": 0.849
         }
       ]
     },
@@ -1022,25 +1024,25 @@
         }
       ],
       "aligned": true,
-      "alignment_inliers": 4,
+      "alignment_inliers": 5,
       "reference_boxes": [
         {
-          "left": 0.139,
-          "top": 0.276,
+          "left": 0.138,
+          "top": 0.275,
           "right": 0.269,
-          "bottom": 0.467
+          "bottom": 0.466
         },
         {
-          "left": 0.263,
+          "left": 0.262,
           "top": 0.583,
-          "right": 0.312,
+          "right": 0.311,
           "bottom": 0.883
         },
         {
-          "left": 0.478,
-          "top": 0.437,
+          "left": 0.477,
+          "top": 0.436,
           "right": 0.74,
-          "bottom": 0.75
+          "bottom": 0.749
         },
         {
           "left": 0.776,
@@ -1128,29 +1130,29 @@
         }
       ],
       "aligned": true,
-      "alignment_inliers": 4,
+      "alignment_inliers": 5,
       "reference_boxes": [
         {
-          "left": 0.138,
-          "top": 0.277,
-          "right": 0.27,
-          "bottom": 0.466
+          "left": 0.139,
+          "top": 0.278,
+          "right": 0.271,
+          "bottom": 0.467
         },
         {
-          "left": 0.263,
+          "left": 0.264,
           "top": 0.585,
-          "right": 0.313,
-          "bottom": 0.884
+          "right": 0.314,
+          "bottom": 0.883
         },
         {
-          "left": 0.475,
+          "left": 0.476,
           "top": 0.434,
           "right": 0.738,
           "bottom": 0.75
         },
         {
           "left": 0.777,
-          "top": 0.194,
+          "top": 0.195,
           "right": 0.871,
           "bottom": 0.417
         },
@@ -1158,7 +1160,7 @@
           "left": 0.831,
           "top": 0.533,
           "right": 0.887,
-          "bottom": 0.851
+          "bottom": 0.85
         }
       ]
     }

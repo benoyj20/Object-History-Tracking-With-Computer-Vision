@@ -34,7 +34,11 @@ interface, so their shape and the way they are kept in step need to be agreed.
   - `/sessions/{session_id}/boxes?aligned=`: every photo's boxes in one session, for the
     placement heatmap. With `aligned=true` each photo's boxes are also mapped into the first
     photo's frame using the tracking package's box-based camera alignment; a photo that cannot
-    be aligned is marked so and gets no mapped boxes.
+    be aligned is marked so and gets no mapped boxes. Since 2026-12-10 each photo is aligned
+    onto the last aligned photo before it and chained back to the first (falling back to the
+    first photo directly), with rotations above 45 degrees refused and a still camera kept
+    still; aligning straight onto the first photo had accepted upside-down fits once most
+    objects had changed.
   - `/spot?photo_id=&box=`: how long a box of one class has been at one spot, walking the
     session's aligned photos both ways from the chosen box until the class is missing from the
     spot in 2 photos in a row, the session ends, or alignment fails. It says "any cup at this
