@@ -332,7 +332,10 @@ test("a live session stages the photo of its latest change, with relay URLs and 
   const counts = countsAt(data.photos, data.changes, 2);
   assert.deepEqual(Object.fromEntries(counts), { plate: 1, cup: 1 });
   const cup = objectHistory("cup", data.photos, data.changes, 1);
-  assert.equal(plain(cup.since), "between 6:30 and 6:30:05 pm");
+  assert.deepEqual(
+    cup.entries.filter((e) => e.mark === "between").map((e) => plain(e.time)),
+    ["6:30–6:30:05 pm"],
+  );
 });
 
 test("the starting count is the service's, not the first photo's boxes", () => {

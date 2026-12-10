@@ -68,24 +68,24 @@ export async function LatestSessionExplorer() {
  */
 export function LatestSessionLoading() {
   return (
-    <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-12 lg:gap-y-12">
-      <div className="flex max-w-[60ch] min-w-0 flex-col gap-3 lg:col-span-12">
-        <h2
-          id="counter-heading"
-          className="font-display text-[1.9rem] leading-[1.05] font-extrabold tracking-[-0.02em] text-ink sm:text-[2.4rem] lg:text-[2.1rem]"
-        >
-          Click anything on the counter.
-        </h2>
-        <p className="text-lg leading-snug text-graphite" role="status">
-          Reading your latest session from the history service…
-        </p>
-      </div>
-      <div className="grid grid-cols-1 items-start gap-8 lg:col-span-12 lg:grid-cols-[minmax(0,8fr)_minmax(0,4.6fr)] lg:gap-10">
+    <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,8fr)_minmax(0,4.6fr)] lg:gap-10">
+      <div className="flex min-w-0 flex-col gap-8 lg:gap-10">
+        <div className="flex max-w-[60ch] min-w-0 flex-col gap-3">
+          <h2
+            id="counter-heading"
+            className="font-display text-[1.9rem] leading-[1.05] font-extrabold tracking-[-0.02em] text-ink sm:text-[2.4rem] lg:text-[2.1rem]"
+          >
+            Everything on the counter, observed.
+          </h2>
+          <p className="text-lg leading-snug text-graphite" role="status">
+            Reading your latest session from the history service…
+          </p>
+        </div>
         <div className="console-frame bg-sunken p-2 sm:p-2.5">
           <div className="aspect-[4/3] bg-sunken" />
         </div>
-        <div className="console-frame min-h-64 bg-surface/80" />
       </div>
+      <div className="console-frame min-h-64 bg-surface/80" />
     </div>
   );
 }

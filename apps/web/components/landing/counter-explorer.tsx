@@ -9,7 +9,6 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent,
-  type ReactNode,
 } from "react";
 import { ClassGlyph, classColor } from "@/components/class-glyph";
 import { Readout } from "@/components/console/readout";
@@ -51,9 +50,9 @@ import { NO_ZOOM, viewOfCrop } from "@/lib/zoom";
  * its class's button below the print, opens that class's history and locks on
  * and zooms onto it: the print scales into the object's close-up crop, a
  * sharper image fades in over it (the demo's close-up render, or the full-size
- * photo), and the rest of the counter dims. The buttons and the summary table
- * give keyboards and screen readers the same history; the table is also the
- * print's text alternative. The history counts a class, so selecting a class
+ * photo), and the rest of the counter dims. The buttons and the selected
+ * class's history sheet give keyboards and screen readers the same history
+ * and are the print's text alternative. The history counts a class, so selecting a class
  * marks every box of it; nothing claims which cup is which.
  */
 
@@ -201,15 +200,6 @@ function spanText(story: Story): string {
     : `${firstDay}, ${first.time} – ${lastDay}, ${last.time} (${zone})`;
 }
 
-/** The summary sentence; the shared one says "all morning", which fits only the demo. */
-function storyText(story: Story, history: ObjectHistory): string {
-  const changed = story.data.changes.some(
-    (c) => c.className === history.className,
-  );
-  if (!changed && story.live) return "No changes in this session.";
-  return history.story;
-}
-
 function boxPath(box: FractionBox, viewW: number, viewH: number): string {
   const x0 = box.x * viewW;
   const y0 = box.y * viewH;
@@ -246,34 +236,44 @@ function SourceNote({ story }: { story: Story }) {
   );
 }
 
+/** Sessions made from a recording are named so by objhist_detection.video_frames. */
+const VIDEO_SESSION_PREFIX = "video-";
+
 function IntroText({ story }: { story: Story }) {
   const time = story.staged?.time ?? "";
+  const ask =
+    "Choose any object to zoom in on it and see what the console observed: when it was put down, when it was taken away, and how long it stayed.";
   if (!story.live) {
     return (
       <p className="text-lg leading-snug text-graphite">
-        This is the counter at {time} on {story.day}. Click an object to lock
-        on, zoom in, and read what the console logged about it that morning.
+        This is the counter at {time} on {story.day}, as the console observed it
+        that morning. {ask}
       </p>
     );
   }
+  const { source } = story.data;
+  const fromVideo =
+    source.kind === "live" && source.sessionId.startsWith(VIDEO_SESSION_PREFIX);
+  const latest = story.data.stagedBecause === "latest-change";
+  const moment = fromVideo
+    ? latest
+      ? "at the point in your recording that confirmed the latest change"
+      : "at the end of your recording"
+    : latest
+      ? "in the photo that confirmed the session's latest change"
+      : "in the session's last photo";
   return (
     <p className="text-lg leading-snug text-graphite">
-      This is your counter at {time} on {story.day} ({story.zone}),{" "}
-      {story.data.stagedBecause === "latest-change"
-        ? "the photo that confirmed the session's latest change"
-        : "the session's last photo"}
-      . Click an object to lock on, zoom in, and read what the console logged
-      about it in that session.
+      This is your counter at {time} on {story.day} ({story.zone}), as the
+      console observed it {moment}. {ask}
     </p>
   );
 }
 
 export function CounterExplorer({
   data = DEMO_EXPLORER,
-  intro,
 }: {
   data?: ExplorerData;
-  intro?: ReactNode;
 }) {
   const story = useMemo(() => readStory(data), [data]);
   const [selected, setSelected] = useState(data.defaultSelection ?? "");
@@ -293,30 +293,23 @@ export function CounterExplorer({
     if (target) setZoomWanted(true);
   };
 
-  // An intro, when given, shares the first row with this section's heading on
-  // wide screens, so the print starts inside the first viewport.
+  // From lg the heading, print and buttons share the left column and the
+  // history sheet runs down the right one from the heading's top, so neither
+  // column leaves an empty band beside the other.
   return (
-    <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-12 lg:gap-y-12">
-      {intro ? <div className="min-w-0 lg:col-span-7">{intro}</div> : null}
-      <div
-        className={cn(
-          "flex max-w-[60ch] min-w-0 flex-col gap-3",
-          intro
-            ? "lg:col-span-5 lg:self-end lg:border-l lg:border-rule-strong lg:pb-1 lg:pl-8"
-            : "lg:col-span-12",
-        )}
-      >
-        <h2
-          id="counter-heading"
-          className="font-display text-[1.9rem] leading-[1.05] font-extrabold tracking-[-0.02em] text-ink sm:text-[2.4rem] lg:text-[2.1rem]"
-        >
-          Click anything on the counter.
-        </h2>
-        <IntroText story={story} />
-        <SourceNote story={story} />
-      </div>
+    <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,8fr)_minmax(0,4.6fr)] lg:gap-10">
+      <div className="flex min-w-0 flex-col gap-8 lg:gap-10">
+        <div className="flex max-w-[60ch] min-w-0 flex-col gap-3">
+          <h2
+            id="counter-heading"
+            className="font-display text-[1.9rem] leading-[1.05] font-extrabold tracking-[-0.02em] text-ink sm:text-[2.4rem] lg:text-[2.1rem]"
+          >
+            Everything on the counter, observed.
+          </h2>
+          <IntroText story={story} />
+          <SourceNote story={story} />
+        </div>
 
-      <div className="grid grid-cols-1 items-start gap-8 lg:col-span-12 lg:grid-cols-[minmax(0,8fr)_minmax(0,4.6fr)] lg:gap-10">
         <div className="flex min-w-0 flex-col gap-5">
           <Print
             story={story}
@@ -359,17 +352,12 @@ export function CounterExplorer({
             })}
           </div>
         </div>
-
-        {history ? <HistorySheet story={story} history={history} /> : null}
       </div>
 
-      <div className="min-w-0 lg:col-span-12">
-        <SummaryTable
-          story={story}
-          selected={selected}
-          onSelect={setSelected}
-        />
-      </div>
+      {history ? (
+        // Keyed by class, so choosing another object folds its list again.
+        <HistorySheet key={history.className} story={story} history={history} />
+      ) : null}
     </div>
   );
 }
@@ -865,6 +853,9 @@ function ScanLayer({
   );
 }
 
+/** A long history shows this many entries until "Read more" opens the rest. */
+const ENTRIES_FOLDED = 4;
+
 function HistorySheet({
   story,
   history,
@@ -872,6 +863,14 @@ function HistorySheet({
   story: Story;
   history: ObjectHistory;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  // Fold only when it hides at least two entries; "1 more" saves nothing.
+  const foldable = history.entries.length > ENTRIES_FOLDED + 1;
+  const entries =
+    foldable && !expanded
+      ? history.entries.slice(0, ENTRIES_FOLDED)
+      : history.entries;
+  const hidden = history.entries.length - ENTRIES_FOLDED;
   const { data } = story;
   const name = displayName(history.className);
   const lower = history.className;
@@ -928,8 +927,11 @@ function HistorySheet({
 
       <MorningStrip story={story} history={history} />
 
-      <ol className="flex flex-col border-t border-rule-strong">
-        {history.entries.map((entry) => (
+      <ol
+        id="counter-history-entries"
+        className="flex flex-col border-t border-rule-strong"
+      >
+        {entries.map((entry) => (
           <li
             key={entry.key}
             className="grid grid-cols-[5.25rem_1.25rem_minmax(0,1fr)] items-start gap-2.5 border-b border-rule py-3 text-[0.95rem] leading-snug"
@@ -950,6 +952,17 @@ function HistorySheet({
           </li>
         ))}
       </ol>
+      {foldable ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls="counter-history-entries"
+          onClick={() => setExpanded((open) => !open)}
+          className="-mt-3 inline-flex min-h-11 w-fit items-center gap-2 text-sm font-semibold text-signal underline decoration-rule-strong decoration-1 underline-offset-4 hover:decoration-signal"
+        >
+          {expanded ? "Show less" : `Read more · ${hidden} more entries`}
+        </button>
+      ) : null}
 
       <div className="flex flex-col gap-3 text-sm text-graphite">
         <p>
@@ -1203,134 +1216,5 @@ function EntryMark({ kind }: { kind: "seen" | "between" }) {
         />
       )}
     </svg>
-  );
-}
-
-function SummaryTable({
-  story,
-  selected,
-  onSelect,
-}: {
-  story: Story;
-  selected: string;
-  onSelect: (className: string) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-4 pt-6">
-      <h3
-        id="counter-table-heading"
-        className="font-display text-[1.6rem] leading-tight font-extrabold tracking-[-0.02em] text-ink sm:text-[1.9rem]"
-      >
-        Everything on the counter at {story.staged?.time}
-      </h3>
-      {/* On a phone each object is one stacked entry; from 640 px it is a
-          table. Only one of the two is displayed, so assistive technology
-          reads the history once. */}
-      <ul
-        aria-labelledby="counter-table-heading"
-        className="flex flex-col border-t border-rule-strong sm:hidden"
-      >
-        {story.classes.map((className) => {
-          const history = story.histories.get(className);
-          const isSelected = className === selected;
-          return (
-            <li
-              key={className}
-              className={cn(
-                "flex flex-col gap-1.5 border-b border-rule-strong px-1 pt-1.5 pb-3.5",
-                isSelected && "bg-sunken",
-              )}
-            >
-              <ObjectButton
-                className={className}
-                pressed={isSelected}
-                onSelect={onSelect}
-              />
-              <p className="px-1.5 text-[0.95rem] text-ink">
-                <span className="font-legend mr-1.5 text-[0.68rem] text-graphite">
-                  On the counter since
-                </span>
-                {history?.since}
-              </p>
-              <p className="px-1.5 text-[0.95rem] text-graphite">
-                {history ? storyText(story, history) : null}
-              </p>
-            </li>
-          );
-        })}
-      </ul>
-      <table
-        aria-labelledby="counter-table-heading"
-        className="hidden w-full border-collapse text-[0.95rem] sm:table"
-      >
-        <thead>
-          <tr className="border-b border-rule-strong">
-            {[
-              "Object",
-              "On the counter since",
-              story.live ? "This session" : "This morning",
-            ].map((label) => (
-              <th
-                key={label}
-                scope="col"
-                className="console-label px-2.5 py-2 text-left text-graphite"
-              >
-                {label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {story.classes.map((className) => {
-            const history = story.histories.get(className);
-            const isSelected = className === selected;
-            return (
-              <tr
-                key={className}
-                className={cn(
-                  "border-b border-rule-strong align-middle",
-                  isSelected && "bg-sunken",
-                )}
-              >
-                <th scope="row" className="px-1 py-1.5 text-left">
-                  <ObjectButton
-                    className={className}
-                    pressed={isSelected}
-                    onSelect={onSelect}
-                  />
-                </th>
-                <td className="px-2.5 py-3 text-ink">{history?.since}</td>
-                <td className="px-2.5 py-3 text-graphite">
-                  {history ? storyText(story, history) : null}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function ObjectButton({
-  className,
-  pressed,
-  onSelect,
-}: {
-  className: string;
-  pressed: boolean;
-  onSelect: (className: string) => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      aria-label={`${displayName(className)}: show its history`}
-      onClick={() => onSelect(className)}
-      className="inline-flex min-h-11 w-fit items-center gap-2.5 rounded-[2px] px-1.5 font-bold text-ink hover:text-signal"
-    >
-      <ClassGlyph name={className} variant="pencil" />
-      {displayName(className)}
-    </button>
   );
 }

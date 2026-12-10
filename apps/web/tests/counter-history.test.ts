@@ -33,7 +33,6 @@ test("rendered outlines are closed paths inside the image", () => {
 
 test("the spoon was put down between two photos and is still there", () => {
   const spoon = objectHistory("spoon", DEMO_PHOTOS, DEMO_CHANGES, STAGED);
-  assert.equal(spoon.since, "between 9:30 and 9:36 am");
   assert.deepEqual(
     spoon.entries.map((e) => [e.time, e.title, e.relation]),
     [
@@ -43,20 +42,14 @@ test("the spoon was put down between two photos and is still there", () => {
   );
   assert.equal(spoon.photosSeen, 4);
   assert.equal(spoon.slips, 0);
-  assert.equal(spoon.story, "Put down between 9:30 and 9:36 am.");
 });
 
 test("the knife leaves just after the staged photo, which the history says", () => {
   const knife = objectHistory("knife", DEMO_PHOTOS, DEMO_CHANGES, STAGED);
-  assert.equal(knife.since, "the first photo, 9:00 am");
   const taken = knife.entries.find((e) => e.title === "Taken away");
   assert.equal(taken?.relation, "after");
   assert.match(taken?.detail ?? "", /Just after this photo\.$/);
   assert.equal(knife.entries.at(-1)?.title, "Taken away"); // never "Still there"
-  assert.equal(
-    knife.story,
-    "Taken away between 9:42 and 9:48 am, just after this photo.",
-  );
 });
 
 test("a cup leaving does not say which cup: the count drops from 2 to 1", () => {
@@ -69,15 +62,11 @@ test("a cup leaving does not say which cup: the count drops from 2 to 1", () => 
     cup.entries[0]?.detail,
     "in the first photo, 9:00 am: 2 of them.",
   );
-  assert.equal(
-    cup.story,
-    "There were 2 until one was taken away between 9:12 and 9:18 am.",
-  );
 });
 
-test("an object with no changes says so", () => {
+test("an object with no changes has no change entries", () => {
   const plate = objectHistory("plate", DEMO_PHOTOS, DEMO_CHANGES, STAGED);
-  assert.equal(plate.story, "No changes all morning.");
+  assert.ok(plate.entries.every((e) => e.mark !== "between"));
   assert.equal(plate.photosSeen, 10);
 });
 
@@ -92,7 +81,7 @@ test("a photo the detector missed counts as a slip, not a removal", () => {
   assert.deepEqual(plate.counts, [1, 1, 1]);
   assert.equal(plate.photosSeen, 2);
   assert.equal(plate.slips, 1);
-  assert.equal(plate.story, "No changes all morning.");
+  assert.ok(plate.entries.every((e) => e.mark !== "between"));
 });
 
 test("more than one leaving at once is counted, not reported as one", () => {
@@ -115,7 +104,6 @@ test("more than one leaving at once is counted, not reported as one", () => {
     cup.entries.find((e) => e.mark === "between")?.title,
     "2 taken away",
   );
-  assert.match(cup.story, /^There were 3 until 2 were taken away/);
 });
 
 test("a photo outside the morning is refused", () => {

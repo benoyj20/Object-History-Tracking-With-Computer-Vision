@@ -31,11 +31,7 @@ export interface ObjectHistory {
   photosSeen: number;
   /** Photos where the detector drew fewer boxes than the confirmed count. */
   slips: number;
-  /** When the current run of presence began, as of the staged photo. */
-  since: string;
   entries: HistoryEntry[];
-  /** One sentence for the summary table. */
-  story: string;
 }
 
 export function displayName(className: string): string {
@@ -122,55 +118,12 @@ export function objectHistory(
     });
   }
 
-  // The current run of presence began at the latest put-down from zero by the
-  // staged photo; with none, the class was already there in the first photo.
-  const arrival = own
-    .filter(
-      (c) => c.change === "added" && c.before === 0 && c.toIndex <= photoIndex,
-    )
-    .at(-1);
-  const since = arrival
-    ? betweenText(timeOf(arrival.fromIndex), timeOf(arrival.toIndex))
-    : startCount > 0
-      ? `the first photo, ${timeOf(0)}`
-      : "not on the counter";
-
   return {
     className,
     counts,
     boxes,
     photosSeen: boxes.filter((n) => n > 0).length,
     slips: boxes.filter((n, i) => n < (counts[i] ?? 0)).length,
-    since,
     entries,
-    story: storySentence(own, photos, photoIndex),
   };
-}
-
-function storySentence(
-  own: DemoChange[],
-  photos: DemoPhoto[],
-  photoIndex: number,
-): string {
-  if (own.length === 0) return "No changes all morning.";
-  return own
-    .map((change) => {
-      const between = betweenText(
-        photos[change.fromIndex]?.time ?? "",
-        photos[change.toIndex]?.time ?? "",
-      );
-      const when =
-        change.fromIndex === photoIndex
-          ? `${between}, just after this photo`
-          : change.fromIndex > photoIndex
-            ? `${between}, after this photo`
-            : between;
-      if (change.change === "removed" && change.after > 0) {
-        const moved = change.before - change.after;
-        const left = moved === 1 ? "one was" : `${moved} were`;
-        return `There were ${change.before} until ${left} taken away ${when}.`;
-      }
-      return `${changeTitle(change)} ${when}.`;
-    })
-    .join(" ");
 }

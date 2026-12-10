@@ -94,7 +94,7 @@ export function VideoSection() {
           <div className="flex flex-col gap-5">
             <Kicker>Film it</Kicker>
             <PageHeading id="video-heading">
-              Or just <span className="glow-text text-signal">film</span> the
+              Just <span className="glow-text text-signal">film</span> the
               counter.
             </PageHeading>
             <p
