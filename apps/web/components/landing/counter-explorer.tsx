@@ -984,13 +984,14 @@ const BRACKET_OFFSET = 29;
 const LABEL_OFFSET = 40;
 /** A label's text rises about this far above its baseline, in strip units. */
 const LABEL_ASCENT = 9;
-/** Room under the last row of put-down labels for "this photo" and the times. */
-const STRIP_FOOT = 40;
+/** Room under the last row of put-down labels for the first and last times. */
+const STRIP_FOOT = 24;
 
 /**
  * The session at a glance: one dot per photo (solid when the class was there,
  * hollow when not, dashed when the detector missed it), a coloured run while
- * it was on the counter, a ring on this photo, and a bracket for each change:
+ * it was on the counter, a ring on this photo (named in a legend above the
+ * strip, so no label crowds the line), and a bracket for each change:
  * taken away above the line, put down below it, so neighbouring changes,
  * which alternate, never share a row. Two changes of one kind close enough to
  * collide stack outward, each moved label joined to its bracket by a leader.
@@ -1076,99 +1077,108 @@ function MorningStrip({
       </g>
     );
   };
+  // Decorative: the "On the counter in this photo" line and the entries list
+  // below say the same in words.
   return (
-    <svg
-      viewBox={`0 0 400 ${lift + footY + STRIP_FOOT}`}
+    <div
       aria-hidden="true"
-      className="h-auto w-full max-w-[26rem]"
+      className="flex w-full max-w-[26rem] flex-col gap-1"
     >
-      <g transform={`translate(0 ${lift})`}>
-        <line
-          x1={left}
-          y1={STRIP_LINE_Y}
-          x2={right}
-          y2={STRIP_LINE_Y}
-          stroke="var(--rule-strong)"
-          strokeWidth={2}
-        />
-        {history.counts.slice(1).map((count, k) => {
-          const there = count > 0 && (history.counts[k] ?? 0) > 0;
-          return there ? (
-            <line
-              key={k}
-              x1={xAt(k)}
-              y1={STRIP_LINE_Y}
-              x2={xAt(k + 1)}
-              y2={STRIP_LINE_Y}
-              stroke={color}
-              strokeWidth={4}
-            />
-          ) : null;
-        })}
-        {removed.map((change, k) =>
-          changeMark(change, removedRows[k] ?? 0, -1),
-        )}
-        {added.map((change, k) => changeMark(change, addedRows[k] ?? 0, 1))}
-        {history.counts.map((count, i) => {
-          const missed = count > 0 && (history.boxes[i] ?? 0) < count;
-          return (
-            <g key={i}>
-              <circle
-                cx={xAt(i)}
-                cy={STRIP_LINE_Y}
-                r={count > 0 ? dotR : dotR - 1}
-                fill={count > 0 && !missed ? "var(--ink)" : "var(--surface)"}
-                stroke={count > 0 ? "var(--ink)" : "var(--graphite)"}
-                strokeWidth={1.5}
-                strokeDasharray={missed ? "2.5 2" : undefined}
+      <p className="font-readout flex items-center gap-1.5 text-[0.72rem] text-graphite">
+        <svg viewBox="0 0 16 16" className="size-3.5 shrink-0">
+          <circle
+            cx={8}
+            cy={8}
+            r={6}
+            fill="none"
+            stroke={color}
+            strokeWidth={2}
+          />
+        </svg>
+        this photo
+      </p>
+      <svg
+        viewBox={`0 0 400 ${lift + footY + STRIP_FOOT}`}
+        className="h-auto w-full"
+      >
+        <g transform={`translate(0 ${lift})`}>
+          <line
+            x1={left}
+            y1={STRIP_LINE_Y}
+            x2={right}
+            y2={STRIP_LINE_Y}
+            stroke="var(--rule-strong)"
+            strokeWidth={2}
+          />
+          {history.counts.slice(1).map((count, k) => {
+            const there = count > 0 && (history.counts[k] ?? 0) > 0;
+            return there ? (
+              <line
+                key={k}
+                x1={xAt(k)}
+                y1={STRIP_LINE_Y}
+                x2={xAt(k + 1)}
+                y2={STRIP_LINE_Y}
+                stroke={color}
+                strokeWidth={4}
               />
-              {count > 1 ? (
-                <text
-                  x={xAt(i)}
-                  y={STRIP_LINE_Y - 10}
-                  textAnchor="middle"
-                  fontSize={10}
-                  fontWeight={700}
-                  fill="var(--ink)"
-                >
-                  {count}
-                </text>
-              ) : null}
-            </g>
-          );
-        })}
-        <circle
-          cx={stagedX}
-          cy={STRIP_LINE_Y}
-          r={11}
-          fill="none"
-          stroke={color}
-          strokeWidth={2}
-        />
-        <text
-          x={stagedX}
-          y={footY + 16}
-          textAnchor={anchorAt(stagedX, left, right)}
-          fontSize={11}
-          fontWeight={700}
-          fill={color}
-        >
-          this photo
-        </text>
-        <text x={left} y={footY + 32} fontSize={11} fill="var(--graphite)">
-          {story.first?.time}
-        </text>
-        <text
-          x={right}
-          y={footY + 32}
-          textAnchor="end"
-          fontSize={11}
-          fill="var(--graphite)"
-        >
-          {story.last?.time}
-        </text>
-      </g>
-    </svg>
+            ) : null;
+          })}
+          {removed.map((change, k) =>
+            changeMark(change, removedRows[k] ?? 0, -1),
+          )}
+          {added.map((change, k) => changeMark(change, addedRows[k] ?? 0, 1))}
+          {history.counts.map((count, i) => {
+            const missed = count > 0 && (history.boxes[i] ?? 0) < count;
+            return (
+              <g key={i}>
+                <circle
+                  cx={xAt(i)}
+                  cy={STRIP_LINE_Y}
+                  r={count > 0 ? dotR : dotR - 1}
+                  fill={count > 0 && !missed ? "var(--ink)" : "var(--surface)"}
+                  stroke={count > 0 ? "var(--ink)" : "var(--graphite)"}
+                  strokeWidth={1.5}
+                  strokeDasharray={missed ? "2.5 2" : undefined}
+                />
+                {count > 1 ? (
+                  <text
+                    x={xAt(i)}
+                    y={STRIP_LINE_Y - 10}
+                    textAnchor="middle"
+                    fontSize={10}
+                    fontWeight={700}
+                    fill="var(--ink)"
+                  >
+                    {count}
+                  </text>
+                ) : null}
+              </g>
+            );
+          })}
+          <circle
+            cx={stagedX}
+            cy={STRIP_LINE_Y}
+            r={11}
+            fill="none"
+            stroke={color}
+            strokeWidth={2}
+          />
+          <text x={left} y={footY + 16} fontSize={11} fill="var(--graphite)">
+            {story.first?.time}
+          </text>
+          <text
+            x={right}
+            y={footY + 16}
+            textAnchor="end"
+            fontSize={11}
+            fill="var(--graphite)"
+          >
+            {story.last?.time}
+          </text>
+        </g>
+      </svg>
+    </div>
   );
 }
 
