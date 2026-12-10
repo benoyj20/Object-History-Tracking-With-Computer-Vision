@@ -87,7 +87,31 @@ _DATE_TIME = {"type": "string", "format": "date-time"}
 
 
 def _time(photo: Photo | None) -> str | None:
-    return None if photo is None else photo.captured_at.isoformat(timespec="seconds")
+    """The photo's exact capture time. Not cut to the second: photos are captured at fractions
+    of a second (video stills every half second, phone EXIF milliseconds), and a time cut short
+    falls before its photo, so a lookup "at or before" it names the photo before instead."""
+    return None if photo is None else photo.captured_at.isoformat()
+
+
+def _readable(photo: Photo | None) -> str | None:
+    """The photo's time as the model should write it, in the photo's own time zone:
+    "4:03:31 pm on December 9", with seconds only when they are not zero and without the
+    fraction. Given beside every ISO time so the model copies it instead of converting it
+    (it once wrote 2026-12-09T16:03:31-05:00 as "3:03 pm")."""
+    if photo is None:
+        return None
+    moment = photo.captured_at
+    seconds = f":{moment.second:02d}" if moment.second else ""
+    hour = moment.hour % 12 or 12
+    return (
+        f"{hour}:{moment.minute:02d}{seconds} {'am' if moment.hour < 12 else 'pm'}"
+        f" on {moment:%B} {moment.day}"
+    )
+
+
+def _times(key: str, photo: Photo | None) -> dict[str, str | None]:
+    """`key` with the photo's exact ISO time, and `{key}_text` with its readable copy."""
+    return {key: _time(photo), f"{key}_text": _readable(photo)}
 
 
 def _change(change: CountChange) -> dict[str, object]:
@@ -97,8 +121,8 @@ def _change(change: CountChange) -> dict[str, object]:
         "change": change.change,
         "count_before": change.count_before,
         "count_after": change.count_after,
-        "happened_after": _time(change.happened_after),
-        "happened_by": _time(change.happened_by),
+        **_times("happened_after", change.happened_after),
+        **_times("happened_by", change.happened_by),
     }
 
 
@@ -109,8 +133,8 @@ def _list_sessions(reader: HistoryReader, arguments: str) -> dict[str, object]:
             {
                 "session_id": s.session_id,
                 "photo_count": s.photo_count,
-                "first_photo_at": _time(s.first_photo),
-                "last_photo_at": _time(s.last_photo),
+                **_times("first_photo_at", s.first_photo),
+                **_times("last_photo_at", s.last_photo),
             }
             for s in reader.sessions()
         ],
@@ -129,10 +153,10 @@ def _counts_at(reader: HistoryReader, arguments: str) -> dict[str, object]:
         "status": result.status,
         "as_of_photo": None
         if result.as_of is None
-        else {"session_id": result.as_of.session_id, "photo_at": _time(result.as_of)},
+        else {"session_id": result.as_of.session_id, **_times("photo_at", result.as_of)},
         "counts": result.counts,
         "changes_in_progress": [_change(c) for c in result.changes_in_progress],
-        "next_photo_at": _time(result.next_photo),
+        **_times("next_photo_at", result.next_photo),
         "note": COUNTING_NOTE,
     }
 
@@ -168,7 +192,7 @@ def _latest_snapshot(reader: HistoryReader, arguments: str) -> dict[str, object]
     confirmed = reader.counts_at(None)
     return {
         "session_id": latest.photo.session_id,
-        "photo_at": _time(latest.photo),
+        **_times("photo_at", latest.photo),
         "detected_in_this_photo": dict(sorted(detected.items())),
         "confirmed_counts": confirmed.counts,
         "changes_in_progress": [_change(c) for c in confirmed.changes_in_progress],
@@ -201,8 +225,8 @@ def _photo_detections(reader: HistoryReader, arguments: str) -> dict[str, object
         "status": found.status,
         "photo": None
         if found.photo is None
-        else {"session_id": found.photo.session_id, "photo_at": _time(found.photo)},
-        "next_photo_at": _time(found.next_photo),
+        else {"session_id": found.photo.session_id, **_times("photo_at", found.photo)},
+        **_times("next_photo_at", found.next_photo),
     }
     if found.photo is None:
         result["objects"] = []
