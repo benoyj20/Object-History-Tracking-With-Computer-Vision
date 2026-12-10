@@ -304,6 +304,8 @@ class VideoJobs:
         args += ["--out-dir", str(self._settings.resolved_video_sessions_dir)]
         if started_at is not None:
             args += ["--started-at", started_at.isoformat()]
+        if self._settings.video_still_motion_share is not None:
+            args += ["--still-motion-share", str(self._settings.video_still_motion_share)]
         result: dict[str, object] = {}
 
         def on_line(line: str) -> None:

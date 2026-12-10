@@ -26,8 +26,8 @@ the tracker would read as removed.
 2. **Still seconds only.** The video is also read five times a second at 160 px, greyscale
    and blurred. Motion between two of those readings is the share of pixels whose brightness
    changed by more than 12 levels. A candidate is kept only when every reading in the second
-   before it moved less than 1% of the picture (`STILL_MOTION_SHARE = 0.01`,
-   `STILL_WINDOW_SECONDS = 1`): the counter had settled for a full second, so hands are out
+   before it moved less than 1% of the picture (`STILL_MOTION_SHARE = 0.01`; raised to 0.025
+   on 2026-12-10, see `video_frames.py`, `STILL_WINDOW_SECONDS = 1`): the counter had settled for a full second, so hands are out
    of the way and nothing is mid-move.
 3. **Thin the long still stretches.** In a run of consecutive still seconds nothing changes,
    so the frames between its first and last add nothing. Each run keeps its first and last

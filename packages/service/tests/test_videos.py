@@ -13,6 +13,7 @@ from typing import TextIO
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from objhist_service.demo import (
     DEMO_DETECTOR_VERSION,
@@ -24,6 +25,7 @@ from objhist_service.demo import (
     build_demo,
     draw_photo,
 )
+from objhist_service.settings import ServiceSettings
 from objhist_service.videos import NO_START_TIME_EXIT_CODE, run_command
 from objhist_tracking import count_session, import_detections
 
@@ -176,11 +178,37 @@ def test_the_pipeline_runs_the_served_detector_on_the_video_folder(
 
     frames, detect, imported, counted = videos.pipeline.calls
     assert "--started-at" in frames and STARTED.isoformat() in frames
+    # Unset, the frame picker keeps its own still limit.
+    assert "--still-motion-share" not in frames
     assert detect[detect.index("--session") + 1] == SESSION_ID
     assert "--no-tiled" in detect
     assert detect[detect.index("--sequences-dir") + 1].endswith("video-sessions")
     assert counted[counted.index("--detector") + 1] == DEMO_DETECTOR_VERSION
     assert imported[-2:] == ["--history", str(videos.demo.history_path)]
+
+
+def test_a_configured_still_limit_is_passed_to_the_frame_picker(service, tmp_path: Path) -> None:
+    demo = build_demo(tmp_path / "fresh-demo", images=False)
+    data_dir = tmp_path / "data"
+    pipeline = ScriptedPipeline(
+        sessions_dir=data_dir / "raw" / "video-sessions",
+        detections_dir=data_dir / "interim" / "detections-video",
+    )
+    client = service.client(
+        video_runner=pipeline, sequences_dir=demo.sequences_dir, video_still_motion_share=0.025
+    )
+    with client:
+        videos = VideoService(client, pipeline, data_dir, demo)
+        videos.finish(str(videos.upload(started_at=STARTED.isoformat())["job_id"]))
+
+    frames = pipeline.calls[0]
+    assert frames[frames.index("--still-motion-share") + 1] == "0.025"
+
+
+@pytest.mark.parametrize("share", [0.0, 0.4, 1.0])
+def test_a_still_limit_outside_its_range_is_refused_at_startup(share: float) -> None:
+    with pytest.raises(ValidationError, match="OBJHIST_VIDEO_STILL_MOTION_SHARE"):
+        ServiceSettings.model_validate({"video_still_motion_share": share})
 
 
 def test_a_failed_frame_search_says_what_to_do_and_frees_the_worker(

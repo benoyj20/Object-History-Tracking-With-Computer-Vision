@@ -15,8 +15,10 @@ import pytest
 from objhist_detection.capture_times import session_capture_times
 from objhist_detection.counter_labels.sessions import find_session_photos
 from objhist_detection.video_frames import (
+    CAMERA_MOVING_SHARE,
     EXIT_NO_START_TIME,
     MP4_EPOCH,
+    STILL_MOTION_SHARE,
     VideoFramesError,
     VideoStart,
     main,
@@ -149,6 +151,53 @@ def test_an_object_away_for_a_few_seconds_gets_two_frames(tmp_path: Path) -> Non
         (9.0, 1),
         (10.5, 0),
     ]
+
+
+def with_flicker(image: np.ndarray, t: float) -> np.ndarray:
+    """A small patch in a corner that changes at every motion reading: about 1.7% of the
+    picture, like a hand resting at the edge or a flickering light."""
+    frame = image.copy()
+    if (round(t * FPS) // 2) % 2:
+        cv2.rectangle(frame, (250, 180), (281, 211), (200, 200, 200), thickness=-1)
+    return frame
+
+
+def take_away_with_flicker_while_away(t: float) -> np.ndarray:
+    frame = take_away_and_put_back(t)
+    return with_flicker(frame, t) if 4 <= t < 6.5 else frame
+
+
+def test_small_motion_while_away_hides_the_moment_at_a_strict_limit(tmp_path: Path) -> None:
+    video = write_video(tmp_path / "away.mp4", 11, take_away_with_flicker_while_away)
+    session = write_video_session(
+        video, tmp_path / "sessions", VideoStart(START, "given"), still_motion_share=0.01
+    )
+
+    # No frame shows the plate away, so the history could not record the removal.
+    assert kept_seconds(tmp_path / "sessions" / session.session_id) == [1.0, 3.0, 9.0, 10.5]
+
+
+def test_the_default_limit_keeps_frames_through_small_motion(tmp_path: Path) -> None:
+    video = write_video(tmp_path / "away.mp4", 11, take_away_with_flicker_while_away)
+    session = write_video_session(video, tmp_path / "sessions", VideoStart(START, "given"))
+
+    assert kept_seconds(tmp_path / "sessions" / session.session_id) == [
+        1.0,
+        3.0,
+        5.0,
+        6.5,
+        9.0,
+        10.5,
+    ]
+
+
+@pytest.mark.parametrize("share", [0.0, -0.01, CAMERA_MOVING_SHARE, 1.0])
+def test_a_still_limit_outside_its_range_is_refused(tmp_path: Path, share: float) -> None:
+    video = write_video(tmp_path / "put-down.mp4", 10, put_down_plate)
+    with pytest.raises(ValueError, match="still motion share"):
+        write_video_session(
+            video, tmp_path / "sessions", VideoStart(START, "given"), still_motion_share=share
+        )
 
 
 def test_a_moving_camera_is_refused(tmp_path: Path) -> None:
@@ -293,6 +342,7 @@ def test_cli_writes_the_session_and_reports_it(
     assert lines[-1].startswith("result ")
     assert '"session_id": "video-2026-12-09-143005"' in lines[-1]
     assert '"start_time_source": "given"' in lines[-1]
+    assert f'"still_motion_share": {STILL_MOTION_SHARE}' in lines[-1]
     with (out_dir / "video-2026-12-09-143005" / "manifest.csv").open(encoding="utf-8") as f:
         rows = list(csv.reader(f))
     assert rows[0] == ["filename", "captured_at"]
@@ -307,6 +357,33 @@ def test_cli_asks_for_the_start_time_when_the_file_has_none(
 
     assert main([str(video), "--out-dir", str(tmp_path / "sessions")]) == EXIT_NO_START_TIME
     assert "enter the time recording started" in capsys.readouterr().err
+
+
+def test_cli_takes_and_reports_a_still_limit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    video = write_video(tmp_path / "away.mp4", 11, take_away_with_flicker_while_away)
+    out_dir = tmp_path / "sessions"
+    args = [str(video), "--out-dir", str(out_dir), "--started-at", START.isoformat()]
+
+    assert main([*args, "--still-motion-share", "0.01"]) == 0
+
+    assert '"still_motion_share": 0.01' in capsys.readouterr().out.splitlines()[-1]
+    assert kept_seconds(out_dir / "video-2026-12-09-143005") == [1.0, 3.0, 9.0, 10.5]
+
+
+@pytest.mark.parametrize("share", ["0", "0.4", "abc"])
+def test_cli_rejects_a_still_limit_outside_its_range(tmp_path: Path, share: str) -> None:
+    with pytest.raises(SystemExit):
+        main(
+            [
+                str(tmp_path / "a.mp4"),
+                "--out-dir",
+                str(tmp_path),
+                "--still-motion-share",
+                share,
+            ]
+        )
 
 
 def test_cli_rejects_a_start_time_without_offset(tmp_path: Path) -> None:
