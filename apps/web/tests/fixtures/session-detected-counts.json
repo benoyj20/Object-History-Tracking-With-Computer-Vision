@@ -1,0 +1,147 @@
+{
+  "session_id": "2026-12-01-0900",
+  "photos": [
+    {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000001.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:00:00-05:00"
+      },
+      "counts": {
+        "cup": 2,
+        "fork": 1,
+        "glass": 1,
+        "knife": 1,
+        "plate": 1
+      }
+    },
+    {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000002.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:06:00-05:00"
+      },
+      "counts": {
+        "cup": 2,
+        "fork": 1,
+        "glass": 1,
+        "knife": 1,
+        "plate": 1
+      }
+    },
+    {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000003.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:12:00-05:00"
+      },
+      "counts": {
+        "cup": 2,
+        "fork": 1,
+        "glass": 1,
+        "knife": 1,
+        "plate": 1
+      }
+    },
+    {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000004.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:18:00-05:00"
+      },
+      "counts": {
+        "cup": 1,
+        "fork": 1,
+        "glass": 1,
+        "knife": 1,
+        "plate": 1
+      }
+    },
+    {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000005.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:24:00-05:00"
+      },
+      "counts": {
+        "cup": 1,
+        "fork": 1,
+        "glass": 1,
+        "knife": 1,
+        "plate": 1
+      }
+    },
+    {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000006.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:30:00-05:00"
+      },
+      "counts": {
+        "cup": 1,
+        "fork": 1,
+        "glass": 1,
+        "knife": 1,
+        "plate": 1
+      }
+    },
+    {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000007.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:36:00-05:00"
+      },
+      "counts": {
+        "cup": 1,
+        "fork": 1,
+        "glass": 1,
+        "knife": 1,
+        "plate": 1,
+        "spoon": 1
+      }
+    },
+    {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000008.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:42:00-05:00"
+      },
+      "counts": {
+        "cup": 1,
+        "fork": 1,
+        "glass": 1,
+        "knife": 1,
+        "plate": 1,
+        "spoon": 1
+      }
+    },
+    {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000009.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:48:00-05:00"
+      },
+      "counts": {
+        "cup": 1,
+        "fork": 1,
+        "glass": 1,
+        "plate": 1,
+        "spoon": 1
+      }
+    },
+    {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000010.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:54:00-05:00"
+      },
+      "counts": {
+        "cup": 1,
+        "fork": 1,
+        "glass": 1,
+        "plate": 1,
+        "spoon": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "status": "before_first_photo",
+  "photo": null,
+  "previous_photo": null,
+  "next_photo": {
+    "photo_id": "2026-12-01-0900/000001.jpg",
+    "session_id": "2026-12-01-0900",
+    "captured_at": "2026-12-01T09:00:00-05:00"
+  },
+  "photo_index": null,
+  "session_photo_count": null,
+  "image": null,
+  "objects": [],
+  "confirmed": {
+    "requested_at": "2026-11-30T12:00:00-05:00",
+    "status": "before_first_photo",
+    "as_of": null,
+    "counts": {},
+    "changes_in_progress": [],
+    "next_photo": {
+      "photo_id": "2026-12-01-0900/000001.jpg",
+      "session_id": "2026-12-01-0900",
+      "captured_at": "2026-12-01T09:00:00-05:00"
+    }
+  }
+}

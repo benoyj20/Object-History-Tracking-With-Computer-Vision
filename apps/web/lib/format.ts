@@ -1,0 +1,144 @@
+/*
+ * Times are shown in the offset the photo was taken in, read straight from the
+ * ISO string the service sent ("2026-12-01T09:12:00-05:00"). Nothing here uses
+ * the browser's or server's time zone, so server and client render the same
+ * text, and a photo time is never shifted into another zone.
+ */
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+const ISO_PATTERN =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+export interface LocalTime {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+  /** "Z" or "+hh:mm" / "-hh:mm". */
+  offset: string;
+}
+
+export function parseLocal(iso: string): LocalTime {
+  const match = ISO_PATTERN.exec(iso);
+  if (!match) {
+    throw new Error(`not an ISO 8601 time with an offset: ${iso}`);
+  }
+  const [, y, mo, d, h, mi, s, offset] = match;
+  return {
+    year: Number(y),
+    month: Number(mo),
+    day: Number(d),
+    hour: Number(h),
+    minute: Number(mi),
+    second: Number(s ?? "0"),
+    offset,
+  };
+}
+
+/** "UTC−5", "UTC+5:30", or "UTC". Uses a real minus sign. */
+export function formatOffset(offset: string): string {
+  if (offset === "Z" || offset === "+00:00" || offset === "-00:00") {
+    return "UTC";
+  }
+  const sign = offset.startsWith("-") ? "−" : "+";
+  const [hours, minutes] = offset.slice(1).split(":");
+  const h = String(Number(hours));
+  return minutes === "00" ? `UTC${sign}${h}` : `UTC${sign}${h}:${minutes}`;
+}
+
+/** "9:12 am", or "9:12:30 am" when `seconds` is set and non-zero. */
+export function formatClock(iso: string, seconds = false): string {
+  const t = parseLocal(iso);
+  const suffix = t.hour < 12 ? "am" : "pm";
+  const hour12 = t.hour % 12 === 0 ? 12 : t.hour % 12;
+  const mm = String(t.minute).padStart(2, "0");
+  const ss =
+    seconds && t.second !== 0 ? `:${String(t.second).padStart(2, "0")}` : "";
+  return `${hour12}:${mm}${ss} ${suffix}`;
+}
+
+/** "Dec 1". */
+export function formatDay(iso: string): string {
+  const t = parseLocal(iso);
+  return `${MONTHS[t.month - 1]} ${t.day}`;
+}
+
+/** "9:12 am, Dec 1 (UTC−5)". */
+export function formatMoment(iso: string, seconds = false): string {
+  return `${formatClock(iso, seconds)}, ${formatDay(iso)} (${formatOffset(parseLocal(iso).offset)})`;
+}
+
+function sameDay(a: string, b: string): boolean {
+  const x = parseLocal(a);
+  const y = parseLocal(b);
+  return x.year === y.year && x.month === y.month && x.day === y.day;
+}
+
+/**
+ * An interval between two photos: "between 9:12 and 9:18 am, Dec 1 (UTC−5)".
+ * With no earlier photo the start is unknown: "before 9:00 am, Dec 1 (UTC−5)".
+ */
+export function formatInterval(after: string | null, by: string): string {
+  const zone = formatOffset(parseLocal(by).offset);
+  if (after === null) {
+    return `before ${formatClock(by, true)}, ${formatDay(by)} (${zone})`;
+  }
+  if (
+    sameDay(after, by) &&
+    parseLocal(after).offset === parseLocal(by).offset
+  ) {
+    const start = formatClock(after, true);
+    const end = formatClock(by, true);
+    const startSuffix = start.slice(-2);
+    const endSuffix = end.slice(-2);
+    const startText = startSuffix === endSuffix ? start.slice(0, -3) : start;
+    return `between ${startText} and ${end}, ${formatDay(by)} (${zone})`;
+  }
+  return `between ${formatMoment(after, true)} and ${formatMoment(by, true)}`;
+}
+
+export function plural(
+  count: number,
+  singular: string,
+  pluralForm?: string,
+): string {
+  return `${count} ${count === 1 ? singular : (pluralForm ?? `${singular}s`)}`;
+}
+
+/** "cup" -> "cups", "glass" -> "glasses", "knife" -> "knives". */
+export function classPlural(name: string): string {
+  if (name === "knife") return "knives";
+  if (/(s|sh|ch|x)$/.test(name)) return `${name}es`;
+  return `${name}s`;
+}
+
+export function countOf(count: number, className: string): string {
+  return `${count} ${count === 1 ? className : classPlural(className)}`;
+}
+
+/** Text for the scrubber's aria-valuetext. */
+export function photoValueText(
+  index: number,
+  total: number,
+  iso: string,
+  changes: number,
+): string {
+  const changeText = changes === 0 ? "no changes" : plural(changes, "change");
+  return `Photo ${index + 1} of ${total}, ${formatMoment(iso, true)}, ${changeText}`;
+}

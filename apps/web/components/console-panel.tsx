@@ -1,0 +1,104 @@
+"use client";
+
+import { useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { PANEL_TABS, tabAfterKey, type PanelTab } from "@/lib/console-panel";
+
+/*
+ * The console's side panel: one row of tabs and the chosen tab's content,
+ * which scrolls on its own from lg so the photo beside it never moves. The
+ * tabs follow the WAI-ARIA tabs pattern (arrows, Home, End; the chosen tab
+ * is the one Tab stop). A tab's content is mounted the first time it is
+ * chosen and then kept, hidden (every panel element exists, so each tab's
+ * aria-controls names one), so the conversation and anything loaded
+ * survive switching back and forth, and "Where" asks the service only once
+ * someone opens it.
+ */
+
+export function ConsolePanel({
+  active,
+  onActive,
+  badges = {},
+  panels,
+  scrollRef,
+}: {
+  active: PanelTab;
+  onActive: (tab: PanelTab) => void;
+  /** A short count shown on a tab ("7"), with its meaning for screen readers. */
+  badges?: Partial<Record<PanelTab, { text: string; label: string }>>;
+  panels: Record<PanelTab, React.ReactNode>;
+  /** The scrolling element, for keeping the current entry in view. */
+  scrollRef?: Ref<HTMLDivElement>;
+}) {
+  const [visited, setVisited] = useState<ReadonlySet<PanelTab>>(
+    () => new Set([active]),
+  );
+  if (!visited.has(active)) setVisited(new Set(visited).add(active));
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const next = tabAfterKey(event.key, index, PANEL_TABS.length);
+    if (next === null) return;
+    event.preventDefault();
+    onActive(PANEL_TABS[next].id);
+    tabRefs.current[next]?.focus();
+  }
+
+  return (
+    // One framed instrument: the tabs run along its top edge and the chosen
+    // tab's content fills the rest, scrolling by itself from lg.
+    <div className="console-frame panel-shell @container flex min-w-0 flex-col bg-surface/80 lg:h-full lg:min-h-0">
+      <div
+        role="tablist"
+        aria-label="Console"
+        className="console-tabs grid grid-cols-3 border-b border-rule px-1 @[26rem]:flex"
+      >
+        {PANEL_TABS.map((tab, index) => {
+          const selected = tab.id === active;
+          const badge = badges[tab.id];
+          return (
+            <button
+              key={tab.id}
+              ref={(element) => {
+                tabRefs.current[index] = element;
+              }}
+              type="button"
+              role="tab"
+              id={`console-tab-${tab.id}`}
+              aria-selected={selected}
+              aria-controls={`console-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => onActive(tab.id)}
+              onKeyDown={(event) => onKeyDown(event, index)}
+              className="console-tab inline-flex min-h-12 flex-auto items-center justify-center gap-1.5 px-1.5 text-sm font-medium whitespace-nowrap"
+            >
+              {tab.label}
+              {badge ? (
+                <span className="console-tab-badge tabular">
+                  <span aria-hidden="true">{badge.text}</span>
+                  <span className="sr-only">, {badge.label}</span>
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      <div
+        ref={scrollRef}
+        className="panel-scroll relative min-h-0 flex-1 p-4 sm:p-5 lg:overflow-y-auto lg:overscroll-contain"
+      >
+        {PANEL_TABS.map((tab) => (
+          <div
+            key={tab.id}
+            role="tabpanel"
+            id={`console-panel-${tab.id}`}
+            aria-labelledby={`console-tab-${tab.id}`}
+            hidden={tab.id !== active}
+            className={tab.id === "ask" ? "lg:h-full" : undefined}
+          >
+            {visited.has(tab.id) ? panels[tab.id] : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

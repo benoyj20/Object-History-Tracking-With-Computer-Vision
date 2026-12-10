@@ -1,0 +1,6 @@
+{
+  "type": "assistant-unconfigured",
+  "title": "Assistant not configured",
+  "status": 503,
+  "detail": "no Claude API credentials found: run `ant auth login`, or set ANTHROPIC_API_KEY. Put ANTHROPIC_API_KEY=... in the repository's .env file (or run ant auth login), then restart the service."
+}

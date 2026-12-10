@@ -1,0 +1,396 @@
+import { photoList } from "./count-strip";
+import { classPlural } from "./format";
+import type { SessionBoxes } from "./session-boxes";
+
+/*
+ * Where one class's boxes sat across a session's photos, as a density grid
+ * over the first photo and as words. Only boxes the service returned are
+ * used. With camera correction, boxes are the service's mapping into the first
+ * photo's frame; photos it could not align are left out and counted, never
+ * placed by guesswork.
+ */
+
+export type DensityMode = "areas" | "centres";
+
+/** A box as fractions of the frame it is drawn in. */
+export interface FramedBox {
+  className: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface FramedPhoto {
+  /** Zero-based position in the session. */
+  photoIndex: number;
+  boxes: FramedBox[];
+}
+
+export interface Framing {
+  /** Photos whose boxes are drawn, in the first photo's frame when `aligned`. */
+  photos: FramedPhoto[];
+  /** Photo indexes the camera correction could not align; they are left out. */
+  notAligned: number[];
+  /** Photo indexes the history has no size (and so no boxes) for. */
+  sizeUnknown: number[];
+  aligned: boolean;
+  photoCount: number;
+}
+
+/** Splits the service's response into drawable photos and the ones left out. */
+export function framePhotos(data: SessionBoxes): Framing {
+  const photos: FramedPhoto[] = [];
+  const notAligned: number[] = [];
+  const sizeUnknown: number[] = [];
+  for (const entry of data.photos) {
+    if (entry.width_px === 0 || entry.height_px === 0) {
+      sizeUnknown.push(entry.photo_index);
+      continue;
+    }
+    if (data.aligned) {
+      const mapped = entry.reference_boxes;
+      if (entry.aligned !== true || mapped === null) {
+        notAligned.push(entry.photo_index);
+        continue;
+      }
+      photos.push({
+        photoIndex: entry.photo_index,
+        boxes: entry.objects.map((item, i) => ({
+          className: item.class_name,
+          ...mapped[i],
+        })),
+      });
+    } else {
+      photos.push({
+        photoIndex: entry.photo_index,
+        boxes: entry.objects.map((item) => ({
+          className: item.class_name,
+          ...item.box,
+        })),
+      });
+    }
+  }
+  return {
+    photos,
+    notAligned,
+    sizeUnknown,
+    aligned: data.aligned,
+    photoCount: data.photos.length,
+  };
+}
+
+/** Classes with at least one box, most photos first, then by name. */
+export function classesIn(framing: Framing): string[] {
+  const photosWith = new Map<string, number>();
+  for (const photo of framing.photos) {
+    for (const name of new Set(photo.boxes.map((box) => box.className))) {
+      photosWith.set(name, (photosWith.get(name) ?? 0) + 1);
+    }
+  }
+  return [...photosWith.entries()]
+    .sort(([a, n], [b, m]) => m - n || a.localeCompare(b))
+    .map(([name]) => name);
+}
+
+/** Density cells across the frame's width; rows follow the aspect ratio. */
+export const GRID_COLUMNS = 48;
+/** Gaussian blur, in cells, so a few boxes read as a soft patch, not a grid. */
+export const BLUR_SIGMA_CELLS = 1.2;
+
+export interface Grid {
+  columns: number;
+  rows: number;
+}
+
+/** A grid of roughly square cells for a frame of `aspect` (width / height). */
+export function gridFor(aspect: number, columns = GRID_COLUMNS): Grid {
+  const safe = Number.isFinite(aspect) && aspect > 0 ? aspect : 4 / 3;
+  return { columns, rows: Math.max(1, Math.round(columns / safe)) };
+}
+
+export interface Density {
+  grid: Grid;
+  /** Row-major, scaled so the densest cell is 1; all 0 when nothing was drawn. */
+  values: number[];
+  /** Boxes of the class that were drawn (at least partly inside the frame). */
+  drawnBoxes: number;
+  /** Boxes of the class lying wholly outside the frame (after camera correction). */
+  outsideBoxes: number;
+}
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+/**
+ * Accumulates one class's boxes over the photos: `areas` adds each box's
+ * coverage of every cell (so a cell's value is how many boxes covered it),
+ * `centres` adds 1 at each box centre. Then blurs and scales to 0–1.
+ */
+export function classDensity(
+  framing: Framing,
+  className: string,
+  grid: Grid,
+  mode: DensityMode = "areas",
+  sigmaCells = BLUR_SIGMA_CELLS,
+): Density {
+  const { columns, rows } = grid;
+  const raw = new Array<number>(columns * rows).fill(0);
+  let drawnBoxes = 0;
+  let outsideBoxes = 0;
+  for (const photo of framing.photos) {
+    for (const box of photo.boxes) {
+      if (box.className !== className) continue;
+      const centreX = (box.left + box.right) / 2;
+      const centreY = (box.top + box.bottom) / 2;
+      const centreInFrame = regionOf(centreX, centreY) !== null;
+      const left = clamp01(box.left);
+      const right = clamp01(box.right);
+      const top = clamp01(box.top);
+      const bottom = clamp01(box.bottom);
+      if (mode === "areas" && right > left && bottom > top) {
+        addArea(raw, grid, left, top, right, bottom);
+      } else if (centreInFrame) {
+        // Centres mode, or a box with no area: count it at its centre.
+        addPoint(raw, grid, centreX, centreY);
+      } else {
+        outsideBoxes += 1;
+        continue;
+      }
+      drawnBoxes += 1;
+    }
+  }
+  const blurred = blur(raw, grid, sigmaCells);
+  const max = Math.max(0, ...blurred);
+  return {
+    grid,
+    values: max > 0 ? blurred.map((value) => value / max) : blurred,
+    drawnBoxes,
+    outsideBoxes,
+  };
+}
+
+function addPoint(raw: number[], grid: Grid, x: number, y: number) {
+  const column = Math.min(grid.columns - 1, Math.floor(x * grid.columns));
+  const row = Math.min(grid.rows - 1, Math.floor(y * grid.rows));
+  raw[row * grid.columns + column] += 1;
+}
+
+/** Adds the fraction of each cell the box covers. */
+function addArea(
+  raw: number[],
+  grid: Grid,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+) {
+  const { columns, rows } = grid;
+  const x0 = left * columns;
+  const x1 = right * columns;
+  const y0 = top * rows;
+  const y1 = bottom * rows;
+  for (let row = Math.floor(y0); row < Math.min(rows, Math.ceil(y1)); row++) {
+    const coverY = Math.min(y1, row + 1) - Math.max(y0, row);
+    for (
+      let column = Math.floor(x0);
+      column < Math.min(columns, Math.ceil(x1));
+      column++
+    ) {
+      const coverX = Math.min(x1, column + 1) - Math.max(x0, column);
+      raw[row * columns + column] += coverX * coverY;
+    }
+  }
+}
+
+function gaussianKernel(sigma: number): number[] {
+  if (sigma <= 0) return [1];
+  const radius = Math.ceil(sigma * 3);
+  const weights = Array.from({ length: 2 * radius + 1 }, (_, i) =>
+    Math.exp(-((i - radius) ** 2) / (2 * sigma * sigma)),
+  );
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  return weights.map((w) => w / total);
+}
+
+/**
+ * Separable Gaussian blur. Cells past the edge count as empty, so density
+ * near an edge fades rather than piling up.
+ */
+export function blur(
+  values: number[],
+  grid: Grid,
+  sigmaCells: number,
+): number[] {
+  const { columns, rows } = grid;
+  const kernel = gaussianKernel(sigmaCells);
+  const radius = (kernel.length - 1) / 2;
+  const across = new Array<number>(values.length).fill(0);
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      let sum = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const c = column + k;
+        if (c >= 0 && c < columns)
+          sum += values[row * columns + c] * kernel[k + radius];
+      }
+      across[row * columns + column] = sum;
+    }
+  }
+  const out = new Array<number>(values.length).fill(0);
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      let sum = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const r = row + k;
+        if (r >= 0 && r < rows)
+          sum += across[r * columns + column] * kernel[k + radius];
+      }
+      out[row * columns + column] = sum;
+    }
+  }
+  return out;
+}
+
+/*
+ * Regions use the service's rule (objhist_assistant/spatial.py): the frame in
+ * thirds across and down, named "<top|middle|bottom> <left|centre|right>"
+ * from where a box's centre falls, in image directions.
+ */
+const VERTICAL = ["top", "middle", "bottom"] as const;
+const HORIZONTAL = ["left", "centre", "right"] as const;
+export const OUTSIDE_VIEW = "outside the first photo's view";
+
+function third(fraction: number): 0 | 1 | 2 {
+  if (fraction < 1 / 3) return 0;
+  if (fraction < 2 / 3) return 1;
+  return 2;
+}
+
+/** The region of a centre, or null when it lies outside the frame. */
+export function regionOf(x: number, y: number): string | null {
+  if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return null;
+  return `${VERTICAL[third(y)]} ${HORIZONTAL[third(x)]}`;
+}
+
+/** Reading order (top left first), for breaking ties between regions. */
+function regionOrder(region: string): number {
+  if (region === OUTSIDE_VIEW) return 9;
+  const [vertical, horizontal] = region.split(" ");
+  return (
+    VERTICAL.indexOf(vertical as (typeof VERTICAL)[number]) * 3 +
+    HORIZONTAL.indexOf(horizontal as (typeof HORIZONTAL)[number])
+  );
+}
+
+export interface RegionCount {
+  region: string;
+  /** Photos with at least one box of the class there. */
+  photos: number;
+}
+
+export interface PlacementSummary {
+  className: string;
+  /** Photos drawn (aligned ones only, with camera correction). */
+  photosConsidered: number;
+  photosWithClass: number;
+  /** Most photos first; ties in reading order. */
+  regions: RegionCount[];
+}
+
+export function placementSummary(
+  framing: Framing,
+  className: string,
+): PlacementSummary {
+  const counts = new Map<string, number>();
+  let photosWithClass = 0;
+  for (const photo of framing.photos) {
+    const regions = new Set<string>();
+    for (const box of photo.boxes) {
+      if (box.className !== className) continue;
+      regions.add(
+        regionOf((box.left + box.right) / 2, (box.top + box.bottom) / 2) ??
+          OUTSIDE_VIEW,
+      );
+    }
+    if (regions.size > 0) photosWithClass += 1;
+    for (const region of regions) {
+      counts.set(region, (counts.get(region) ?? 0) + 1);
+    }
+  }
+  const regions = [...counts.entries()]
+    .map(([region, photos]) => ({ region, photos }))
+    .sort(
+      (a, b) =>
+        b.photos - a.photos || regionOrder(a.region) - regionOrder(b.region),
+    );
+  return {
+    className,
+    photosConsidered: framing.photos.length,
+    photosWithClass,
+    regions,
+  };
+}
+
+/** Regions named in the sentence; the rest are summed up. */
+export const REGIONS_NAMED = 3;
+
+function photosText(count: number): string {
+  return `${count} ${count === 1 ? "photo" : "photos"}`;
+}
+
+function listText(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * "Cups were mostly at middle left (9 of 10 photos) and top centre (3 photos)."
+ * A photo with two cups in one region counts once for it, so the photo counts
+ * can add up to more than the photos considered.
+ */
+export function describePlacement(summary: PlacementSummary): string {
+  const name = capitalised(classPlural(summary.className));
+  const total = summary.photosConsidered;
+  if (total === 0)
+    return `No photos to place ${classPlural(summary.className)} in.`;
+  if (summary.photosWithClass === 0) {
+    return `${name} were not detected in any of the ${photosText(total)}.`;
+  }
+  const named = summary.regions.slice(0, REGIONS_NAMED);
+  const rest = summary.regions.length - named.length;
+  const allPhotos = summary.photosWithClass === total;
+  const parts = named.map(({ region, photos }, i) =>
+    i === 0 && allPhotos
+      ? `${region} (${photos} of ${photosText(total)})`
+      : `${region} (${photosText(photos)})`,
+  );
+  if (rest > 0) parts.push(`${rest} other ${rest === 1 ? "place" : "places"}`);
+  const where = `${summary.regions.length > 1 ? "mostly " : ""}at ${listText(parts)}`;
+  return allPhotos
+    ? `${name} were ${where}.`
+    : `${name} were seen in ${summary.photosWithClass} of ${photosText(total)}, ${where}.`;
+}
+
+/** What was left out of the drawing, in words; empty when nothing was. */
+export function describeLeftOut(framing: Framing): string[] {
+  const notes: string[] = [];
+  if (framing.notAligned.length > 0) {
+    const n = framing.notAligned.length;
+    notes.push(
+      `${photosText(n)} of ${framing.photoCount} could not be aligned with the first photo and ${n === 1 ? "is" : "are"} left out (${photoList(framing.notAligned)}).`,
+    );
+  }
+  if (framing.sizeUnknown.length > 0) {
+    const n = framing.sizeUnknown.length;
+    notes.push(
+      `${photosText(n)} ${n === 1 ? "has" : "have"} no recorded size and ${n === 1 ? "is" : "are"} left out (${photoList(framing.sizeUnknown)}).`,
+    );
+  }
+  return notes;
+}

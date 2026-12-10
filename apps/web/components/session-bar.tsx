@@ -1,0 +1,395 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import { selectionHref } from "@/lib/params";
+import { problemSchema, sessionSchema } from "@/lib/schemas";
+import {
+  checkSessionName,
+  MAX_SESSION_NAME_CHARACTERS,
+  sessionHeading,
+  sessionLabel,
+} from "@/lib/session-name";
+import { cn } from "@/lib/utils";
+
+/*
+ * The console's top line: which session is open (the page's h1), a step to the
+ * earlier and later session, and every session in a menu, so twenty sessions
+ * take one button rather than a row of tabs. The menu is a popover (light
+ * dismiss, Escape) anchored under its button where the browser supports
+ * anchor positioning, and centred otherwise (app/renders.css). `actions` holds
+ * "Add a video". A session people named shows its name, with its time beside
+ * it (the time is what identifies it); the pencil renames it in place.
+ */
+
+export interface SessionChoice {
+  id: string;
+  /** The first photo's time ("Dec 1, 9:00 am"). */
+  title: string;
+  /** The name people gave the session, or null. */
+  name: string | null;
+  photos: string;
+  changes: string;
+}
+
+const stepClass =
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[3px] border border-rule-strong bg-surface text-lg text-ink hover:bg-sunken";
+
+export function SessionBar({
+  sessions,
+  currentId,
+  summary,
+  notCounted,
+  actions,
+}: {
+  /** Oldest first, as the service lists them. */
+  sessions: SessionChoice[];
+  currentId: string;
+  /** "33 photos · 5 changes · latest: …". */
+  summary: string;
+  /** Sessions the history has not counted yet, so not listed. */
+  notCounted: string[];
+  actions?: React.ReactNode;
+}) {
+  const menu = useRef<HTMLDivElement>(null);
+  const at = sessions.findIndex((session) => session.id === currentId);
+  const current = sessions[at] ?? sessions[sessions.length - 1];
+  const earlier = at > 0 ? sessions[at - 1] : null;
+  const later = at >= 0 && at < sessions.length - 1 ? sessions[at + 1] : null;
+
+  return (
+    <section
+      aria-labelledby="session-heading"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2"
+    >
+      {/* Keyed by session, so moving to another session ends a rename. */}
+      <SessionTitle key={current.id} session={current} />
+      <nav aria-label="Sessions" className="flex items-center gap-1">
+        {earlier ? (
+          <Link
+            href={selectionHref({ session: earlier.id })}
+            className={stepClass}
+            title={`Earlier session: ${sessionLabel(earlier)}`}
+          >
+            <span aria-hidden="true">‹</span>
+            <span className="sr-only">
+              Earlier session: {sessionLabel(earlier)}
+            </span>
+          </Link>
+        ) : null}
+        <button
+          type="button"
+          popoverTarget="session-menu"
+          className="session-menu-button inline-flex min-h-11 items-center gap-2 rounded-[3px] border border-rule-strong bg-surface px-3 text-sm font-medium text-ink hover:bg-sunken"
+        >
+          All sessions
+          <span className="text-graphite tabular">{sessions.length}</span>
+          <span aria-hidden="true" className="text-graphite">
+            ▾
+          </span>
+        </button>
+        {later ? (
+          <Link
+            href={selectionHref({ session: later.id })}
+            className={stepClass}
+            title={`Later session: ${sessionLabel(later)}`}
+          >
+            <span aria-hidden="true">›</span>
+            <span className="sr-only">
+              Later session: {sessionLabel(later)}
+            </span>
+          </Link>
+        ) : null}
+        <div
+          ref={menu}
+          id="session-menu"
+          popover="auto"
+          className="session-menu console-frame bg-surface p-1.5 text-ink"
+          // Choosing a session closes the menu; the page then shows it.
+          onClick={(event) => {
+            const target = event.target;
+            if (target instanceof Element && target.closest("a"))
+              menu.current?.hidePopover();
+          }}
+        >
+          <p className="console-label px-2.5 pt-1.5 pb-2 text-graphite">
+            Sessions, newest first
+          </p>
+          <ul className="flex flex-col">
+            {[...sessions].reverse().map((session) => {
+              const active = session.id === current.id;
+              const heading = sessionHeading(session);
+              return (
+                <li key={session.id}>
+                  <Link
+                    href={selectionHref({ session: session.id })}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex min-h-11 items-center justify-between gap-4 rounded-[2px] px-2.5 py-1.5 text-sm",
+                      active
+                        ? "session-menu-current text-ink"
+                        : "text-ink hover:bg-sunken",
+                    )}
+                  >
+                    <span className="flex min-w-0 flex-col">
+                      <span className="font-semibold break-words">
+                        {heading.primary}
+                      </span>
+                      {heading.secondary ? (
+                        <span className="text-xs text-graphite tabular">
+                          {heading.secondary}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="shrink-0 text-xs text-graphite tabular">
+                      {session.photos} · {session.changes}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          {notCounted.length > 0 ? (
+            <p className="border-t border-rule px-2.5 pt-2 pb-1 text-xs text-graphite">
+              Not counted yet, so not shown: {notCounted.join(", ")}.
+            </p>
+          ) : null}
+        </div>
+      </nav>
+      {/* One line from lg, so the photo keeps its height; the whole text is
+          in the title. */}
+      <p
+        className="min-w-0 text-sm text-graphite lg:flex-1 lg:truncate"
+        title={summary}
+      >
+        {summary}
+      </p>
+      {actions ? <div className="ml-auto shrink-0">{actions}</div> : null}
+    </section>
+  );
+}
+
+/**
+ * The page's h1 (the session's name, or its time) and the pencil that turns
+ * it into a text field. Enter saves, Escape cancels, and focus goes back to
+ * the pencil. A saved name is shown once the page data is fetched again, so
+ * the heading never shows a name the service has not stored.
+ */
+function SessionTitle({ session }: { session: SessionChoice }) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const returnFocus = useRef(false);
+  const ids = useId();
+  const heading = sessionHeading(session);
+  const busy = saving || refreshing;
+
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    } else if (returnFocus.current) {
+      returnFocus.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [editing]);
+
+  function open() {
+    setDraft(session.name ?? "");
+    setError(null);
+    setEditing(true);
+  }
+
+  function close() {
+    returnFocus.current = true;
+    setError(null);
+    setEditing(false);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const checked = checkSessionName(draft);
+    if (!checked.ok) {
+      setError(checked.message);
+      return;
+    }
+    if (checked.name === session.name) {
+      close();
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/sessions/${encodeURIComponent(session.id)}/name`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: checked.name ?? "" }),
+        },
+      );
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const problem = problemSchema.safeParse(body);
+        setError(
+          problem.success
+            ? problem.data.detail
+            : `The name was not saved (HTTP ${response.status}).`,
+        );
+        return;
+      }
+      if (!sessionSchema.safeParse(body).success) {
+        setError(
+          "The service sent an unexpected reply; reload the page to see whether the name was saved.",
+        );
+        return;
+      }
+      // Close the field together with the refreshed page data, so the old
+      // name never flashes back.
+      returnFocus.current = true;
+      startRefresh(() => {
+        router.refresh();
+        setEditing(false);
+      });
+    } catch {
+      setError(
+        "The name was not saved: the page's server could not be reached. Try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
+      <h1
+        id="session-heading"
+        className={cn(
+          "flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 font-display text-[1.75rem] leading-none font-extrabold text-ink sm:text-[2rem]",
+          editing && "sr-only",
+        )}
+      >
+        <span className="console-label font-sans font-normal text-graphite">
+          Session
+        </span>
+        <span className="min-w-0 break-words">{heading.primary}</span>
+        {heading.secondary ? (
+          <span className="font-sans text-sm font-normal text-graphite tabular">
+            {heading.secondary}
+          </span>
+        ) : null}
+      </h1>
+      {editing ? (
+        <form
+          onSubmit={save}
+          onKeyDown={onKeyDown}
+          noValidate
+          className="flex min-w-0 flex-col gap-1"
+        >
+          <label
+            htmlFor={`${ids}-name`}
+            className="console-label text-graphite"
+          >
+            Name of the session from {session.title}
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={inputRef}
+              id={`${ids}-name`}
+              type="text"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              disabled={busy}
+              placeholder="Breakfast clean-up"
+              autoComplete="off"
+              spellCheck
+              aria-invalid={error !== null}
+              aria-describedby={
+                error ? `${ids}-hint ${ids}-error` : `${ids}-hint`
+              }
+              className="min-h-11 w-[min(22rem,80vw)] rounded-[3px] border border-rule-strong bg-surface px-3 text-base text-ink"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="inline-flex min-h-11 items-center rounded-[3px] bg-ink px-4 text-sm font-medium text-stone disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy ? "Saving…" : "Save"}
+            </button>
+            <button
+              type="button"
+              onClick={close}
+              className="inline-flex min-h-11 items-center rounded-[3px] border border-rule-strong bg-surface px-4 text-sm font-medium text-ink hover:bg-sunken"
+            >
+              Cancel
+            </button>
+          </div>
+          <p id={`${ids}-hint`} className="text-xs text-graphite">
+            Up to {MAX_SESSION_NAME_CHARACTERS} characters. Leave it empty to
+            show only the time. The time always stays beside the name.
+          </p>
+          {error ? (
+            <p
+              id={`${ids}-error`}
+              role="alert"
+              className="text-sm font-medium text-danger"
+            >
+              {error}
+            </p>
+          ) : null}
+        </form>
+      ) : (
+        <button
+          ref={buttonRef}
+          type="button"
+          onClick={open}
+          aria-label="Rename this session"
+          title="Rename this session"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[3px] text-graphite hover:bg-sunken hover:text-ink"
+        >
+          <PencilMark />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PencilMark() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      className="size-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M10.5 2.5l3 3L5 14H2v-3z" />
+      <path d="M9 4l3 3" />
+    </svg>
+  );
+}

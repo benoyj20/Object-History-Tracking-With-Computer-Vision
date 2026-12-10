@@ -1,0 +1,37 @@
+{
+  "sessions": [
+    {
+      "session_id": "2026-12-01-0900",
+      "photo_count": 10,
+      "first_photo": {
+        "photo_id": "2026-12-01-0900/000001.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:00:00-05:00"
+      },
+      "last_photo": {
+        "photo_id": "2026-12-01-0900/000010.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:54:00-05:00"
+      },
+      "change_count": 3,
+      "name": "Breakfast clean-up"
+    },
+    {
+      "session_id": "2026-12-01-1830",
+      "photo_count": 6,
+      "first_photo": {
+        "photo_id": "2026-12-01-1830/000001.jpg",
+        "session_id": "2026-12-01-1830",
+        "captured_at": "2026-12-01T18:30:00-05:00"
+      },
+      "last_photo": {
+        "photo_id": "2026-12-01-1830/000006.jpg",
+        "session_id": "2026-12-01-1830",
+        "captured_at": "2026-12-01T18:55:00-05:00"
+      },
+      "change_count": 1,
+      "name": null
+    }
+  ],
+  "sessions_without_run": []
+}

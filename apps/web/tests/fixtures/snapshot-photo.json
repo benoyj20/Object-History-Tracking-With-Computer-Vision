@@ -1,0 +1,122 @@
+{
+  "status": "within_session",
+  "photo": {
+    "photo_id": "2026-12-01-0900/000007.jpg",
+    "session_id": "2026-12-01-0900",
+    "captured_at": "2026-12-01T09:36:00-05:00"
+  },
+  "previous_photo": {
+    "photo_id": "2026-12-01-0900/000006.jpg",
+    "session_id": "2026-12-01-0900",
+    "captured_at": "2026-12-01T09:30:00-05:00"
+  },
+  "next_photo": {
+    "photo_id": "2026-12-01-0900/000008.jpg",
+    "session_id": "2026-12-01-0900",
+    "captured_at": "2026-12-01T09:42:00-05:00"
+  },
+  "photo_index": 6,
+  "session_photo_count": 10,
+  "image": {
+    "width_px": 1600,
+    "height_px": 1200,
+    "available": true
+  },
+  "objects": [
+    {
+      "label": "cup 1",
+      "class_name": "cup",
+      "confidence": 0.94,
+      "box": {
+        "left": 0.139,
+        "top": 0.277,
+        "right": 0.27,
+        "bottom": 0.467
+      },
+      "region": "middle left"
+    },
+    {
+      "label": "fork 1",
+      "class_name": "fork",
+      "confidence": 0.86,
+      "box": {
+        "left": 0.263,
+        "top": 0.584,
+        "right": 0.313,
+        "bottom": 0.883
+      },
+      "region": "bottom left"
+    },
+    {
+      "label": "knife 1",
+      "class_name": "knife",
+      "confidence": 0.88,
+      "box": {
+        "left": 0.352,
+        "top": 0.578,
+        "right": 0.396,
+        "bottom": 0.9
+      },
+      "region": "bottom centre"
+    },
+    {
+      "label": "plate 1",
+      "class_name": "plate",
+      "confidence": 0.82,
+      "box": {
+        "left": 0.475,
+        "top": 0.433,
+        "right": 0.738,
+        "bottom": 0.75
+      },
+      "region": "middle centre"
+    },
+    {
+      "label": "glass 1",
+      "class_name": "glass",
+      "confidence": 0.84,
+      "box": {
+        "left": 0.777,
+        "top": 0.194,
+        "right": 0.871,
+        "bottom": 0.417
+      },
+      "region": "top right"
+    },
+    {
+      "label": "spoon 1",
+      "class_name": "spoon",
+      "confidence": 0.9,
+      "box": {
+        "left": 0.833,
+        "top": 0.535,
+        "right": 0.889,
+        "bottom": 0.85
+      },
+      "region": "bottom right"
+    }
+  ],
+  "confirmed": {
+    "requested_at": "2026-12-01T09:36:00-05:00",
+    "status": "within_session",
+    "as_of": {
+      "photo_id": "2026-12-01-0900/000007.jpg",
+      "session_id": "2026-12-01-0900",
+      "captured_at": "2026-12-01T09:36:00-05:00"
+    },
+    "counts": {
+      "cup": 1,
+      "fork": 1,
+      "glass": 1,
+      "knife": 1,
+      "plate": 1,
+      "spoon": 1
+    },
+    "changes_in_progress": [],
+    "next_photo": {
+      "photo_id": "2026-12-01-0900/000008.jpg",
+      "session_id": "2026-12-01-0900",
+      "captured_at": "2026-12-01T09:42:00-05:00"
+    }
+  }
+}
