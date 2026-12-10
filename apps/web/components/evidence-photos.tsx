@@ -149,7 +149,7 @@ function PhotoCard({
     <button
       type="button"
       onClick={() => onJump(photo.session, photo.at, photo.className)}
-      aria-label={`Show the photo at ${formatMoment(photo.at)}: ${photo.title}`}
+      aria-label={`Show the photo at ${formatMoment(photo.at, true)}: ${photo.title}`}
       className="flex size-full min-h-11 min-w-11 flex-col gap-1.5 rounded-[3px] border border-rule bg-sunken p-1.5 text-left hover:border-rule-strong"
     >
       {lookup.status === "loading" ? (
@@ -162,7 +162,7 @@ function PhotoCard({
       ) : null}
       <span className="flex flex-col px-0.5 pb-0.5">
         <span className="text-xs font-medium text-ink tabular">
-          {formatClock(photo.at)} · {formatDay(photo.at)}
+          {formatClock(photo.at, true)} · {formatDay(photo.at)}
         </span>
         <span className="line-clamp-2 text-xs text-graphite break-words">
           {photo.title}

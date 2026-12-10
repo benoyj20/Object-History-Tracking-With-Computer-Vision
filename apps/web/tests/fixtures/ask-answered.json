@@ -10,7 +10,7 @@
     "claude-opus-5-5"
   ],
   "fell_back": false,
-  "prompt_version": "assistant-prompt-v3",
+  "prompt_version": "assistant-prompt-v4",
   "data": {
     "preset": "demo",
     "description": "Synthetic demo history (drawn photos, nothing real)",
@@ -37,7 +37,8 @@
         "status": "within_session",
         "as_of_photo": {
           "session_id": "2026-12-01-0900",
-          "photo_at": "2026-12-01T09:18:00-05:00"
+          "photo_at": "2026-12-01T09:18:00-05:00",
+          "photo_at_text": "9:18 am on December 1"
         },
         "counts": {
           "cup": 1,
@@ -48,6 +49,7 @@
         },
         "changes_in_progress": [],
         "next_photo_at": "2026-12-01T09:24:00-05:00",
+        "next_photo_at_text": "9:24 am on December 1",
         "note": "Counts are per class: the history does not tell apart items of one class (which cup), and does not record moves or one item swapped for another of the same class."
       },
       "is_error": false
@@ -69,7 +71,9 @@
             "count_before": 0,
             "count_after": 2,
             "happened_after": null,
-            "happened_by": "2026-12-01T09:00:00-05:00"
+            "happened_after_text": null,
+            "happened_by": "2026-12-01T09:00:00-05:00",
+            "happened_by_text": "9:00 am on December 1"
           },
           {
             "session_id": "2026-12-01-0900",
@@ -78,7 +82,9 @@
             "count_before": 2,
             "count_after": 1,
             "happened_after": "2026-12-01T09:12:00-05:00",
-            "happened_by": "2026-12-01T09:18:00-05:00"
+            "happened_after_text": "9:12 am on December 1",
+            "happened_by": "2026-12-01T09:18:00-05:00",
+            "happened_by_text": "9:18 am on December 1"
           }
         ],
         "truncated": false,

@@ -1,11 +1,12 @@
 """The allowlisted tools: their schemas, argument validation, and results."""
 
 import json
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 import pytest
 
-from objhist_assistant.history_reader import HistoryReader
+from objhist_assistant.history_reader import HistoryReader, open_history_readonly
 from objhist_assistant.tools import TOOL_DEFINITIONS, run_tool
 
 if TYPE_CHECKING:
@@ -91,7 +92,9 @@ def test_list_sessions(scenario: "Scenario", reader: HistoryReader) -> None:
         "session_id": scenario.morning,
         "photo_count": 7,
         "first_photo_at": "2026-10-18T09:30:00-04:00",
+        "first_photo_at_text": "9:30 am on October 18",
         "last_photo_at": "2026-10-18T11:00:00-04:00",
+        "last_photo_at_text": "11:00 am on October 18",
     }
     assert result.content["sessions_without_data"] == []
 
@@ -105,6 +108,7 @@ def test_counts_at_a_time_inside_a_change(reader: HistoryReader) -> None:
     assert content["as_of_photo"] == {
         "session_id": "2026-10-18-0930",
         "photo_at": "2026-10-18T10:00:00-04:00",
+        "photo_at_text": "10:00 am on October 18",
     }
     assert content["counts"] == {"cup": 2, "fork": 1}
     assert content["changes_in_progress"] == [
@@ -115,7 +119,9 @@ def test_counts_at_a_time_inside_a_change(reader: HistoryReader) -> None:
             "count_before": 2,
             "count_after": 1,
             "happened_after": "2026-10-18T10:00:00-04:00",
+            "happened_after_text": "10:00 am on October 18",
             "happened_by": "2026-10-18T10:15:00-04:00",
+            "happened_by_text": "10:15 am on October 18",
         }
     ]
 
@@ -142,6 +148,73 @@ def test_class_events_for_one_class_matches_case_insensitively(reader: HistoryRe
         ("added", "2026-10-18T10:30:00-04:00", "2026-10-18T10:45:00-04:00")
     ]
     assert "empty_reason" not in result.content
+
+
+def test_change_times_keep_fractions_of_a_second_so_they_name_the_photo(
+    scenario: "Scenario",
+) -> None:
+    # Video stills and phone photos are captured at fractions of a second. Cut to the second,
+    # 18:45:05.5 became 18:45:05, and looking that up gave the photo before the change.
+    session = "2026-10-19-1830"
+    start = datetime(2026, 10, 19, 18, 30, 5, 500_000, tzinfo=timezone(timedelta(hours=-4)))
+    scenario.add_session(session, start, ["", "glass", "glass", "glass"])
+    connection = open_history_readonly(scenario.path)
+    try:
+        reader = scenario.reader(connection)
+        filters = {**NO_FILTERS, "class_name": "glass", "session_id": session}
+        events = run_tool(reader, "class_events", filters).content["events"]
+        assert isinstance(events, list)
+        added = events[-1]
+        assert (added["change"], added["happened_after"], added["happened_by"]) == (
+            "added",
+            "2026-10-19T18:30:05.500000-04:00",
+            "2026-10-19T18:45:05.500000-04:00",
+        )
+
+        found = run_tool(reader, "counts_at", {"at": added["happened_by"]}).content
+        assert found["as_of_photo"] == {
+            "session_id": session,
+            "photo_at": added["happened_by"],
+            "photo_at_text": "6:45:05 pm on October 19",
+        }
+        assert found["counts"] == {"glass": 1}
+    finally:
+        connection.close()
+
+
+def test_every_time_comes_with_a_readable_copy_in_the_photos_time_zone(
+    reader: HistoryReader,
+) -> None:
+    # The model once turned 2026-12-09T16:03:31-05:00 into "3:03 pm"; a copy it can quote
+    # leaves no hour to convert.
+    sessions = run_tool(reader, "list_sessions", {}).content["sessions"]
+    assert isinstance(sessions, list)
+    assert sessions[0]["first_photo_at_text"] == "9:30 am on October 18"
+    assert sessions[0]["last_photo_at_text"] == "11:00 am on October 18"
+
+    counts = run_tool(reader, "counts_at", {"at": "2026-10-18T10:05:00-04:00"}).content
+    assert counts["as_of_photo"]["photo_at_text"] == "10:00 am on October 18"
+    assert counts["next_photo_at_text"] == "10:15 am on October 18"
+    change = counts["changes_in_progress"][0]
+    assert (change["happened_after_text"], change["happened_by_text"]) == (
+        "10:00 am on October 18",
+        "10:15 am on October 18",
+    )
+
+
+def test_readable_times_keep_seconds_and_drop_fractions(scenario: "Scenario") -> None:
+    session = "2026-12-09-1603"
+    start = datetime(2026, 12, 9, 16, 3, 31, 5_000, tzinfo=timezone(timedelta(hours=-5)))
+    scenario.add_session(session, start, ["glass", "glass"])
+    connection = open_history_readonly(scenario.path)
+    try:
+        filters = {**NO_FILTERS, "class_name": "glass", "session_id": session}
+        events = run_tool(scenario.reader(connection), "class_events", filters).content["events"]
+        assert isinstance(events, list)
+        assert events[0]["happened_after_text"] is None
+        assert events[0]["happened_by_text"] == "4:03:31 pm on December 9"
+    finally:
+        connection.close()
 
 
 def test_class_events_for_an_unknown_class_says_so(reader: HistoryReader) -> None:
@@ -180,6 +253,7 @@ def test_photo_detections_place_objects_in_one_photo(reader: HistoryReader) -> N
     assert content["photo"] == {
         "session_id": "2026-10-18-0930",
         "photo_at": "2026-10-18T10:45:00-04:00",
+        "photo_at_text": "10:45 am on October 18",
     }
     assert content["left_to_right"] == ["cup 1", "fork 1", "knife 1"]
     objects = content["objects"]

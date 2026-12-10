@@ -10,7 +10,7 @@
     "claude-opus-5-5"
   ],
   "fell_back": false,
-  "prompt_version": "assistant-prompt-v3",
+  "prompt_version": "assistant-prompt-v4",
   "data": {
     "preset": "demo",
     "description": "Synthetic demo history (drawn photos, nothing real)",
