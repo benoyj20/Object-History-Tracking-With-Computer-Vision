@@ -19,8 +19,13 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en">
-      <body className="min-h-screen antialiased">{children}</body>
+    // suppressHydrationWarning covers only these two elements' own attributes, which browser
+    // extensions (Grammarly, ColorZilla, Dark Reader, password managers) add before React
+    // loads; mismatches anywhere inside the page are still reported.
+    <html lang="en" suppressHydrationWarning>
+      <body className="min-h-screen antialiased" suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }
