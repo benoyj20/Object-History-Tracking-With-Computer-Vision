@@ -35,6 +35,7 @@ import {
   type StoryPhoto,
 } from "@/lib/landing-story";
 import { APP_PATH, selectionHref } from "@/lib/params";
+import { anchorAt, labelRows } from "@/lib/strip-labels";
 import { cn } from "@/lib/utils";
 import { NO_ZOOM, viewOfCrop } from "@/lib/zoom";
 
@@ -971,18 +972,19 @@ function HistorySheet({
   );
 }
 
-/** Keeps a label inside the strip when its mark sits near either end. */
-function anchorAt(x: number, left: number, right: number) {
-  if (x < left + 30) return "start";
-  if (x > right - 30) return "end";
-  return "middle";
-}
+/** Font size of a change's label over the strip, in strip units. */
+const STRIP_LABEL_SIZE = 11;
+/** Height of one row of change labels, in strip units. */
+const STRIP_LABEL_ROW = 13;
+/** Height of the strip with one row of change labels, in strip units. */
+const STRIP_HEIGHT = 108;
 
 /**
  * The session at a glance: one dot per photo (solid when the class was there,
  * hollow when not, dashed when the detector missed it), a coloured run while
  * it was on the counter, a bracket over each change, and a ring on this
- * photo. The entries list carries the same facts as text.
+ * photo. Change labels that would overlap stack upward, each raised one joined
+ * to its bracket by a leader. The entries list carries the same facts as text.
  */
 function MorningStrip({
   story,
@@ -1003,116 +1005,138 @@ function MorningStrip({
     (c) => c.className === history.className,
   );
   const stagedX = xAt(story.data.stagedIndex);
+  const labels = own.map((change) => ({
+    x: (xAt(change.fromIndex) + xAt(change.toIndex)) / 2,
+    text: changeVerb(change),
+  }));
+  const rows = labelRows(labels, { left, right, fontSize: STRIP_LABEL_SIZE });
+  // Each extra row of labels makes the strip taller by one row, at the top.
+  const lift = Math.max(0, ...rows) * STRIP_LABEL_ROW;
   return (
     <svg
-      viewBox="0 0 400 108"
+      viewBox={`0 0 400 ${STRIP_HEIGHT + lift}`}
       aria-hidden="true"
       className="h-auto w-full max-w-[26rem]"
     >
-      <line
-        x1={left}
-        y1={50}
-        x2={right}
-        y2={50}
-        stroke="var(--rule-strong)"
-        strokeWidth={2}
-      />
-      {history.counts.slice(1).map((count, k) => {
-        const there = count > 0 && (history.counts[k] ?? 0) > 0;
-        return there ? (
-          <line
-            key={k}
-            x1={xAt(k)}
-            y1={50}
-            x2={xAt(k + 1)}
-            y2={50}
-            stroke={color}
-            strokeWidth={4}
-          />
-        ) : null;
-      })}
-      {own.map((change) => {
-        const x1 = xAt(change.fromIndex);
-        const x2 = xAt(change.toIndex);
-        const mid = (x1 + x2) / 2;
-        return (
-          <g key={change.toIndex}>
-            <path
-              d={`M${x1} 16v10M${x2} 16v10M${x1} 21h${x2 - x1}`}
-              stroke="var(--ink)"
-              strokeWidth={1.4}
-              fill="none"
+      <g transform={`translate(0 ${lift})`}>
+        <line
+          x1={left}
+          y1={50}
+          x2={right}
+          y2={50}
+          stroke="var(--rule-strong)"
+          strokeWidth={2}
+        />
+        {history.counts.slice(1).map((count, k) => {
+          const there = count > 0 && (history.counts[k] ?? 0) > 0;
+          return there ? (
+            <line
+              key={k}
+              x1={xAt(k)}
+              y1={50}
+              x2={xAt(k + 1)}
+              y2={50}
+              stroke={color}
+              strokeWidth={4}
             />
-            <text
-              x={mid}
-              y={10}
-              textAnchor={anchorAt(mid, left, right)}
-              fontSize={11}
-              fill="var(--ink)"
-            >
-              {changeVerb(change)}
-            </text>
-          </g>
-        );
-      })}
-      {history.counts.map((count, i) => {
-        const missed = count > 0 && (history.boxes[i] ?? 0) < count;
-        return (
-          <g key={i}>
-            <circle
-              cx={xAt(i)}
-              cy={50}
-              r={count > 0 ? dotR : dotR - 1}
-              fill={count > 0 && !missed ? "var(--ink)" : "var(--surface)"}
-              stroke={count > 0 ? "var(--ink)" : "var(--graphite)"}
-              strokeWidth={1.5}
-              strokeDasharray={missed ? "2.5 2" : undefined}
-            />
-            {count > 1 ? (
+          ) : null;
+        })}
+        {own.map((change, k) => {
+          const x1 = xAt(change.fromIndex);
+          const x2 = xAt(change.toIndex);
+          const mid = (x1 + x2) / 2;
+          const row = rows[k] ?? 0;
+          const baseline = 10 - row * STRIP_LABEL_ROW;
+          return (
+            <g key={change.toIndex}>
+              <path
+                d={`M${x1} 16v10M${x2} 16v10M${x1} 21h${x2 - x1}`}
+                stroke="var(--ink)"
+                strokeWidth={1.4}
+                fill="none"
+              />
+              {row > 0 ? (
+                <line
+                  x1={mid}
+                  y1={baseline + 3}
+                  x2={mid}
+                  y2={21}
+                  stroke="var(--graphite)"
+                  strokeWidth={1}
+                  strokeDasharray="2 2"
+                />
+              ) : null}
               <text
-                x={xAt(i)}
-                y={40}
-                textAnchor="middle"
-                fontSize={10}
-                fontWeight={700}
+                x={mid}
+                y={baseline}
+                textAnchor={anchorAt(mid, left, right)}
+                fontSize={STRIP_LABEL_SIZE}
                 fill="var(--ink)"
               >
-                {count}
+                {labels[k]?.text}
               </text>
-            ) : null}
-          </g>
-        );
-      })}
-      <circle
-        cx={stagedX}
-        cy={50}
-        r={11}
-        fill="none"
-        stroke={color}
-        strokeWidth={2}
-      />
-      <text
-        x={stagedX}
-        y={80}
-        textAnchor={anchorAt(stagedX, left, right)}
-        fontSize={11}
-        fontWeight={700}
-        fill={color}
-      >
-        this photo
-      </text>
-      <text x={left} y={100} fontSize={11} fill="var(--graphite)">
-        {story.first?.time}
-      </text>
-      <text
-        x={right}
-        y={100}
-        textAnchor="end"
-        fontSize={11}
-        fill="var(--graphite)"
-      >
-        {story.last?.time}
-      </text>
+            </g>
+          );
+        })}
+        {history.counts.map((count, i) => {
+          const missed = count > 0 && (history.boxes[i] ?? 0) < count;
+          return (
+            <g key={i}>
+              <circle
+                cx={xAt(i)}
+                cy={50}
+                r={count > 0 ? dotR : dotR - 1}
+                fill={count > 0 && !missed ? "var(--ink)" : "var(--surface)"}
+                stroke={count > 0 ? "var(--ink)" : "var(--graphite)"}
+                strokeWidth={1.5}
+                strokeDasharray={missed ? "2.5 2" : undefined}
+              />
+              {count > 1 ? (
+                <text
+                  x={xAt(i)}
+                  y={40}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fontWeight={700}
+                  fill="var(--ink)"
+                >
+                  {count}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+        <circle
+          cx={stagedX}
+          cy={50}
+          r={11}
+          fill="none"
+          stroke={color}
+          strokeWidth={2}
+        />
+        <text
+          x={stagedX}
+          y={80}
+          textAnchor={anchorAt(stagedX, left, right)}
+          fontSize={11}
+          fontWeight={700}
+          fill={color}
+        >
+          this photo
+        </text>
+        <text x={left} y={100} fontSize={11} fill="var(--graphite)">
+          {story.first?.time}
+        </text>
+        <text
+          x={right}
+          y={100}
+          textAnchor="end"
+          fontSize={11}
+          fill="var(--graphite)"
+        >
+          {story.last?.time}
+        </text>
+      </g>
     </svg>
   );
 }
