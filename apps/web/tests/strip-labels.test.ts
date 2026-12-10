@@ -8,9 +8,10 @@ import {
 } from "../lib/strip-labels";
 
 /*
- * Change labels over the landing page's object strip. The strip runs from 14 to 386
- * units; with 10 photos the marks are about 41 units apart, so labels of changes on
- * neighbouring photos ("taken away" then "put down") would overlap on one line.
+ * Change labels on the landing page's object strip: taken away above the line, put
+ * down below it, each side placed with labelRows. The strip runs from 14 to 386 units;
+ * with 10 photos the marks are about 41 units apart, so two changes of one kind on
+ * neighbouring photos (a count going 2, 1, 0) would overlap on one line.
  */
 
 const bounds = { left: 14, right: 386, fontSize: 11 };
@@ -30,11 +31,11 @@ test("labels far apart share the row nearest the strip", () => {
   assert.deepEqual(labelRows(labels, bounds), [0, 0]);
 });
 
-test("changes on neighbouring photos stack instead of overlapping", () => {
-  // The cup in the newest live session: taken away 4-5, put down 5-6.
+test("changes of one kind on neighbouring photos stack instead of overlapping", () => {
+  // Two cups taken away one after the other: 4-5, then 5-6.
   const labels: StripLabel[] = [
     { x: between(4), text: "taken away" },
-    { x: between(5), text: "put down" },
+    { x: between(5), text: "taken away" },
   ];
   assert.ok(
     overlaps(labelSpan(labels[0]!, bounds), labelSpan(labels[1]!, bounds)),

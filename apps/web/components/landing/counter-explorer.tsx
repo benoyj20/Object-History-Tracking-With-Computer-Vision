@@ -976,15 +976,25 @@ function HistorySheet({
 const STRIP_LABEL_SIZE = 11;
 /** Height of one row of change labels, in strip units. */
 const STRIP_LABEL_ROW = 13;
-/** Height of the strip with one row of change labels, in strip units. */
-const STRIP_HEIGHT = 108;
+/** The strip's line of photo dots, in strip units from the top of the drawing. */
+const STRIP_LINE_Y = 50;
+/** A change bracket's bar sits this far from the line; its ticks run 5 units each way. */
+const BRACKET_OFFSET = 29;
+/** A change label's near edge sits this far from the line, past its bracket. */
+const LABEL_OFFSET = 40;
+/** A label's text rises about this far above its baseline, in strip units. */
+const LABEL_ASCENT = 9;
+/** Room under the last row of put-down labels for "this photo" and the times. */
+const STRIP_FOOT = 40;
 
 /**
  * The session at a glance: one dot per photo (solid when the class was there,
  * hollow when not, dashed when the detector missed it), a coloured run while
- * it was on the counter, a bracket over each change, and a ring on this
- * photo. Change labels that would overlap stack upward, each raised one joined
- * to its bracket by a leader. The entries list carries the same facts as text.
+ * it was on the counter, a ring on this photo, and a bracket for each change:
+ * taken away above the line, put down below it, so neighbouring changes,
+ * which alternate, never share a row. Two changes of one kind close enough to
+ * collide stack outward, each moved label joined to its bracket by a leader.
+ * The entries list carries the same facts as text.
  */
 function MorningStrip({
   story,
@@ -1005,25 +1015,79 @@ function MorningStrip({
     (c) => c.className === history.className,
   );
   const stagedX = xAt(story.data.stagedIndex);
-  const labels = own.map((change) => ({
-    x: (xAt(change.fromIndex) + xAt(change.toIndex)) / 2,
-    text: changeVerb(change),
-  }));
-  const rows = labelRows(labels, { left, right, fontSize: STRIP_LABEL_SIZE });
-  // Each extra row of labels makes the strip taller by one row, at the top.
-  const lift = Math.max(0, ...rows) * STRIP_LABEL_ROW;
+  const bounds = { left, right, fontSize: STRIP_LABEL_SIZE };
+  const midOf = (change: DemoChange) =>
+    (xAt(change.fromIndex) + xAt(change.toIndex)) / 2;
+  const removed = own.filter((change) => change.change === "removed");
+  const added = own.filter((change) => change.change === "added");
+  const removedRows = labelRows(
+    removed.map((change) => ({ x: midOf(change), text: changeVerb(change) })),
+    bounds,
+  );
+  const addedRows = labelRows(
+    added.map((change) => ({ x: midOf(change), text: changeVerb(change) })),
+    bounds,
+  );
+  // Each extra row of labels makes the strip taller by one row on its side.
+  const lift = Math.max(0, ...removedRows) * STRIP_LABEL_ROW;
+  const drop = Math.max(0, ...addedRows) * STRIP_LABEL_ROW;
+  /** Baseline of the lowest row of put-down labels. */
+  const footY = STRIP_LINE_Y + LABEL_OFFSET + LABEL_ASCENT + drop;
+  /** Above the line (-1) for taken away, below it (1) for put down. */
+  const changeMark = (change: DemoChange, row: number, side: 1 | -1) => {
+    const x1 = xAt(change.fromIndex);
+    const x2 = xAt(change.toIndex);
+    const mid = midOf(change);
+    const bar = STRIP_LINE_Y + side * BRACKET_OFFSET;
+    const away = LABEL_OFFSET + row * STRIP_LABEL_ROW;
+    // Text sits on its baseline, so below the line it starts one ascent lower.
+    const baseline =
+      side === -1 ? STRIP_LINE_Y - away : STRIP_LINE_Y + away + LABEL_ASCENT;
+    // The leader runs from the bracket's bar to the label's near edge.
+    const labelEdge = side === -1 ? baseline + 3 : baseline - LABEL_ASCENT;
+    return (
+      <g key={`${change.change}-${change.toIndex}`}>
+        <path
+          d={`M${x1} ${bar - 5}v10M${x2} ${bar - 5}v10M${x1} ${bar}h${x2 - x1}`}
+          stroke="var(--ink)"
+          strokeWidth={1.4}
+          fill="none"
+        />
+        {row > 0 ? (
+          <line
+            x1={mid}
+            y1={labelEdge}
+            x2={mid}
+            y2={bar}
+            stroke="var(--graphite)"
+            strokeWidth={1}
+            strokeDasharray="2 2"
+          />
+        ) : null}
+        <text
+          x={mid}
+          y={baseline}
+          textAnchor={anchorAt(mid, left, right)}
+          fontSize={STRIP_LABEL_SIZE}
+          fill="var(--ink)"
+        >
+          {changeVerb(change)}
+        </text>
+      </g>
+    );
+  };
   return (
     <svg
-      viewBox={`0 0 400 ${STRIP_HEIGHT + lift}`}
+      viewBox={`0 0 400 ${lift + footY + STRIP_FOOT}`}
       aria-hidden="true"
       className="h-auto w-full max-w-[26rem]"
     >
       <g transform={`translate(0 ${lift})`}>
         <line
           x1={left}
-          y1={50}
+          y1={STRIP_LINE_Y}
           x2={right}
-          y2={50}
+          y2={STRIP_LINE_Y}
           stroke="var(--rule-strong)"
           strokeWidth={2}
         />
@@ -1033,58 +1097,25 @@ function MorningStrip({
             <line
               key={k}
               x1={xAt(k)}
-              y1={50}
+              y1={STRIP_LINE_Y}
               x2={xAt(k + 1)}
-              y2={50}
+              y2={STRIP_LINE_Y}
               stroke={color}
               strokeWidth={4}
             />
           ) : null;
         })}
-        {own.map((change, k) => {
-          const x1 = xAt(change.fromIndex);
-          const x2 = xAt(change.toIndex);
-          const mid = (x1 + x2) / 2;
-          const row = rows[k] ?? 0;
-          const baseline = 10 - row * STRIP_LABEL_ROW;
-          return (
-            <g key={change.toIndex}>
-              <path
-                d={`M${x1} 16v10M${x2} 16v10M${x1} 21h${x2 - x1}`}
-                stroke="var(--ink)"
-                strokeWidth={1.4}
-                fill="none"
-              />
-              {row > 0 ? (
-                <line
-                  x1={mid}
-                  y1={baseline + 3}
-                  x2={mid}
-                  y2={21}
-                  stroke="var(--graphite)"
-                  strokeWidth={1}
-                  strokeDasharray="2 2"
-                />
-              ) : null}
-              <text
-                x={mid}
-                y={baseline}
-                textAnchor={anchorAt(mid, left, right)}
-                fontSize={STRIP_LABEL_SIZE}
-                fill="var(--ink)"
-              >
-                {labels[k]?.text}
-              </text>
-            </g>
-          );
-        })}
+        {removed.map((change, k) =>
+          changeMark(change, removedRows[k] ?? 0, -1),
+        )}
+        {added.map((change, k) => changeMark(change, addedRows[k] ?? 0, 1))}
         {history.counts.map((count, i) => {
           const missed = count > 0 && (history.boxes[i] ?? 0) < count;
           return (
             <g key={i}>
               <circle
                 cx={xAt(i)}
-                cy={50}
+                cy={STRIP_LINE_Y}
                 r={count > 0 ? dotR : dotR - 1}
                 fill={count > 0 && !missed ? "var(--ink)" : "var(--surface)"}
                 stroke={count > 0 ? "var(--ink)" : "var(--graphite)"}
@@ -1094,7 +1125,7 @@ function MorningStrip({
               {count > 1 ? (
                 <text
                   x={xAt(i)}
-                  y={40}
+                  y={STRIP_LINE_Y - 10}
                   textAnchor="middle"
                   fontSize={10}
                   fontWeight={700}
@@ -1108,7 +1139,7 @@ function MorningStrip({
         })}
         <circle
           cx={stagedX}
-          cy={50}
+          cy={STRIP_LINE_Y}
           r={11}
           fill="none"
           stroke={color}
@@ -1116,7 +1147,7 @@ function MorningStrip({
         />
         <text
           x={stagedX}
-          y={80}
+          y={footY + 16}
           textAnchor={anchorAt(stagedX, left, right)}
           fontSize={11}
           fontWeight={700}
@@ -1124,12 +1155,12 @@ function MorningStrip({
         >
           this photo
         </text>
-        <text x={left} y={100} fontSize={11} fill="var(--graphite)">
+        <text x={left} y={footY + 32} fontSize={11} fill="var(--graphite)">
           {story.first?.time}
         </text>
         <text
           x={right}
-          y={100}
+          y={footY + 32}
           textAnchor="end"
           fontSize={11}
           fill="var(--graphite)"

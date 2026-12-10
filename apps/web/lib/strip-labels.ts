@@ -3,7 +3,7 @@
  * where each change ("taken away", "put down") is labelled over its bracket. A label
  * is centred on its mark, or starts or ends there near either end of the strip so it
  * stays inside. Two changes a photo or two apart would print over each other on one
- * line, so a label that would run into one already placed moves up a row.
+ * line, so a label that would run into one already placed moves a row further out.
  */
 
 export type LabelAnchor = "start" | "middle" | "end";
