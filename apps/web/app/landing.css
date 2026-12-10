@@ -1,0 +1,199 @@
+/*
+ * The landing page is the console's showcase. Shared console pieces (frames,
+ * beam, lock-on, readouts, reveals) live in console.css; this file keeps only
+ * what is specific to the landing page: the counter's zoom and its marks being
+ * drawn as sections assemble. Resting styles are the final state, so reduced
+ * motion loses nothing.
+ */
+
+/* Instruments: the console map's zones, the key caps, and the four-corner
+   lock-on an instrument takes under the pointer. At rest the zones are rule
+   lines and no lock is shown; pointing at an instrument lights its zone. */
+.imap-zone {
+  fill: transparent;
+  stroke: var(--rule-strong);
+  stroke-width: 1.2;
+}
+.instruments:has(.instrument[data-ch="1"]:hover) .imap-zone[data-zone="1"],
+.instruments:has(.instrument[data-ch="2"]:hover) .imap-zone[data-zone="2"],
+.instruments:has(.instrument[data-ch="3"]:hover) .imap-zone[data-zone="3"],
+.instruments:has(.instrument[data-ch="4"]:hover) .imap-zone[data-zone="4"],
+.instruments:has(.instrument[data-ch="5"]:hover) .imap-zone[data-zone="5"],
+.instruments:has(.instrument[data-ch="6"]:hover) .imap-zone[data-zone="6"],
+.instruments:has(.instrument[data-ch="7"]:hover) .imap-zone[data-zone="7"],
+.instruments:has(.instrument[data-ch="8"]:hover) .imap-zone[data-zone="8"],
+.instruments:has(.instrument[data-ch="9"]:hover) .imap-zone[data-zone="9"] {
+  fill: oklch(0.86 0.12 208 / 0.14);
+  stroke: var(--signal);
+  stroke-width: 2;
+}
+.instrument-key {
+  display: inline-flex;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.35rem;
+  border: 1px solid var(--rule-strong);
+  border-bottom-width: 2px;
+  border-radius: 2px;
+  background: var(--sunken);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+.instrument-wipe {
+  clip-path: inset(0 50% 0 0);
+}
+.instrument-lock {
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  opacity: 0;
+  --lock: var(--signal);
+  background:
+    linear-gradient(var(--lock), var(--lock)) top left / 14px 2px,
+    linear-gradient(var(--lock), var(--lock)) top left / 2px 14px,
+    linear-gradient(var(--lock), var(--lock)) top right / 14px 2px,
+    linear-gradient(var(--lock), var(--lock)) top right / 2px 14px,
+    linear-gradient(var(--lock), var(--lock)) bottom left / 14px 2px,
+    linear-gradient(var(--lock), var(--lock)) bottom left / 2px 14px,
+    linear-gradient(var(--lock), var(--lock)) bottom right / 14px 2px,
+    linear-gradient(var(--lock), var(--lock)) bottom right / 2px 14px;
+  background-repeat: no-repeat;
+}
+.instrument:hover {
+  border-color: var(--rule-strong);
+}
+.instrument:hover .instrument-lock {
+  opacity: 1;
+}
+
+/* The counter print's zoom. Resting states first, so reduced motion jumps
+   straight to them: a close-up shows only over its own object while zoomed,
+   the rest of the counter dims, and the labels step aside. */
+.closeup-layer {
+  opacity: 0;
+}
+.closeup-layer[data-shown="true"] {
+  opacity: 1;
+}
+.counter-dim {
+  opacity: 0;
+}
+[data-zoomed="true"] .counter-dim {
+  opacity: 1;
+}
+[data-zoomed="true"] .counter-label {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Zooming between the whole counter and one object. The sharp close-up
+     fades in once the zoom has nearly landed, and out at once on leaving. */
+  .counter-stage {
+    transition: transform 560ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .closeup-layer {
+    transition: opacity 120ms ease-out;
+  }
+  .closeup-layer[data-shown="true"] {
+    transition: opacity 220ms ease-out 420ms;
+  }
+  .counter-dim {
+    transition: opacity 360ms ease-out;
+  }
+  .counter-label {
+    transition: opacity 200ms ease-out 380ms;
+  }
+  [data-zoomed="true"] .counter-label {
+    transition-delay: 0ms;
+  }
+  /* Instruments: the lock-on snaps in from a little wider, the map's zones
+     ease to lit, and the stage card's before / after divider sweeps once from
+     the right to the middle as the card arrives. */
+  .instrument {
+    transition: border-color 160ms ease-out;
+  }
+  .instrument-lock {
+    transform: scale(1.04);
+    transition:
+      opacity 140ms ease-out,
+      transform 360ms cubic-bezier(0.2, 0.9, 0.2, 1.2);
+  }
+  .instrument:hover .instrument-lock {
+    transform: scale(1);
+  }
+  .imap-zone {
+    transition:
+      fill 200ms ease-out,
+      stroke 200ms ease-out;
+  }
+  [data-revealed="true"] .instrument-wipe {
+    animation: wipe-in 1100ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(var(--reveal-delay, 0ms) + 500ms);
+  }
+  [data-revealed="true"] .instrument-divider {
+    animation: divider-in 1100ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(var(--reveal-delay, 0ms) + 500ms);
+  }
+  /* A newly selected object's brackets snap in around it. */
+  .lock-select {
+    animation: lock-snap 420ms cubic-bezier(0.2, 0.9, 0.2, 1.2) both;
+  }
+  /* Sections below the fold: visible by default; once armed ("pending"),
+     their lines and marks draw when they scroll into view ("true"). Without
+     the script nothing is hidden. */
+  [data-revealed="pending"] .write-on {
+    clip-path: inset(0 100% 0 0);
+  }
+  [data-revealed="pending"] .draw-on {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+  }
+  [data-revealed="true"] .write-on {
+    animation: write-on 1000ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: var(--write-delay, 400ms);
+  }
+  [data-revealed="true"] .draw-on {
+    stroke-dasharray: 100;
+    animation: draw-on 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: var(--draw-delay, 300ms);
+  }
+}
+
+@keyframes write-on {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes wipe-in {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes divider-in {
+  from {
+    left: 100%;
+  }
+}
+
+@keyframes draw-on {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Body copy never leaves one word alone on its last line. */
+main p,
+main dd {
+  text-wrap: pretty;
+}

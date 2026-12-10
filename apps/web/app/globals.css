@@ -1,38 +1,233 @@
 @import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "./console.css";
+@import "./renders.css";
+@import "./console-layout.css";
+
+/*
+ * "The counter console." Counterlog is an instrument from a far-future
+ * observatory watching a kitchen counter: deep-space navy, ice-cyan lines and
+ * readouts, and one amber signal for anything that needs a second look
+ * (removals, low confidence, the lock-on). Each object class keeps its own
+ * bright colour, glyph and name, so colour is never the only cue, and glow is
+ * decoration only. Fonts: Archivo across its width axis (wide for headings)
+ * and JetBrains Mono for readouts, both SIL Open Font License 1.1, self-hosted
+ * from @fontsource so builds need no network. DESIGN.md records the system.
+ */
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-border: var(--border);
-  --color-primary: var(--primary);
+  --color-stone: var(--stone);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-graphite: var(--graphite);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-focus: var(--focus);
+  --color-danger: var(--danger);
+  --color-signal: var(--signal);
+  --color-warn: var(--warn);
+  --color-margin: var(--warn);
+  --color-cover: var(--cover);
+  --color-cover-ink: var(--cover-ink);
+  --color-cup: var(--class-cup);
+  --color-glass: var(--class-glass);
+  --color-plate: var(--class-plate);
+  --color-fork: var(--class-fork);
+  --color-knife: var(--class-knife);
+  --color-spoon: var(--class-spoon);
+  --font-display: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Consolas,
+    monospace;
+  --shadow-card: var(--elev-card);
+  --shadow-float: var(--elev-float);
 }
 
+/* One theme: the console only exists at night. */
 :root {
-  color-scheme: light dark;
-  --background: #f7f7f5;
-  --foreground: #1c1f23;
-  --card: #ffffff;
-  --muted-foreground: #5d636b;
-  --border: #dcdfe3;
-  --primary: #2f6f4e;
+  color-scheme: dark;
+  --stone: oklch(0.16 0.03 256);
+  --surface: oklch(0.205 0.04 252);
+  --sunken: oklch(0.13 0.026 258);
+  --ink: oklch(0.96 0.025 210);
+  --graphite: oklch(0.78 0.018 250);
+  --rule: oklch(0.33 0.05 244);
+  --rule-strong: oklch(0.52 0.07 232);
+  --grid-minor: oklch(0.36 0.06 245 / 0.28);
+  --grid-major: oklch(0.42 0.07 240 / 0.34);
+  --signal: oklch(0.86 0.12 208);
+  --warn: oklch(0.83 0.14 72);
+  --glow: oklch(0.86 0.12 208 / 0.35);
+  --focus: oklch(0.86 0.12 208);
+  --danger: oklch(0.76 0.15 25);
+  --cover: oklch(0.12 0.03 258);
+  --cover-ink: oklch(0.96 0.025 210);
+  --highlight: oklch(0.45 0.1 215);
+  /* Six distinct hues, bright on navy and dark enough under a navy glyph. */
+  --class-cup: #63b1ea;
+  --class-glass: #b29cf0;
+  --class-plate: #4cc9a0;
+  --class-fork: #ee8fc4;
+  --class-knife: #e8cf4a;
+  --class-spoon: #f59a55;
+  --glyph-ink: #08101f;
+  --halo: oklch(0.1 0.02 258 / 0.8);
+  /* The logo's blue box on the light tile. */
+  --class-cup-on-ink: #0067a3;
+  --elev-card:
+    0 1px 2px oklch(0 0 0 / 0.35), 0 10px 28px -14px oklch(0 0 0 / 0.7);
+  --elev-float:
+    0 2px 6px oklch(0 0 0 / 0.4), 0 30px 60px -24px oklch(0 0 0 / 0.8);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #111418;
-    --foreground: #edf0f3;
-    --card: #191d22;
-    --muted-foreground: #9aa1ab;
-    --border: #2a2f36;
-    --primary: #8fd6a8;
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
   }
 }
 
 body {
   margin: 0;
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--stone);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-stretch: 100%;
+  text-rendering: optimizeLegibility;
+  caret-color: var(--ink);
+  scrollbar-color: var(--rule-strong) transparent;
+}
+
+/* Browser surfaces in the console's own colours. */
+::selection {
+  background: var(--highlight);
+  color: var(--ink);
+}
+
+a {
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+/* Headings: Archivo set wide, engineered rather than printed. */
+.font-display {
+  font-stretch: 118%;
+  letter-spacing: -0.02em;
+}
+
+/* Legends: the condensed cut, as on an instrument's panel labels. */
+.font-legend {
+  font-family: var(--font-sans);
+  font-stretch: 72%;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Readouts: times, counts, frame numbers and status lines. Layered, so a
+   tracking utility on the same element wins. */
+@layer components {
+  .font-readout {
+    font-family: var(--font-mono);
+    letter-spacing: 0.02em;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Detection boxes: a dark halo under each class-coloured stroke keeps bright hues
+   visible on pale counters. */
+.box-halo {
+  stroke: var(--halo);
+}
+
+/* Appears after 150 ms, so quick replies never flash a spinner. Not motion, so it
+   applies under reduced motion too. */
+.appear-later {
+  animation: appear 1ms linear 150ms both;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* One orchestrated entrance: the photo settles, then boxes draw in order. */
+@media (prefers-reduced-motion: no-preference) {
+  .enter-photo {
+    animation: photo-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .enter-box {
+    animation: box-in 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: calc(160ms + var(--order, 0) * 45ms);
+  }
+  .enter-lane {
+    animation: lane-in 380ms ease-out both;
+    animation-delay: calc(240ms + var(--order, 0) * 50ms);
+  }
+}
+
+@keyframes photo-in {
+  from {
+    opacity: 0;
+    transform: scale(1.012);
+  }
+}
+
+@keyframes box-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes lane-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/*
+ * The console backdrop, shared by the landing page and the app: a faint 20 px
+ * grid with 100 px major lines over deep navy, lit from the top centre and
+ * fading toward the edges. Panels sit on it as framed instruments.
+ */
+.console-grid {
+  background-color: var(--stone);
+  background-image:
+    radial-gradient(
+      120% 70% at 50% -10%,
+      oklch(0.3 0.07 245 / 0.55),
+      transparent 70%
+    ),
+    linear-gradient(var(--grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    100px 100px,
+    100px 100px,
+    20px 20px,
+    20px 20px;
+  background-position: -1px -1px;
+  background-attachment: fixed, scroll, scroll, scroll, scroll;
 }

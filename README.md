@@ -99,8 +99,8 @@ uv sync --all-packages --extra cpu        # or: make bootstrap TORCH=cpu
 On a Mac, the `cpu` build also includes Apple GPU support: pass `--device mps` to detector
 commands (or `--device cpu`). Training is only practical on an NVIDIA GPU.
 
-Install the web app's dependencies with `pnpm install`, then start it with `make dev-web`
-(<http://localhost:3000>).
+Install the web app's dependencies with `pnpm install`; [Run the web page](#run-the-web-page)
+explains how to start it with the history service.
 
 uv installs Python 3.12 automatically if needed. Always pass one of the two extras; a plain
 `uv sync` falls back to the default PyPI PyTorch build, which is CPU-only on Windows.
@@ -130,6 +130,77 @@ make train DATA=... RUN_NAME=<new name> TRAIN_ARGS="flipud=0.5"   # extra Ultral
 ```
 
 Every `make train` run is also recorded in MLflow; see the next section.
+
+## Run the web page
+
+The site in `apps/web` (product name Counterlog) has two pages. `/` is the landing page: it
+explains the product with a built-in, drawn demo and needs no service. `/app` is the counter
+console itself: a history photo by photo, with the boxes found in each photo, the confirmed
+count of each class, every count change as the interval between two photos, and a question box
+answered by the assistant. It talks only to the history service
+(`packages/service`, FastAPI), which owns the SQLite history, the photos and the Claude key;
+the browser never sees any of them. Run both in two terminals:
+
+```sh
+make service      # http://127.0.0.1:8000 (API docs at /docs); reads .env itself
+make dev-web      # http://127.0.0.1:3000 (landing page), http://127.0.0.1:3000/app (console)
+```
+
+The service reads `OBJHIST_HISTORY_PATH` (default `data/histories/history.sqlite`), the photos
+under `OBJHIST_SEQUENCES_DIR` (default `data/raw/sequences`) and `OBJHIST_ASSISTANT_PRESET`
+for the tracker run to show; see `.env.example`. Photos reach the browser only as downscaled
+WebP copies with EXIF and GPS removed, cached under `OBJHIST_THUMBNAIL_DIR`. Session names given
+on the page are kept in the service's own `session-names.json` next to the history
+(`OBJHIST_SESSION_NAMES_PATH`); the history itself is not changed by a rename. Restart the
+service after the history changes. Without a Claude key (`ANTHROPIC_API_KEY` in `.env`, or
+`ant auth login`), the page still shows the history and says the assistant is not configured.
+
+### Add a session from a phone video
+
+On `/app`, **Add a video** takes an MP4 or MOV recorded with the phone propped still while you
+put things down, move them and take them away (pause about two seconds after each change). The
+service does the rest and the new session appears without a restart:
+
+1. It looks at the video every half second and keeps a frame only when nothing moved during
+   the second before it, so hands are out of the way; long still stretches keep their first
+   and last frame and one every 10 seconds. A moving camera is refused. `motion.csv` records
+   which frames come right after motion, and the change-confidence estimate uses it.
+2. Each frame's time is the video's start time (from the file; only when the file has none
+   does the page ask when recording started) plus its position in the video.
+3. It runs the served detector on the frames (`OBJHIST_VIDEO_WEIGHTS`, on
+   `OBJHIST_VIDEO_DEVICE`), backs up the history, imports the detections and counts them.
+
+Frames go to `data/raw/video-sessions/<video-...>/`, kept apart from the photo sessions so the
+labelling tools never put them into a split. The same steps by hand:
+
+```sh
+uv run python -m objhist_detection.video_frames <video> --out-dir data/raw/video-sessions
+uv run python -m objhist_detection.detect --no-tiled --weights <best.pt> --session <video-...>     --sequences-dir data/raw/video-sessions --out-dir data/interim/detections-video
+```
+
+then `import_detections` and `count_session` as for photos. Design and thresholds:
+[docs/plans/2026-12-09-video-sessions.md](docs/plans/2026-12-09-video-sessions.md).
+
+To trace each question (its Claude requests, history lookups and answer check), set
+`OBJHIST_MLFLOW_TRACKING_URI=sqlite:///runs/mlflow/mlflow.db` in `.env` and restart the service;
+`make mlflow-ui` then lists them in the `objhist-assistant` experiment's Traces tab.
+
+To try the page without real photos, build the synthetic demo history (drawn photos, made-up
+times, nothing real) and point the service at it with the variables it prints:
+
+```sh
+make demo-history                 # writes data/interim/demo-history
+OBJHIST_HISTORY_PATH=data/interim/demo-history/history.sqlite OBJHIST_SEQUENCES_DIR=data/interim/demo-history/sequences OBJHIST_ASSISTANT_PRESET=data/interim/demo-history/preset.toml make service
+```
+
+The web app's tests parse responses recorded from that demo (`apps/web/tests/fixtures/`).
+After changing a service response, run `make fixtures` and update `apps/web/lib/schemas.ts`
+to match; a service test fails while the recorded files are out of date.
+
+The site uses the Archivo and Architects Daughter fonts (SIL Open Font License 1.1, from the
+`@fontsource-variable/archivo` and `@fontsource/architects-daughter` npm packages), bundled and
+served by the app itself, so the site makes no requests to font services. Its design system is
+written down in `apps/web/DESIGN.md`.
 
 ## Experiment tracking (MLflow)
 

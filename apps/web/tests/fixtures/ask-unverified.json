@@ -1,0 +1,124 @@
+{
+  "conversation_id": "0123456789abcdef0123456789abcdef",
+  "turn": 1,
+  "max_turns": 20,
+  "outcome": "answered",
+  "text": "At 9:20 am there was 1 cup on the counter. The second cup was taken away at 9:15 am.",
+  "asked_at": "2026-12-01T20:00:00-05:00",
+  "model": "claude-opus-5-5",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "fell_back": false,
+  "prompt_version": "assistant-prompt-v3",
+  "data": {
+    "preset": "demo",
+    "description": "Synthetic demo history (drawn photos, nothing real)",
+    "detector_version": "demo-detector-000000000000-single1280",
+    "tracker_version": "class-count-v1",
+    "tracker_run_ids": [
+      1,
+      2
+    ]
+  },
+  "history_through": {
+    "photo_id": "2026-12-01-1830/000006.jpg",
+    "session_id": "2026-12-01-1830",
+    "captured_at": "2026-12-01T18:55:00-05:00"
+  },
+  "evidence": [
+    {
+      "tool": "counts_at",
+      "arguments": {
+        "at": "2026-12-01T09:20:00-05:00"
+      },
+      "result": {
+        "requested_at": "2026-12-01T09:20:00-05:00",
+        "status": "within_session",
+        "as_of_photo": {
+          "session_id": "2026-12-01-0900",
+          "photo_at": "2026-12-01T09:18:00-05:00"
+        },
+        "counts": {
+          "cup": 1,
+          "fork": 1,
+          "glass": 1,
+          "knife": 1,
+          "plate": 1
+        },
+        "changes_in_progress": [],
+        "next_photo_at": "2026-12-01T09:24:00-05:00",
+        "note": "Counts are per class: the history does not tell apart items of one class (which cup), and does not record moves or one item swapped for another of the same class."
+      },
+      "is_error": false
+    },
+    {
+      "tool": "class_events",
+      "arguments": {
+        "class_name": "cup",
+        "session_id": null,
+        "start": null,
+        "end": "2026-12-01T09:20:00-05:00"
+      },
+      "result": {
+        "events": [
+          {
+            "session_id": "2026-12-01-0900",
+            "class_name": "cup",
+            "change": "present_at_first_photo",
+            "count_before": 0,
+            "count_after": 2,
+            "happened_after": null,
+            "happened_by": "2026-12-01T09:00:00-05:00"
+          },
+          {
+            "session_id": "2026-12-01-0900",
+            "class_name": "cup",
+            "change": "removed",
+            "count_before": 2,
+            "count_after": 1,
+            "happened_after": "2026-12-01T09:12:00-05:00",
+            "happened_by": "2026-12-01T09:18:00-05:00"
+          }
+        ],
+        "truncated": false,
+        "known_classes": [
+          "cup",
+          "fork",
+          "glass",
+          "knife",
+          "plate",
+          "spoon"
+        ],
+        "note": "Counts are per class: the history does not tell apart items of one class (which cup), and does not record moves or one item swapped for another of the same class."
+      },
+      "is_error": false
+    }
+  ],
+  "check": {
+    "status": "unverified",
+    "claims": [
+      {
+        "kind": "time",
+        "text": "9:20 am",
+        "status": "supported",
+        "evidence_index": 0,
+        "field": "result.requested_at"
+      },
+      {
+        "kind": "count",
+        "text": "1 cup",
+        "status": "supported",
+        "evidence_index": 0,
+        "field": "result.counts.cup"
+      },
+      {
+        "kind": "time",
+        "text": "9:15 am",
+        "status": "unsupported",
+        "evidence_index": null,
+        "field": null
+      }
+    ]
+  }
+}

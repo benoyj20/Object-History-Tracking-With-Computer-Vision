@@ -1,0 +1,6 @@
+{
+  "type": "history-unavailable",
+  "title": "History unavailable",
+  "status": 503,
+  "detail": "No history file was found at OBJHIST_HISTORY_PATH (by default under OBJHIST_DATA_DIR)."
+}

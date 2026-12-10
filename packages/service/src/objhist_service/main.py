@@ -1,0 +1,128 @@
+"""The FastAPI app factory. Run the service with `make service`, which starts
+`uvicorn --factory objhist_service.main:create_app --host 127.0.0.1 --port 8000`.
+
+There is deliberately no module-level `app`: importing this module must not read `.env` or
+open the history.
+"""
+
+import logging
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from datetime import datetime
+
+from fastapi import FastAPI
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+
+from objhist_assistant.agent import Conversation
+
+from .conversations import ConversationStore
+from .errors import install_error_handlers
+from .history import (
+    AssistantReady,
+    ClientFactory,
+    LoadedHistory,
+    default_client_factory,
+    load_assistant,
+    load_history,
+)
+from .routes import router
+from .routes_boxes import router as boxes_router
+from .routes_confidence import router as confidence_router
+from .routes_spot import router as spot_router
+from .routes_videos import router as videos_router
+from .session_names import SessionNames
+from .settings import ServiceSettings
+from .state import ServiceState
+from .tracing import ask_tracer
+from .videos import CommandRunner, ServedDetector, VideoJobs, run_command
+
+MAX_REQUEST_BODY_BYTES = 16 * 1024
+"""Questions are at most 2,000 characters. Uploaded videos have their own, larger limit
+(routes_videos.py)."""
+
+_log = logging.getLogger(__name__)
+
+
+def create_app(
+    settings: ServiceSettings | None = None,
+    *,
+    client_factory: ClientFactory = default_client_factory,
+    conversation_clock: Callable[[], datetime] | None = None,
+    clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
+    video_runner: CommandRunner = run_command,
+) -> FastAPI:
+    """Build the app. Tests pass their own settings and client factory, so they never read
+    the real `.env` or find a locally saved Claude login."""
+    settings = settings or ServiceSettings()
+    history = load_history(settings, clock())
+    assistant = load_assistant(settings, client_factory)
+    conversations = None
+    if isinstance(history, LoadedHistory) and isinstance(assistant, AssistantReady):
+        first_reader, ready = history.reader, assistant
+
+        def new_conversation() -> Conversation:
+            # The history now, which a finished video may have reloaded; a conversation
+            # already under way keeps the history it started with.
+            current = state.history
+            reader = current.reader if isinstance(current, LoadedHistory) else first_reader
+            if conversation_clock is None:
+                return Conversation(ready.client, reader, model=ready.model)
+            return Conversation(ready.client, reader, model=ready.model, clock=conversation_clock)
+
+        conversations = ConversationStore(new_conversation, tracer=ask_tracer(settings, history))
+    session_names = SessionNames(settings.resolved_session_names_path)
+    state = ServiceState(settings, history, assistant, conversations, session_names)
+    # Histories replaced by a reload stay open until shutdown: a request that started before
+    # the reload may still be reading the old one.
+    retired: list[LoadedHistory] = []
+
+    def served_detector() -> ServedDetector | None:
+        current = state.history
+        if not isinstance(current, LoadedHistory):
+            return None
+        preset = current.reader.resolved.preset
+        return ServedDetector(preset.detector_version, preset.confidence_threshold)
+
+    def reload_history() -> None:
+        fresh = load_history(settings, clock())
+        if not isinstance(fresh, LoadedHistory):
+            _log.warning("history reload after a video failed: %s", fresh.detail)
+            return
+        previous = state.history
+        state.history = fresh
+        if isinstance(previous, LoadedHistory):
+            retired.append(previous)
+
+    state.videos = VideoJobs(
+        settings,
+        served_detector,
+        reload_history,
+        session_names,
+        runner=video_runner,
+        clock=clock,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        for loaded in [*retired, state.history]:
+            if isinstance(loaded, LoadedHistory):
+                loaded.connection.close()
+
+    app = FastAPI(
+        title="Kitchen history service",
+        version="0.1.0",
+        summary="The object history and the assistant, for the web page; uploaded videos "
+        "become new sessions.",
+        lifespan=lifespan,
+        max_body_size=MAX_REQUEST_BODY_BYTES,
+    )
+    app.state.service = state
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
+    install_error_handlers(app)
+    app.include_router(router)
+    app.include_router(confidence_router)
+    app.include_router(boxes_router)
+    app.include_router(spot_router)
+    app.include_router(videos_router)
+    return app

@@ -1,0 +1,12 @@
+{
+  "type": "invalid-request",
+  "title": "Invalid request",
+  "status": 422,
+  "detail": "query.start: Input should be a valid datetime or date, input is too short",
+  "invalid_fields": [
+    {
+      "location": "query.start",
+      "message": "Input should be a valid datetime or date, input is too short"
+    }
+  ]
+}

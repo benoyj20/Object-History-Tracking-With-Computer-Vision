@@ -1,0 +1,200 @@
+{
+  "session_id": "2026-12-01-0900",
+  "model": {
+    "version": "count-prob-v1",
+    "gap_prior": "time",
+    "change_rate_per_hour": 2.0,
+    "miss_persistence": 0.3,
+    "double_persistence": 0.3,
+    "change_confirmation_frames": 2
+  },
+  "rates": {
+    "miss_rate": 0.005,
+    "double_rate": 0.005,
+    "miss_rate_source": "session",
+    "double_rate_source": "session",
+    "single_photo_misses": 0,
+    "miss_opportunities": 38,
+    "single_photo_doubles": 0,
+    "double_opportunities": 42
+  },
+  "changes": [
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "cup",
+      "change": "removed",
+      "count_before": 2,
+      "count_after": 1,
+      "happened_after": {
+        "photo_id": "2026-12-01-0900/000003.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:12:00-05:00"
+      },
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000004.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:18:00-05:00"
+      },
+      "probability_real": 0.9887,
+      "gaps": [
+        {
+          "after": {
+            "photo_id": "2026-12-01-0900/000002.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:06:00-05:00"
+          },
+          "by": {
+            "photo_id": "2026-12-01-0900/000003.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:12:00-05:00"
+          },
+          "probability": 0.0042
+        },
+        {
+          "after": {
+            "photo_id": "2026-12-01-0900/000003.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:12:00-05:00"
+          },
+          "by": {
+            "photo_id": "2026-12-01-0900/000004.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:18:00-05:00"
+          },
+          "probability": 0.9855
+        },
+        {
+          "after": {
+            "photo_id": "2026-12-01-0900/000004.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:18:00-05:00"
+          },
+          "by": {
+            "photo_id": "2026-12-01-0900/000005.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:24:00-05:00"
+          },
+          "probability": 0.0039
+        }
+      ]
+    },
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "spoon",
+      "change": "added",
+      "count_before": 0,
+      "count_after": 1,
+      "happened_after": {
+        "photo_id": "2026-12-01-0900/000006.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:30:00-05:00"
+      },
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000007.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:36:00-05:00"
+      },
+      "probability_real": 0.9919,
+      "gaps": [
+        {
+          "after": {
+            "photo_id": "2026-12-01-0900/000005.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:24:00-05:00"
+          },
+          "by": {
+            "photo_id": "2026-12-01-0900/000006.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:30:00-05:00"
+          },
+          "probability": 0.004
+        },
+        {
+          "after": {
+            "photo_id": "2026-12-01-0900/000006.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:30:00-05:00"
+          },
+          "by": {
+            "photo_id": "2026-12-01-0900/000007.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:36:00-05:00"
+          },
+          "probability": 0.9884
+        },
+        {
+          "after": {
+            "photo_id": "2026-12-01-0900/000007.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:36:00-05:00"
+          },
+          "by": {
+            "photo_id": "2026-12-01-0900/000008.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:42:00-05:00"
+          },
+          "probability": 0.004
+        }
+      ]
+    },
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "knife",
+      "change": "removed",
+      "count_before": 1,
+      "count_after": 0,
+      "happened_after": {
+        "photo_id": "2026-12-01-0900/000008.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:42:00-05:00"
+      },
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000009.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:48:00-05:00"
+      },
+      "probability_real": 0.9795,
+      "gaps": [
+        {
+          "after": {
+            "photo_id": "2026-12-01-0900/000007.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:36:00-05:00"
+          },
+          "by": {
+            "photo_id": "2026-12-01-0900/000008.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:42:00-05:00"
+          },
+          "probability": 0.0039
+        },
+        {
+          "after": {
+            "photo_id": "2026-12-01-0900/000008.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:42:00-05:00"
+          },
+          "by": {
+            "photo_id": "2026-12-01-0900/000009.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:48:00-05:00"
+          },
+          "probability": 0.9769
+        },
+        {
+          "after": {
+            "photo_id": "2026-12-01-0900/000009.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:48:00-05:00"
+          },
+          "by": {
+            "photo_id": "2026-12-01-0900/000010.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:54:00-05:00"
+          },
+          "probability": 0.0039
+        }
+      ]
+    }
+  ]
+}

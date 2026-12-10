@@ -1,0 +1,195 @@
+"use client";
+
+import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { formatClock, photoValueText } from "@/lib/format";
+import type { PhotoRef } from "@/lib/schemas";
+import { nextChange, previousChange } from "@/lib/timeline";
+import { cn } from "@/lib/utils";
+
+/*
+ * Steps through one session's photos. The track follows the WAI-ARIA slider
+ * pattern (arrows, Home/End, Page Up/Down, a spoken value); buttons give the
+ * same moves without dragging, plus jumps to the previous and next change.
+ * Change ticks on the track are decorative; the buttons are how to reach them.
+ * `children` (the time-lapse controls) sit in the button row, so the whole
+ * transport under the photo is two rows: the track, then the buttons.
+ */
+
+const PAGE_STEP = 5;
+
+export function PhotoScrubber({
+  photos,
+  index,
+  changeIndexes,
+  changesAtIndex,
+  onSelect,
+  children = null,
+}: {
+  photos: PhotoRef[];
+  index: number;
+  changeIndexes: number[];
+  changesAtIndex: (index: number) => number;
+  onSelect: (index: number) => void;
+  /** More controls for the button row, between the photo and change steps. */
+  children?: React.ReactNode;
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const last = photos.length - 1;
+  const clamp = (value: number) => Math.max(0, Math.min(last, value));
+  const go = (value: number) => {
+    const next = clamp(value);
+    if (next !== index) onSelect(next);
+  };
+  const previous = previousChange(changeIndexes, index);
+  const next = nextChange(changeIndexes, index);
+  const fraction = last === 0 ? 0 : index / last;
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const moves: Record<string, number> = {
+      ArrowLeft: index - 1,
+      ArrowDown: index - 1,
+      ArrowRight: index + 1,
+      ArrowUp: index + 1,
+      PageDown: index - PAGE_STEP,
+      PageUp: index + PAGE_STEP,
+      Home: 0,
+      End: last,
+    };
+    if (event.key in moves) {
+      event.preventDefault();
+      go(moves[event.key]);
+    }
+  }
+
+  function indexFromPointer(clientX: number): number {
+    const track = trackRef.current;
+    if (!track || last === 0) return 0;
+    const rect = track.getBoundingClientRect();
+    return Math.round(((clientX - rect.left) / rect.width) * last);
+  }
+
+  function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    go(indexFromPointer(event.clientX));
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      go(indexFromPointer(event.clientX));
+    }
+  }
+
+  const buttonClass =
+    "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-[3px] border border-rule bg-surface px-3 text-sm font-medium text-ink hover:border-rule-strong disabled:cursor-not-allowed disabled:opacity-45";
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-xs text-graphite tabular">
+        <span>
+          <span id="scrubber-label" className="text-sm font-medium text-ink">
+            Photos in this session
+          </span>{" "}
+          {formatClock(photos[0].captured_at)} –{" "}
+          {formatClock(photos[last].captured_at)}
+        </span>
+        <span className="hidden sm:inline">
+          Keys: <kbd>←</kbd> <kbd>→</kbd> photos · <kbd>Shift</kbd> +{" "}
+          <kbd>←</kbd> <kbd>→</kbd> changes · <kbd>B</kbd> boxes · <kbd>+</kbd>{" "}
+          <kbd>−</kbd> <kbd>0</kbd> zoom
+        </span>
+      </div>
+      <div
+        ref={trackRef}
+        // Inset by the thumb's radius so the thumb at either end stays inside the column.
+        className="relative mx-3.5 h-11 touch-none select-none"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+      >
+        <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-rule" />
+        <div
+          className="absolute top-1/2 left-0 h-1.5 -translate-y-1/2 rounded-full bg-ink/70"
+          style={{ width: `${fraction * 100}%` }}
+        />
+        {photos.map((photo, i) => (
+          <span
+            key={photo.photo_id}
+            aria-hidden="true"
+            className={cn(
+              "absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full",
+              changeIndexes.includes(i)
+                ? "size-2.5 bg-ink ring-2 ring-stone"
+                : "size-1 bg-rule-strong",
+            )}
+            style={{ left: `${last === 0 ? 0 : (i / last) * 100}%` }}
+          />
+        ))}
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-labelledby="scrubber-label"
+          aria-valuemin={1}
+          aria-valuemax={photos.length}
+          aria-valuenow={index + 1}
+          aria-valuetext={photoValueText(
+            index,
+            photos.length,
+            photos[index].captured_at,
+            changesAtIndex(index),
+          )}
+          onKeyDown={onKeyDown}
+          className="absolute top-1/2 size-7 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border-2 border-surface bg-ink active:cursor-grabbing"
+          style={{ left: `${fraction * 100}%` }}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => go(index - 1)}
+          disabled={index === 0}
+          aria-label="Earlier photo"
+          title="Earlier photo (←)"
+        >
+          <span aria-hidden="true">‹</span>
+        </button>
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => go(index + 1)}
+          disabled={index === last}
+          aria-label="Later photo"
+          title="Later photo (→)"
+        >
+          <span aria-hidden="true">›</span>
+        </button>
+        {/* On a phone the extra controls take their own row, after the steps. */}
+        {children ? (
+          <div className="order-last w-full sm:order-none sm:w-auto">
+            {children}
+          </div>
+        ) : null}
+        <span className="hidden flex-1 sm:block" />
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => previous !== null && go(previous)}
+          disabled={previous === null}
+          aria-label="Previous change"
+          title="Previous change (Shift + ←)"
+        >
+          <span aria-hidden="true">«</span> Change
+        </button>
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => next !== null && go(next)}
+          disabled={next === null}
+          aria-label="Next change"
+          title="Next change (Shift + →)"
+        >
+          Change <span aria-hidden="true">»</span>
+        </button>
+      </div>
+    </div>
+  );
+}

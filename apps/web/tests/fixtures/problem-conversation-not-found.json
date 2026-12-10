@@ -1,0 +1,6 @@
+{
+  "type": "conversation-not-found",
+  "title": "Conversation not found",
+  "status": 404,
+  "detail": "That conversation has ended. A new conversation will start with your next question."
+}

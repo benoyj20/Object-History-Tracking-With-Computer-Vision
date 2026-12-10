@@ -1,0 +1,7 @@
+{
+  "type": "assistant-busy",
+  "title": "The assistant is busy",
+  "status": 503,
+  "detail": "Another question is being answered. Try again in a few seconds.",
+  "retry_after_seconds": 5
+}

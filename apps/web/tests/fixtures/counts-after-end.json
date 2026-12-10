@@ -1,0 +1,22 @@
+{
+  "requested_at": "2026-12-01T12:00:00-05:00",
+  "status": "after_session_end",
+  "as_of": {
+    "photo_id": "2026-12-01-0900/000010.jpg",
+    "session_id": "2026-12-01-0900",
+    "captured_at": "2026-12-01T09:54:00-05:00"
+  },
+  "counts": {
+    "cup": 1,
+    "fork": 1,
+    "glass": 1,
+    "plate": 1,
+    "spoon": 1
+  },
+  "changes_in_progress": [],
+  "next_photo": {
+    "photo_id": "2026-12-01-1830/000001.jpg",
+    "session_id": "2026-12-01-1830",
+    "captured_at": "2026-12-01T18:30:00-05:00"
+  }
+}

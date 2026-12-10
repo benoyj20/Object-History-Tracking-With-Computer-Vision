@@ -1,0 +1,129 @@
+{
+  "events": [
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "cup",
+      "change": "present_at_first_photo",
+      "count_before": 0,
+      "count_after": 2,
+      "happened_after": null,
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000001.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:00:00-05:00"
+      }
+    },
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "fork",
+      "change": "present_at_first_photo",
+      "count_before": 0,
+      "count_after": 1,
+      "happened_after": null,
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000001.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:00:00-05:00"
+      }
+    },
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "glass",
+      "change": "present_at_first_photo",
+      "count_before": 0,
+      "count_after": 1,
+      "happened_after": null,
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000001.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:00:00-05:00"
+      }
+    },
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "knife",
+      "change": "present_at_first_photo",
+      "count_before": 0,
+      "count_after": 1,
+      "happened_after": null,
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000001.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:00:00-05:00"
+      }
+    },
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "plate",
+      "change": "present_at_first_photo",
+      "count_before": 0,
+      "count_after": 1,
+      "happened_after": null,
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000001.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:00:00-05:00"
+      }
+    },
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "cup",
+      "change": "removed",
+      "count_before": 2,
+      "count_after": 1,
+      "happened_after": {
+        "photo_id": "2026-12-01-0900/000003.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:12:00-05:00"
+      },
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000004.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:18:00-05:00"
+      }
+    },
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "spoon",
+      "change": "added",
+      "count_before": 0,
+      "count_after": 1,
+      "happened_after": {
+        "photo_id": "2026-12-01-0900/000006.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:30:00-05:00"
+      },
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000007.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:36:00-05:00"
+      }
+    },
+    {
+      "session_id": "2026-12-01-0900",
+      "class_name": "knife",
+      "change": "removed",
+      "count_before": 1,
+      "count_after": 0,
+      "happened_after": {
+        "photo_id": "2026-12-01-0900/000008.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:42:00-05:00"
+      },
+      "happened_by": {
+        "photo_id": "2026-12-01-0900/000009.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:48:00-05:00"
+      }
+    }
+  ],
+  "truncated": false,
+  "known_classes": [
+    "cup",
+    "fork",
+    "glass",
+    "knife",
+    "plate",
+    "spoon"
+  ]
+}

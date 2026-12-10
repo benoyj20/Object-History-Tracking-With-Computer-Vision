@@ -358,3 +358,79 @@ merged, confidence ≥ 0.25):
 - **Caveat:** with a random split, near-duplicate photos from one moment can sit in both train
   and test, so these numbers are optimistic. The new-kitchen test above shows how far an
   unseen setting can fall. A new, unseen session is needed for an honest score.
+
+## Look-again re-detection (2026-12-09)
+
+**Not an evaluation.** All 19 real sessions below are training data for the detector, and the
+look-again constants were set on them, so these numbers only show what the step does to these
+histories. Real removals that look-again might hide are an open risk until scripted sessions
+with ground truth are scored.
+
+**What it does.** `objhist_detection.look_again` takes a detector's `SessionDetections` file.
+For each photo and class whose count is below the class's reference photo (the latest earlier
+photo whose count was not below the one before it), it carries that photo's unmatched boxes of
+the class onto the photo with `objhist_tracking.camera_alignment.estimate_alignment` (at least 3
+inliers). It then runs the same detector on a crop around each carried box and keeps a
+same-class box whose centre is inside the carried box and that duplicates no existing box, at
+most as many as the count dropped by. The output is a new file with detector version
+`<original>-lookagain-v1` and `confidence_threshold` 0.1, so `class-count-v1` counts the
+recovered boxes. The only boxes below the original 0.25 are recovered ones, and
+`--min-confidence 0.25` reproduces the original counts. The rule and the threshold reasoning
+are in the module docstring.
+
+**Settings** (`look_again_*` in the detector's settings record): confidence floor 0.1; crop
+side 3 x the carried box's longer side, at least 0.32 of the photo's long side; model input
+1280 px; carried box at least 50% inside the photo; duplicate if IoU > 0.5 with any box, or if
+more than 70% of the smaller same-class box is covered; alignment inlier distance 0.04 long-side
+units, 3 inliers minimum, zoom at most 2.
+
+**Commands** (weights `57f3572d41b0...`, the current best `flipud` run; history on a copy):
+
+```
+uv run --no-sync python -m objhist_detection.look_again \
+    data/interim/detections-2026-10-29/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15-57f3572d41b0-single1280-merged \
+    --weights runs/detect/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15/weights/best.pt \
+    --sequences-dir data/raw/sequences --out-dir data/interim/detections-look-again --device 0
+uv run --no-sync python -m objhist_tracking.import_detections \
+    data/interim/detections-look-again/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15-57f3572d41b0-single1280-merged-lookagain-v1/*.json \
+    --history <copy of data/histories/history.sqlite>
+uv run --no-sync python -m objhist_tracking.count_session <the 19 sessions> \
+    --detector yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15-57f3572d41b0-single1280-merged-lookagain-v1 \
+    --history <copy>
+```
+
+No assistant preset serves this history: with no count change gained or lost (below), the
+`look-again` preset was dropped on 2026-12-09 and the service keeps reading the plain detector's
+runs (`default`).
+
+**Result: two boxes recovered, no change to any history.**
+
+| Sessions | Count changes after the first photo, before | After | Boxes recovered |
+| --- | --- | --- | --- |
+| First kitchen, `2026-10-12-*` (8 sessions) | 1 (`1635`: spoon added) | 1 | 0 |
+| Second kitchen, `2026-10-18-1055` / `-1140` / `-1155` | 1 / 9 / 6 = 16 | 1 / 9 / 6 = 16 | 1 fork (`1055`) |
+| Third kitchen, `2026-10-24-*` (8 sessions) | 0 | 0 | 1 glass (`0120`) |
+
+- **Recovered per class:** fork 1, glass 1; cup, knife, plate, spoon 0. Both boxes score 0.23,
+  just under the 0.25 threshold. Both are in photos where the class dropped for one photo only,
+  which `class-count-v1` already ignores, so neither changes an event. The glass rests on an
+  alignment with only 3 inliers, the minimum. Both are listed in
+  `.../recovered/<session>.json` for review.
+- **Why so few:** 123 photo-class drops across the 19 sessions were looked at. 27 had no trusted
+  alignment, 14 carried boxes were mostly outside the photo, and 119 of 121 crops held no
+  acceptable box. In those crops the detector named other things (611 boxes of other classes),
+  or found the class away from the carried box (88) or on an existing box (43). The second-kitchen
+  events are plates and knives as well as cutlery.
+- **Model input size is not the cause.** A diagnostic run on the 42 crops of the
+  first-drop-only rule kept the best same-class box with its centre in the carried box at
+  confidence 0.01. At input 1280, 640, the whole-photo pass's scale, and twice that scale, only
+  2, 3, 1 and 4 crops had such a box at 0.05 or more. In these photos the detector does not see
+  the missed items at the expected place at any confidence worth using.
+- **First version of the rule.** The first version compared each photo only with the previous
+  one, so it looked only at the first photo of each drop (39 drops). It recovered the same two
+  boxes and changed no history either. The version above, which keeps comparing with the last
+  photo before the drop, replaced it before anything used its output.
+- **Risk:** a real removal keeps its reference photo for the rest of the session, so its old place
+  is searched in every later photo. A weak same-class box there in two photos in a row would hide
+  the removal. `photos_since_source` in the review list shows how far back the item was last
+  seen.

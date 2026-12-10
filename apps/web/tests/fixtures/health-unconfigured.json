@@ -1,0 +1,27 @@
+{
+  "status": "degraded",
+  "history": {
+    "available": true,
+    "reason": null,
+    "detail": null,
+    "loaded_at": "2026-12-01T20:00:00-05:00",
+    "session_count": 2,
+    "photo_count": 16,
+    "data": {
+      "preset": "demo",
+      "description": "Synthetic demo history (drawn photos, nothing real)",
+      "detector_version": "demo-detector-000000000000-single1280",
+      "tracker_version": "class-count-v1",
+      "tracker_run_ids": [
+        1,
+        2
+      ]
+    },
+    "sessions_without_run": []
+  },
+  "assistant": {
+    "configured": false,
+    "model": null,
+    "detail": "no Claude API credentials found: run `ant auth login`, or set ANTHROPIC_API_KEY. Put ANTHROPIC_API_KEY=... in the repository's .env file (or run ant auth login), then restart the service."
+  }
+}

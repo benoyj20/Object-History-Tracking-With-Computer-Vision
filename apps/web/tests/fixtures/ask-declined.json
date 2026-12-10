@@ -1,0 +1,34 @@
+{
+  "conversation_id": "0123456789abcdef0123456789abcdef",
+  "turn": 1,
+  "max_turns": 20,
+  "outcome": "declined",
+  "text": "The model declined to answer this question. Try asking it another way.",
+  "asked_at": "2026-12-01T20:00:00-05:00",
+  "model": "claude-opus-5-5",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "fell_back": false,
+  "prompt_version": "assistant-prompt-v3",
+  "data": {
+    "preset": "demo",
+    "description": "Synthetic demo history (drawn photos, nothing real)",
+    "detector_version": "demo-detector-000000000000-single1280",
+    "tracker_version": "class-count-v1",
+    "tracker_run_ids": [
+      1,
+      2
+    ]
+  },
+  "history_through": {
+    "photo_id": "2026-12-01-1830/000006.jpg",
+    "session_id": "2026-12-01-1830",
+    "captured_at": "2026-12-01T18:55:00-05:00"
+  },
+  "evidence": [],
+  "check": {
+    "status": "no_claims",
+    "claims": []
+  }
+}

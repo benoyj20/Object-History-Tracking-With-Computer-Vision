@@ -1,0 +1,178 @@
+/*
+ * The /app console's one-screen layout: the photo fitted to the room beside
+ * the side panel, the panel's tabs, the session menu and the "Add a video"
+ * dialog. The grid itself is Tailwind in the components; this is what
+ * Tailwind cannot say. Imported by globals.css: the fitted photo outside any
+ * layer, the rest in the components layer.
+ */
+
+@layer components {
+  /* -------------------------------------------------- side panel tabs */
+
+  /* Tabs along the panel's top edge: the chosen one is lit, with a signal
+     bar on the edge it shares with the content. */
+  .console-tab {
+    position: relative;
+    color: var(--graphite);
+    transition: color 150ms ease-out;
+  }
+  .console-tab:hover {
+    color: var(--ink);
+  }
+  .console-tab::after {
+    content: "";
+    position: absolute;
+    inset: auto 0.5rem -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: transparent;
+  }
+  .console-tab[aria-selected="true"] {
+    color: var(--ink);
+    background: linear-gradient(
+      to top,
+      color-mix(in oklab, var(--signal) 14%, transparent),
+      transparent 85%
+    );
+  }
+  .console-tab[aria-selected="true"]::after {
+    background: var(--signal);
+    box-shadow: 0 0 10px color-mix(in oklab, var(--signal) 70%, transparent);
+  }
+  .console-tab-badge {
+    min-width: 1.25rem;
+    border-radius: 999px;
+    padding: 0 0.35rem;
+    font-size: 0.7rem;
+    line-height: 1.1rem;
+    background: var(--sunken);
+    color: var(--graphite);
+  }
+  .console-tab[aria-selected="true"] .console-tab-badge {
+    background: color-mix(in oklab, var(--signal) 28%, transparent);
+    color: var(--ink);
+  }
+
+  /* A thin scrollbar in the console's colours, for the panel and the
+     conversation. */
+  .panel-scroll,
+  .panel-scroll [role="log"] {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--signal) 30%, transparent)
+      transparent;
+  }
+
+  /* "How long here?" is quiet until it is open. */
+  .spot-toggle[aria-expanded="true"] {
+    color: var(--signal);
+    background: var(--sunken);
+  }
+
+  /* A row of the "In photo" list: its confidence as a hairline meter. */
+  .confidence-meter {
+    height: 2px;
+    border-radius: 2px;
+    background: var(--rule);
+    overflow: hidden;
+  }
+  .confidence-meter > span {
+    display: block;
+    height: 100%;
+    background: var(--meter-colour, var(--signal));
+  }
+
+  /* -------------------------------------------------- session menu */
+
+  /* Without anchor positioning the popover keeps the browser's default
+     placement, centred in the window. */
+  .session-menu {
+    width: min(22rem, calc(100vw - 2rem));
+    max-height: min(70dvh, 34rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 24px 48px -20px oklch(0.2 0.03 250 / 0.45);
+  }
+  /* The frame's corner marks sit 1px outside its border, which in a box that
+     scrolls is overflow: here they sit just inside. A popover in the top
+     layer is positioned fixed, whatever the frame says. */
+  .session-menu.console-frame,
+  .video-dialog.console-frame {
+    position: fixed;
+  }
+  .session-menu.console-frame::before,
+  .video-dialog.console-frame::before {
+    top: 0;
+    left: 0;
+  }
+  .session-menu.console-frame::after,
+  .video-dialog.console-frame::after {
+    right: 0;
+    bottom: 0;
+  }
+  .session-menu::backdrop {
+    background: transparent;
+  }
+  .session-menu-current {
+    background: color-mix(in oklab, var(--signal) 16%, transparent);
+    box-shadow: inset 2px 0 0 var(--signal);
+  }
+  @supports (anchor-name: --session-menu) {
+    .session-menu-button {
+      anchor-name: --session-menu;
+    }
+    .session-menu {
+      position-anchor: --session-menu;
+      inset: auto;
+      top: anchor(bottom);
+      left: anchor(left);
+      margin: 0.375rem 0 0;
+      position-try-fallbacks: flip-inline;
+    }
+  }
+
+  /* -------------------------------------------------- add a video */
+
+  .video-dialog {
+    width: min(60rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .video-dialog::backdrop {
+    background: oklch(0.15 0.02 250 / 0.55);
+    backdrop-filter: blur(2px);
+  }
+}
+
+/* ------------------------------------------------------ the fitted photo */
+
+/* From lg the stage has a fixed height, and its photo (or the wipe, or the 3D
+   view) is as large as fits in what is left, centred: as wide as the column,
+   unless the height runs out first. `--stage-ratio` is the photo's width over
+   height; `--stage-reserve` is room a frame needs below its picture (the 3D
+   view's controls and caption). Outside any layer, so it overrides the
+   frames' own `w-full` utility. */
+@media (min-width: 64rem) {
+  .stage-fit {
+    container-type: size;
+    flex: 1 1 0;
+    min-height: 14rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .stage-fit .stage-frame {
+    flex-shrink: 0;
+    width: min(
+      100cqw,
+      calc((100cqh - var(--stage-reserve, 0px)) * var(--stage-ratio, 1.3333))
+    );
+  }
+  .stage-fit .stage-frame-3d {
+    --stage-ratio: 1.6;
+    --stage-reserve: 8rem;
+  }
+}

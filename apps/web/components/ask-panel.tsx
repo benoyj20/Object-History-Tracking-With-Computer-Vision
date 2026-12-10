@@ -1,0 +1,492 @@
+"use client";
+
+import {
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import { AnswerText } from "@/components/answer-text";
+import { AttentionMark, CheckMark, DisclosureMark } from "@/components/marks";
+import { EvidencePhotos } from "@/components/evidence-photos";
+import { PanelHeading } from "@/components/panel-heading";
+import { describeAnswerCheck } from "@/lib/answer-check";
+import {
+  askReducer,
+  failureMessage,
+  initialAskState,
+  retryQuestion,
+  type AskFailure,
+  type Turn,
+} from "@/lib/ask-state";
+import { describeEvidence, evidencePhotos } from "@/lib/evidence";
+import { formatMoment, plural } from "@/lib/format";
+import {
+  askResponseSchema,
+  MAX_QUESTION_CHARACTERS,
+  problemSchema,
+  type AskResponse,
+} from "@/lib/schemas";
+import { cn } from "@/lib/utils";
+
+/*
+ * Questions to the assistant. One question runs at a time; a reply is applied
+ * only to the question that is still pending. A pending request is aborted only
+ * when the panel unmounts, because the service cannot stop a question halfway
+ * and the conversation would otherwise hold a turn the reader never saw.
+ */
+
+const SUGGESTIONS = [
+  "What is on the counter right now?",
+  "When was the last cup taken away?",
+  "Which knife moved?",
+];
+
+async function sendQuestion(
+  question: string,
+  conversationId: string | null,
+  signal: AbortSignal,
+): Promise<
+  { ok: true; answer: AskResponse } | { ok: false; failure: AskFailure }
+> {
+  let response: Response;
+  try {
+    response = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question, conversation_id: conversationId }),
+      signal,
+    });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return {
+      ok: false,
+      failure: {
+        kind: "unreachable",
+        message: "This page could not reach its server.",
+      },
+    };
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    return {
+      ok: false,
+      failure: {
+        kind: "invalid",
+        message: `The reply was not readable (HTTP ${response.status}).`,
+      },
+    };
+  }
+  if (!response.ok) {
+    const problem = problemSchema.safeParse(body);
+    return problem.success
+      ? { ok: false, failure: { kind: "problem", problem: problem.data } }
+      : {
+          ok: false,
+          failure: {
+            kind: "invalid",
+            message: `The question failed (HTTP ${response.status}).`,
+          },
+        };
+  }
+  const answer = askResponseSchema.safeParse(body);
+  return answer.success
+    ? { ok: true, answer: answer.data }
+    : {
+        ok: false,
+        failure: {
+          kind: "invalid",
+          message: "The answer did not match the expected format.",
+        },
+      };
+}
+
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(since);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <span className="tabular">
+      {Math.max(0, Math.round((now - since) / 1000))} s
+    </span>
+  );
+}
+
+/** `delayed` hides it for the first moments, so quick answers do not flash a spinner. */
+function Spinner({ delayed = false }: { delayed?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn("inline-flex", delayed && "appear-later")}
+    >
+      <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" />
+    </span>
+  );
+}
+
+function TurnView({
+  turn,
+  onJump,
+  onRetry,
+}: {
+  turn: Turn;
+  onJump: (session: string, at: string, className: string | null) => void;
+  onRetry: () => void;
+}) {
+  const [pendingSince] = useState(() => Date.now());
+  const photos = turn.answer ? evidencePhotos(turn.answer.evidence) : null;
+  // The classes the lookups found a change for, each with the first photo
+  // that shows it: a word in the answer naming one points at that photo.
+  const pointers = new Map<string, { session: string; at: string }>();
+  for (const photo of turn.answer
+    ? evidencePhotos(turn.answer.evidence, Number.MAX_SAFE_INTEGER).photos
+    : []) {
+    if (photo.className && !pointers.has(photo.className))
+      pointers.set(photo.className, photo);
+  }
+  const check = turn.answer ? describeAnswerCheck(turn.answer.check) : null;
+  return (
+    <article
+      className="flex flex-col gap-2"
+      aria-busy={turn.status === "pending"}
+    >
+      <p className="self-end rounded-[3px] rounded-br-[3px] bg-ink px-4 py-2.5 text-stone whitespace-pre-wrap break-words">
+        <span className="sr-only">You asked: </span>
+        {turn.question}
+      </p>
+      {turn.status === "pending" ? (
+        <p className="flex items-center gap-2 text-sm text-graphite">
+          <Spinner /> Looking through the history…{" "}
+          <Elapsed since={pendingSince} />
+        </p>
+      ) : null}
+      {turn.status === "answered" && turn.answer ? (
+        <div className="rounded-[3px] rounded-bl-[3px] border border-rule bg-surface px-4 py-3">
+          {turn.answer.outcome !== "answered" ? (
+            <p className="mb-1 text-xs font-semibold tracking-wide text-graphite">
+              {turn.answer.outcome === "declined"
+                ? "The assistant did not answer this"
+                : "Incomplete answer"}
+            </p>
+          ) : null}
+          <AnswerText
+            text={turn.answer.text}
+            mentions={[...pointers.keys()]}
+            onMention={(name) => {
+              const photo = pointers.get(name);
+              if (photo) onJump(photo.session, photo.at, name);
+            }}
+          />
+          {check ? (
+            <p
+              className={cn(
+                "mt-2 flex items-start gap-1.5 text-xs break-words",
+                check.verified ? "text-graphite" : "font-medium text-ink",
+              )}
+            >
+              {check.verified ? (
+                <CheckMark className="text-plate" />
+              ) : (
+                <AttentionMark className="text-danger" />
+              )}
+              <span className="min-w-0">{check.text}</span>
+            </p>
+          ) : null}
+          <p className="mt-3 text-xs text-graphite">
+            {turn.answer.history_through
+              ? `Based on photos up to ${formatMoment(turn.answer.history_through.captured_at)}`
+              : "Based on the recorded photos"}
+          </p>
+          {photos ? (
+            <EvidencePhotos
+              photos={photos.photos}
+              more={photos.more}
+              onJump={onJump}
+              className="mt-3"
+            />
+          ) : null}
+          {turn.answer.evidence.length > 0 ? (
+            <details className="group mt-2">
+              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-ink list-none justify-between gap-4 [&::-webkit-details-marker]:hidden">
+                What the assistant looked up ({turn.answer.evidence.length})
+                <DisclosureMark />
+              </summary>
+              <ul className="mt-1 flex flex-col gap-2">
+                {turn.answer.evidence.map((item, i) => {
+                  const view = describeEvidence(item);
+                  return (
+                    <li
+                      key={i}
+                      className={cn(
+                        "rounded-[3px] bg-sunken px-3 py-2 text-sm",
+                        view.isError && "border border-danger/40",
+                      )}
+                    >
+                      <p className="font-medium text-ink">{view.title}</p>
+                      {view.detail ? (
+                        <p className="text-graphite break-words">
+                          {view.detail}
+                        </p>
+                      ) : null}
+                      {view.jump ? (
+                        <button
+                          type="button"
+                          className="mt-1 min-h-11 font-medium text-ink underline underline-offset-4"
+                          onClick={() =>
+                            view.jump &&
+                            onJump(
+                              view.jump.session,
+                              view.jump.at,
+                              view.jump.className,
+                            )
+                          }
+                        >
+                          Show this photo
+                        </button>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          ) : (
+            <p className="mt-1 text-xs text-graphite">
+              No history lookups were made for this answer.
+            </p>
+          )}
+        </div>
+      ) : null}
+      {turn.status === "failed" && turn.failure ? (
+        <FailureView failure={turn.failure} onRetry={onRetry} />
+      ) : null}
+    </article>
+  );
+}
+
+function FailureView({
+  failure,
+  onRetry,
+}: {
+  failure: AskFailure;
+  onRetry: () => void;
+}) {
+  const message = failureMessage(failure);
+  return (
+    <div
+      role="alert"
+      className="rounded-[3px] border border-danger/50 bg-surface px-4 py-3"
+    >
+      <p className="font-medium text-ink">{message.title}</p>
+      <p className="text-sm text-graphite break-words">{message.detail}</p>
+      {message.retry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-2 min-h-11 rounded-[3px] border border-rule px-4 text-sm font-medium text-ink hover:border-rule-strong"
+        >
+          Try again
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function AskPanel({
+  configured,
+  unconfiguredDetail,
+  onJump,
+  fill = false,
+}: {
+  configured: boolean;
+  unconfiguredDetail: string | null;
+  onJump: (session: string, at: string, className: string | null) => void;
+  /**
+   * From lg, fill the parent's height: the conversation takes the room and
+   * the question box stays at the bottom (the console's side panel).
+   */
+  fill?: boolean;
+}) {
+  const [state, dispatch] = useReducer(askReducer, initialAskState);
+  const [draft, setDraft] = useState("");
+  const controller = useRef<AbortController | null>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const pending = state.pendingId !== null;
+
+  useEffect(() => () => controller.current?.abort(), []);
+
+  useEffect(() => {
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [state.turns]);
+
+  async function ask(question: string) {
+    const trimmed = question.trim();
+    if (!trimmed || pending) return;
+    const id = state.nextId;
+    dispatch({ type: "submit", question: trimmed });
+    setDraft("");
+    const abort = new AbortController();
+    controller.current = abort;
+    try {
+      const result = await sendQuestion(
+        trimmed,
+        state.conversationId,
+        abort.signal,
+      );
+      if (result.ok) dispatch({ type: "answered", id, answer: result.answer });
+      else dispatch({ type: "failed", id, failure: result.failure });
+    } catch {
+      // Aborted because the panel unmounted; nothing to update.
+    }
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void ask(draft);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      void ask(draft);
+    }
+  }
+
+  const retry = retryQuestion(state);
+
+  return (
+    <section
+      aria-labelledby="ask-heading"
+      className={cn("flex min-h-0 flex-col gap-4", fill && "lg:h-full")}
+    >
+      <PanelHeading
+        id="ask-heading"
+        context={
+          state.turns.length > 0
+            ? `${plural(state.turns.length, "question")} in this conversation`
+            : "From the recorded history"
+        }
+        title="Ask the counter"
+        hint="Answers come only from the recorded history. Object names in an answer point at the photo."
+        action={
+          state.turns.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => dispatch({ type: "reset" })}
+              disabled={pending}
+              className="min-h-11 rounded-[3px] px-3 text-sm font-medium text-graphite hover:bg-sunken hover:text-ink disabled:opacity-45"
+            >
+              New conversation
+            </button>
+          ) : null
+        }
+      />
+
+      {!configured ? (
+        <div className="rounded-[3px] border border-rule bg-sunken p-4 text-sm">
+          <p className="font-medium text-ink">
+            The assistant is not set up on the history service.
+          </p>
+          <p className="mt-1 text-graphite">
+            Put{" "}
+            <code className="rounded bg-surface px-1">ANTHROPIC_API_KEY=…</code>{" "}
+            in the repository’s{" "}
+            <code className="rounded bg-surface px-1">.env</code> file (or run{" "}
+            <code className="rounded bg-surface px-1">ant auth login</code>),
+            then restart the service. The photos and changes on this page work
+            without it.
+          </p>
+          {unconfiguredDetail ? (
+            <p className="mt-2 text-xs text-graphite break-words">
+              {unconfiguredDetail}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <>
+          <div
+            ref={logRef}
+            role="log"
+            aria-labelledby="ask-heading"
+            className={cn(
+              "flex max-h-[32rem] min-h-24 flex-col gap-5 overflow-y-auto overscroll-contain pr-1",
+              fill && "lg:max-h-none lg:flex-1",
+            )}
+          >
+            {state.turns.length === 0 ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm text-graphite">
+                  Try one of these, or ask your own:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {SUGGESTIONS.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => void ask(suggestion)}
+                      className="min-h-11 rounded-[3px] border border-rule-strong bg-surface px-4 text-left text-sm text-ink hover:border-rule-strong"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              state.turns.map((turn) => (
+                <TurnView
+                  key={turn.id}
+                  turn={turn}
+                  onJump={onJump}
+                  onRetry={() => retry && void ask(retry)}
+                />
+              ))
+            )}
+          </div>
+          {state.notice ? (
+            <p className="text-sm text-graphite">{state.notice}</p>
+          ) : null}
+          <form onSubmit={onSubmit} className="flex flex-col gap-2">
+            <label htmlFor="question" className="text-sm font-medium text-ink">
+              Your question
+            </label>
+            <textarea
+              id="question"
+              name="question"
+              rows={2}
+              maxLength={MAX_QUESTION_CHARACTERS}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={onKeyDown}
+              placeholder="When was the spoon put down?"
+              aria-describedby="question-hint"
+              className="min-h-12 w-full resize-y rounded-[3px] border border-rule-strong bg-surface px-3 py-2.5 text-base text-ink placeholder:text-graphite/80"
+            />
+            <div className="flex items-center justify-between gap-3">
+              <p id="question-hint" className="text-xs text-graphite">
+                Enter sends · Shift+Enter adds a line
+              </p>
+              <button
+                type="submit"
+                disabled={pending || draft.trim() === ""}
+                className="inline-flex min-h-11 items-center gap-2 rounded-[3px] bg-ink px-5 font-medium text-stone disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {pending ? <Spinner delayed /> : null}
+                Ask
+              </button>
+            </div>
+          </form>
+        </>
+      )}
+    </section>
+  );
+}

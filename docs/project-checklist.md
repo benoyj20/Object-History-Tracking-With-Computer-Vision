@@ -20,7 +20,8 @@ into the SQLite history ([ADR 0006](adr/0006-history-store-schema-and-detection-
 `objhist_tracking.track_session` stores objects, observations, and added/removed events with
 placement intervals. On the static first-kitchen sessions the best tracker still reports about
 four times too many objects, mostly because DINOv2 does not recognize cutlery reliably (see
-Milestone 3). The assistant, the web page, and formal evaluation are not implemented.
+Milestone 3). The assistant (branch `feature/assistant`) and the history service and web page
+(branch `feature/history-service`) are awaiting review; formal evaluation is not implemented.
 
 ## Completed: repository setup (2026-10-08, branch `chore/project-setup`)
 
@@ -218,9 +219,114 @@ the edge cases above.
 - [ ] Allowlisted, read-only history query tools with strict input schemas over SQLite.
 - [ ] Claude tool-use loop with `claude-opus-5-5`; refusal and API errors shown clearly.
 - [ ] Answers cite history records and say "unknown" when evidence is missing.
-- [ ] FastAPI history service exposing the assistant and read-only history endpoints.
-- [ ] Next.js question page with loading, error, unreachable-service, and missing-key states.
-- [ ] Latest snapshot with labeled boxes and a per-object timeline, with text alternatives.
+- [x] FastAPI history service exposing the assistant and read-only history endpoints
+  (`packages/service`, 2026-12-08): sessions, photos, counts, events, snapshots, downscaled
+  metadata-free photos and `/ask`, with RFC 9457 errors. Tested with a synthetic demo history
+  and a stubbed Claude API (`packages/service/tests`); the web app's recorded responses are
+  checked for freshness.
+- [x] Next.js question page with loading, error, unreachable-service, and missing-key states
+  (2026-12-08). Manual browser check on the synthetic demo at 1440, 768 and 360 px: keyboard
+  slider and change navigation, the change list, live questions with evidence links, the
+  service stopped, and a missing history. The missing-key state is covered by recorded
+  responses only.
+- [x] Latest snapshot with labeled boxes and a "What changed" list of the session's changes
+  (a sentence, the interval, and the photos before and after each), with an object list per
+  photo as the text alternative, 2026-12-09. Per class rather than per object, following
+  [ADR 0007](adr/0007-class-count-history.md).
+- [x] Product redesign (Counterlog, 2026-12-09): a landing page at `/`, with a drawn
+  10-photo demo built into the app (no service needed), and the notebook moved to `/app`.
+  The design system is in `apps/web/DESIGN.md`. Manual browser check on the synthetic demo at
+  1440x900 and 390x844 (motion on and reduced), and for page overflow at 768 and 320 px (the
+  400% zoom reflow width); switching sessions resets the notebook and keeps the conversation.
+- [x] Landing hero: one Blender render of the demo morning's 9:42 am photo (all six classes,
+  labelled "Rendered in Blender, not a real kitchen"), each object clickable on the outline
+  traced from the render's click map, opening that class's morning from the exported demo
+  history and zooming the print onto that object's close-up (a second Blender render from the
+  same camera with a narrower lens, so it lines up with the crop; the rest of the counter is
+  dimmed); object buttons and a summary table give the same history without a mouse,
+  2026-12-09. Scripts in `apps/web/scripts/counter-render/`. Manual browser check at 1440x900,
+  768x1024 and 390x844 (click, hover, keyboard, no page overflow). Not used for training or
+  evaluation.
+- [x] Far-future console redesign (2026-12-09, `docs/plans/2026-12-09-far-future-console-design.md`):
+  the site moves from the lab-notebook look to a dark-only observatory console (navy, ice cyan,
+  one amber warning colour, JetBrains Mono readouts, corner-bracket frames; `apps/web/DESIGN.md`).
+  The landing page gets a once-per-session boot sequence, a beam scan over the Blender render
+  with a Freestyle wireframe band (`scene.py --wireframe`), an amber lock-on on the demo's latest
+  change with its real interval, and sections that assemble on scroll; `/app` keeps the same
+  look with one scan line per photo and a confidence bar per change. Contrast of every token pair
+  is tested (`tests/palette.test.ts`). Browser check on the landing page and the synthetic demo
+  `/app` at 1440x900 and 390x844 (no page overflow), reduced motion on and off (no boot, no beam,
+  readouts complete), keyboard zoom and Esc; screenshots of synthetic panels only.
+- [x] Landing page journey (2026-12-09, `docs/plans/2026-12-09-counter-journey.md`): a Blender
+  night shot behind the headline that plays on arrival (a 6.5 s, 30 fps video with motion blur: the
+  counter assembles out of a navy void under a pendant light, objects dropping in as holograms;
+  Replay plays it again), the
+  scan with a pointer tilt, and a "Film it" page for video sessions whose illustrated motion
+  trace keeps frames by the service's own rule (`lib/video-story.ts`, `tests/video-story.test.ts`).
+  The 3D stage and the top-down replay were removed at Benoy's request. Browser check at 1440x900,
+  1024x768, 768x1024 and 390x844, reduced motion on and off; not yet at 200% zoom.
+- [x] Blender renders in the console (2026-12-09, `docs/plans/2026-12-09-console-renders.md`): a
+  turnable 3D view of a photo's detections (uncertain ones as holograms), a cyan glow for what
+  a confirmed change put down and an amber hologram where what it took away stood, rendered class icons in the change log, a
+  "how to prop the phone" clip in the upload panel, a job picture in step with real progress, and
+  an empty-counter render. Synthetic renders only; nothing is drawn that the service did not
+  return.
+- [x] Stage extras (2026-12-09): Before / after wipe between a change's two photos
+  (`components/before-after.tsx`, `lib/wipe.ts`); class names in assistant answers that open the
+  change's photo with that class picked out (`splitMentions` in `lib/answer-text.ts`, `focus` URL
+  parameter); and a "How long here?" strip across the session (`lib/spot-strip.ts`). Display only:
+  they read the service's changes, lookups and spot answers. Browser check at 1440x1000 and
+  390x844 on the synthetic demo, the answer from a stubbed `/api/ask` reply.
+- [x] 3D history (2026-12-10): in the 3D view, objects a confirmed change took away earlier in
+  the session stand as amber holograms where they were last seen, labelled with their interval
+  and listed in text; choosing one opens its last-seen photo. "Replay changes" plays the
+  session's confirmed changes once from the first photo's detections (a stepper under reduced
+  motion). Display only: the rule for which removals show, the placement (the photo holograms'
+  matcher) and the replay steps are in `lib/stage-history.ts` (`tests/stage-history.test.ts`),
+  with a per-session snapshot cache (`lib/snapshot-cache.ts`). Browser check on the synthetic
+  demo at 1440x900 and 390x844, reduced motion on and off, keyboard; not at 200% zoom or 768 px.
+- [x] One-screen console (2026-12-10): from 1024 px `/app` fits the window. The photo fits the
+  height left (`.stage-fit` in `app/console-layout.css`), with one transport under it (slider,
+  photo and change steps, time-lapse), and a side panel with tabs for Ask, In photo, Changes,
+  Compare, Detector and Where (`components/console-panel.tsx`, `lib/console-panel.ts`), each
+  scrolling by itself. Sessions are an "All sessions" menu with earlier and later steps
+  (`components/session-bar.tsx`), and "Add a video" opens a dialog. Phones stack the same
+  pieces. Browser check on the synthetic demo at 1440x900, 1280x800, 1024x768, 768x1024 and
+  390x844 (no page overflow; 1440x900 went from 7,289 px tall to one screen plus the footer).
+  Not checked: 200% zoom, a real touch device.
+- [x] Landing page Instruments (2026-12-10): the Privacy section is gone (its points remain in
+  Questions), and Instruments moves to page 04, before "How it works", redrawn as a map of the
+  one-screen console and nine channel cards (sessions, the photo, transport, and the six panel
+  tabs) whose drawings come from the demo morning's exported history. Browser check at 1440x900,
+  1024x768, 768x1024 and 390x844 (no page overflow), reduced motion on and off.
+- [x] Landing Lock on reads the latest session (2026-12-10): an async server component in a
+  Suspense boundary (`components/landing/latest-session-explorer.tsx`) asks the history service
+  at request time for its newest session (photos and boxes, events, a check that the photo file
+  exists) and stages the photo that confirmed the latest change, labelled with the history's
+  description; nothing is written to `public/`. Unreachable, empty, inconsistent or slow (5 s for
+  all requests) falls back to the Blender demo and says why. Selection, change mapping and
+  fallbacks are tested on synthetic fixtures (`tests/landing-live.test.ts`). Browser check on the
+  synthetic demo service only, at 1440x900 and 390x844 with reduced motion; not yet seen on a
+  real session (portrait video frames are capped at 78% of the viewport height) or with the
+  service stopped.
+- [x] Video sessions (2026-12-09, ADR 0010, proposed): upload a phone video on `/app` and the
+  service turns it into a session: still frames every half second
+  (`objhist_detection.video_frames`, with `motion.csv`; change confidence then uses the
+  motion prior `count-prob-v1-motion`), the served detector, a history backup, import and
+  `class-count-v1`, then an in-place reload. Tested on synthetic videos (frame choice, moving
+  camera, metadata start times) and with scripted steps around the real import and count;
+  one real end-to-end run (GPU detector) on a copy of the history with a synthetic 20 s video,
+  and a browser check of the panel at 1440x900 and 390x844. Not yet tried on a real phone
+  recording.
+- [x] Session names (2026-12-10, ADR 0011, proposed; needs Justin's review): name a session
+  when uploading a video or rename it from the session bar; names live in the service's
+  `session-names.json`, not the history (`PUT /sessions/{id}/name`, `name` on `/sessions`).
+  The upload form asks when recording started only when the video has no time of its own
+  (`failure_reason: start_time_missing`). Service and web unit tests and a curl check on a
+  copy of the synthetic demo; browser check pending.
+- [x] The history service answers overlapping requests (2026-12-09): the shared read-only
+  SQLite connection runs one reader query at a time. Before, the page's parallel requests could
+  fail with "bad parameter or other API misuse" or show the detector's counts as zero.
 - [ ] Tests with stubbed model responses, including rejected tool calls.
 
 **Exit test:** a fixed question set over a recorded history answered correctly, with no

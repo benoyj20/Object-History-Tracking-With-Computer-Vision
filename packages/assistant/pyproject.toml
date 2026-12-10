@@ -3,7 +3,12 @@ name = "objhist-assistant"
 version = "0.1.0"
 description = "Natural-language questions answered from the recorded object history."
 requires-python = ">=3.12,<3.14"
-dependencies = ["objhist-core"]
+dependencies = [
+    "anthropic>=2.18.0",
+    "objhist-core",
+    "objhist-tracking",
+    "pydantic>=2.10,<3",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -14,3 +19,4 @@ packages = ["src/objhist_assistant"]
 
 [tool.uv.sources]
 objhist-core = { workspace = true }
+objhist-tracking = { workspace = true }

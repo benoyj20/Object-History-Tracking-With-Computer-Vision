@@ -1,0 +1,6 @@
+{
+  "type": "not-found",
+  "title": "Photo not found",
+  "status": 404,
+  "detail": "No such photo here."
+}

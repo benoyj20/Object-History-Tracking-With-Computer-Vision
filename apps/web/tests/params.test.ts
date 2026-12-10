@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  isLocalHost,
+  isSameOriginRequest,
+  photoUrl,
+  readSelection,
+  selectionHref,
+  splitPhotoId,
+  thumbnailSize,
+} from "../lib/params";
+
+test("photo IDs must be a session folder and a photo file", () => {
+  assert.deepEqual(splitPhotoId("2026-12-01-0900/000001.jpg"), {
+    session: "2026-12-01-0900",
+    file: "000001.jpg",
+  });
+  for (const bad of [
+    "../etc/passwd",
+    "2026/../x.jpg",
+    "a/b/c.jpg",
+    "/abs.jpg",
+    "s/file.txt",
+    "s/",
+    "",
+    "s/..jpg",
+  ]) {
+    assert.equal(splitPhotoId(bad), null, bad);
+  }
+});
+
+test("photo URLs go through this app, never the service", () => {
+  assert.equal(
+    photoUrl("2026-12-01-0900/000001.jpg", 640),
+    "/api/photos/2026-12-01-0900/000001.jpg?size=640",
+  );
+  assert.equal(photoUrl("../x.jpg"), null);
+  assert.equal(thumbnailSize(null), 1280);
+  assert.equal(thumbnailSize("640"), 640);
+  assert.equal(thumbnailSize("4000"), null);
+  assert.equal(thumbnailSize("full"), "full");
+  assert.equal(thumbnailSize("original"), null);
+  assert.equal(
+    photoUrl("2026-12-01-0900/000001.jpg", "full"),
+    "/api/photos/2026-12-01-0900/000001.jpg?size=full",
+  );
+});
+
+test("malformed URL state is dropped, not forwarded", () => {
+  assert.deepEqual(
+    readSelection({
+      session: "../x",
+      photo: "nope",
+      at: "noon",
+      focus: "<script>",
+    }),
+    { session: null, photo: null, at: null, focus: null },
+  );
+  const good = readSelection({
+    session: "2026-12-01-0900",
+    at: "2026-12-01T09:20:00-05:00",
+  });
+  assert.equal(good.session, "2026-12-01-0900");
+  assert.equal(good.at, "2026-12-01T09:20:00-05:00");
+  assert.equal(
+    selectionHref(good),
+    "/app?session=2026-12-01-0900&at=2026-12-01T09%3A20%3A00-05%3A00",
+  );
+  assert.equal(selectionHref({}), "/app");
+});
+
+test("a class to point at survives the URL, and only as a plain class name", () => {
+  const pointed = readSelection({
+    session: "2026-12-01-0900",
+    at: "2026-12-01T09:20:00-05:00",
+    focus: "cup",
+  });
+  assert.equal(pointed.focus, "cup");
+  assert.equal(
+    selectionHref(pointed),
+    "/app?session=2026-12-01-0900&at=2026-12-01T09%3A20%3A00-05%3A00&focus=cup",
+  );
+  assert.equal(readSelection({ focus: "Cup" }).focus, null);
+  assert.equal(readSelection({ focus: "a".repeat(41) }).focus, null);
+});
+
+test("only same-site browser requests may ask questions", () => {
+  const url = "http://127.0.0.1:3000/api/ask";
+  assert.equal(
+    isSameOriginRequest(new Headers({ "sec-fetch-site": "same-origin" }), url),
+    true,
+  );
+  assert.equal(
+    isSameOriginRequest(new Headers({ "sec-fetch-site": "cross-site" }), url),
+    false,
+  );
+  assert.equal(
+    isSameOriginRequest(new Headers({ origin: "http://evil.example" }), url),
+    false,
+  );
+  assert.equal(
+    isSameOriginRequest(new Headers({ origin: "http://127.0.0.1:3000" }), url),
+    true,
+  );
+  assert.equal(isSameOriginRequest(new Headers(), url), true);
+});
+
+test("only this machine's host names are local", () => {
+  for (const host of [
+    "127.0.0.1:3000",
+    "localhost:3000",
+    "LOCALHOST",
+    "[::1]:3000",
+  ])
+    assert.equal(isLocalHost(host), true, host);
+  for (const host of [
+    "evil.test:3000",
+    "127.0.0.1.evil.test",
+    "localhost.evil.test:3000",
+    "",
+    null,
+  ])
+    assert.equal(isLocalHost(host), false, String(host));
+});

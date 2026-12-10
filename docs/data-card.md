@@ -350,6 +350,15 @@ Not decided. The Kaggle export uses `cup, fork, glass, knife, plate, spoon` (ind
 alphabetical) as a provisional list; new classes should be appended so these indices stay valid. Record the final ordered class list here and keep it identical to the training
 `data.yaml`; class indices are part of the shared contract with tracking and evaluation.
 
+## Uploaded videos
+
+Videos uploaded on `/app` (ADR 0010) become sessions named `video-YYYY-MM-DD-HHMMSS`, with
+their still frames in `data/raw/video-sessions/` and the videos as sent in
+`data/uploads/videos/`. They are the user's own captures, kept outside `data/raw/sequences`
+so the labelling tools never assign them to a split, and are not part of any dataset version
+here. Using one for training means copying it into the sequences deliberately and recording
+it in this card like any other session; all frames of one video then go to one split.
+
 ## Splits
 
 - Group by capture session: every frame of one session or scripted scenario belongs to exactly

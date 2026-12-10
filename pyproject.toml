@@ -38,6 +38,7 @@ explicit = true
 
 [dependency-groups]
 dev = [
+  "httpx>=0.28,<1",
   "pytest>=8.3,<9",
   "ruff>=0.11,<1",
 ]

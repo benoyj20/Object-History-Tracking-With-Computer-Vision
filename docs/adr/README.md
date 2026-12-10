@@ -11,3 +11,7 @@ consequences. To change a decision, add a new record that supersedes the old one
 - [0005: Detector output file for the tracker](0005-detector-output-file-for-the-tracker.md)
 - [0006: History store schema and detection import](0006-history-store-schema-and-detection-import.md)
 - [0007: Class-count history as the proposed default tracker](0007-class-count-history.md)
+- [0008: History service API](0008-history-service-api.md)
+- [0009: Estimated confidence for class-count changes](0009-change-confidence.md)
+- [0010: Video sessions written by the history service](0010-video-sessions-written-by-the-service.md)
+- [0011: Session names in a file the history service owns](0011-session-names-in-a-service-file.md)

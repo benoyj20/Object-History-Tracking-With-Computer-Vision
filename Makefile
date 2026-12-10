@@ -18,7 +18,7 @@ RUNS_DIR ?= $(CURDIR)/runs/detect
 export MLFLOW_TRACKING_URI ?= sqlite:///$(CURDIR)/runs/mlflow/mlflow.db
 export MLFLOW_EXPERIMENT_NAME ?= objhist-detector
 
-.PHONY: help bootstrap dev-web env-check train mlflow-ui format lint typecheck test test-gpu build check
+.PHONY: help bootstrap dev-web service demo-history fixtures env-check train mlflow-ui format lint typecheck test test-gpu build check
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "; printf "Object history commands:\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -27,8 +27,18 @@ bootstrap: ## Install Python (TORCH=cu130 or TORCH=cpu) and web dependencies
 	uv sync --all-packages --extra $(TORCH)
 	pnpm install
 
-dev-web: ## Start the Next.js web app at http://localhost:3000
+dev-web: ## Start the Next.js web app at http://127.0.0.1:3000 (run `make service` too)
 	pnpm --filter @objhist/web dev
+
+service: ## Start the history service at http://127.0.0.1:8000 (reads .env)
+	uv run uvicorn --factory objhist_service.main:create_app --host 127.0.0.1 --port 8000 --reload --reload-dir packages
+
+DEMO_DIR ?= data/interim/demo-history
+demo-history: ## Write a synthetic demo history (drawn photos, nothing real) to $(DEMO_DIR)
+	uv run python -m objhist_service.demo $(DEMO_DIR)
+
+fixtures: ## Regenerate the web app's recorded service responses after an API change
+	uv run python -m objhist_service.export_fixtures
 
 env-check: ## Report PyTorch, CUDA, and Ultralytics versions; fail without CUDA
 	uv run python -m objhist_detection.env_check --require-cuda

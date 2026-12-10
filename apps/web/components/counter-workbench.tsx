@@ -1,0 +1,386 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeLog } from "@/components/change-log";
+import { ConsolePanel } from "@/components/console-panel";
+import { CountStrip } from "@/components/count-strip";
+import { MomentDiff } from "@/components/moment-diff";
+import { PhotoObjects } from "@/components/photo-objects";
+import { PhotoScrubber } from "@/components/photo-scrubber";
+import { PlacementHeatmap } from "@/components/placement-heatmap";
+import { SnapshotStage, type StageMode } from "@/components/snapshot-stage";
+import { TimelapsePlayer } from "@/components/timelapse-player";
+import type { ChangeConfidenceEntry } from "@/lib/change-confidence";
+import { revealScrollTop, type PanelTab } from "@/lib/console-panel";
+import { changeLog, startingCounts } from "@/lib/change-log";
+import { countStrip } from "@/lib/count-strip";
+import { selectionHref } from "@/lib/params";
+import {
+  problemSchema,
+  snapshotSchema,
+  type CountChange,
+  type PhotoRef,
+  type SessionDetectedCounts,
+  type Snapshot,
+} from "@/lib/schemas";
+import {
+  buildLanes,
+  changeIndexes,
+  changesAt,
+  nextChange,
+  previousChange,
+} from "@/lib/timeline";
+import { NO_ZOOM, ZOOM_STEP, zoomAt, type ZoomView } from "@/lib/zoom";
+
+/*
+ * The interactive part of the page. Moving through photos fetches one photo's
+ * snapshot through this app's relay and updates the address bar in place, so
+ * reloading or sharing the link shows the same photo, without re-rendering
+ * the whole page for every step. The address bar changes only once a photo has
+ * loaded, so it always names the photo on screen.
+ *
+ * Keys (ignored while typing in a field): ← → photos, Shift + ← → changes,
+ * B boxes, + and − zoom, 0 resets the zoom.
+ *
+ * The layout is one screen from lg: the photo and its transport (slider,
+ * steps, time-lapse) on the left, and on the right one panel with a tab for
+ * each way into the session (Ask, In photo, Changes, Compare, Detector,
+ * Where) that scrolls by itself. On narrower screens the same pieces stack:
+ * photo, transport, then the tabs.
+ */
+
+/** Typing in a field, on a slider or a tab (which have their own arrow keys),
+ * or inside an open dialog. */
+function keysBelongToTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.closest(
+      'input, textarea, select, [role="slider"], [role="tab"], dialog[open]',
+    ) !== null
+  );
+}
+
+export function CounterWorkbench({
+  sessionId,
+  photos,
+  changes,
+  detected,
+  initialSnapshot,
+  confidence = null,
+  focusClass = null,
+  aside = null,
+}: {
+  sessionId: string;
+  photos: PhotoRef[];
+  changes: CountChange[];
+  /** The detector's per-photo counts; null when the service could not give them. */
+  detected: SessionDetectedCounts["photos"] | null;
+  initialSnapshot: Snapshot;
+  /** Estimates of how likely each change is real; null when unavailable. */
+  confidence?: ChangeConfidenceEntry[] | null;
+  /** A class an assistant answer pointed at, to pick out in the photo it opened. */
+  focusClass?: string | null;
+  /**
+   * The question panel, owned by the page so the conversation outlives a
+   * change of photo or session. It is the side panel's Ask tab.
+   */
+  aside?: React.ReactNode;
+}) {
+  const lanes = useMemo(() => buildLanes(photos, changes), [photos, changes]);
+  const changeIdx = useMemo(() => changeIndexes(lanes), [lanes]);
+  const log = useMemo(() => changeLog(lanes, photos), [lanes, photos]);
+  const strip = useMemo(
+    () => countStrip(photos, lanes, detected),
+    [photos, lanes, detected],
+  );
+  const [snapshot, setSnapshot] = useState(initialSnapshot);
+  const [loadError, setLoadError] = useState<{
+    message: string;
+    index: number;
+  } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [targetIndex, setTargetIndex] = useState<number | null>(null);
+  // Kept here, not in the stage, because the stage remounts for every photo.
+  const [showBoxes, setShowBoxes] = useState(true);
+  const [stageMode, setStageMode] = useState<StageMode>("detections");
+  const [view, setView] = useState<ZoomView>(NO_ZOOM);
+  const [focus, setFocus] = useState(focusClass);
+  // The box the "In photo" list points at, drawn highlighted on the photo.
+  const [highlight, setHighlight] = useState<number | null>(null);
+  const [tab, setTab] = useState<PanelTab>("ask");
+  const panelScroll = useRef<HTMLDivElement>(null);
+  const request = useRef<AbortController | null>(null);
+
+  // A new session or photo from the server (a link, "Show this photo") starts
+  // the workbench afresh. This used to be a key on the whole workbench; it is
+  // done here instead so the question panel in `aside` keeps its conversation.
+  const resetKey = `${sessionId}|${initialSnapshot.photo?.photo_id ?? ""}`;
+  const [shownKey, setShownKey] = useState(resetKey);
+  const [shownFocus, setShownFocus] = useState(focusClass);
+  if (shownFocus !== focusClass) {
+    setShownFocus(focusClass);
+    setFocus(focusClass);
+  }
+  if (shownKey !== resetKey) {
+    setShownKey(resetKey);
+    setFocus(focusClass);
+    setSnapshot(initialSnapshot);
+    setLoadError(null);
+    setLoading(false);
+    setTargetIndex(null);
+    setShowBoxes(true);
+    setView(NO_ZOOM);
+    setHighlight(null);
+  }
+  // Leaving a session or photo (or the page) cancels its pending photo request.
+  useEffect(() => () => request.current?.abort(), [resetKey]);
+
+  const shownIndex = Math.max(
+    0,
+    photos.findIndex((photo) => photo.photo_id === snapshot.photo?.photo_id),
+  );
+  // The scrubber moves at once; the photo follows when it arrives.
+  const index = targetIndex ?? shownIndex;
+
+  const showPhoto = useCallback(
+    async (nextIndex: number) => {
+      const photo = photos[nextIndex];
+      if (!photo) return;
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      // Pointing belongs to the photo the answer opened, not the next one.
+      setFocus(null);
+      setTargetIndex(nextIndex);
+      setLoading(true);
+      try {
+        const response = await fetch(
+          `/api/snapshot?photo=${encodeURIComponent(photo.photo_id)}`,
+          {
+            signal: controller.signal,
+          },
+        );
+        const body: unknown = await response.json();
+        if (controller.signal.aborted) return;
+        const parsed = snapshotSchema.safeParse(body);
+        if (response.ok && parsed.success) {
+          setSnapshot(parsed.data);
+          setHighlight(null);
+          setLoadError(null);
+          window.history.replaceState(
+            null,
+            "",
+            selectionHref({ session: sessionId, photo: photo.photo_id }),
+          );
+        } else {
+          const problem = problemSchema.safeParse(body);
+          setLoadError({
+            message: problem.success
+              ? problem.data.detail
+              : "The photo could not be loaded.",
+            index: nextIndex,
+          });
+        }
+      } catch {
+        if (!controller.signal.aborted)
+          setLoadError({
+            message: "The history service could not be reached.",
+            index: nextIndex,
+          });
+      } finally {
+        if (request.current === controller) {
+          setLoading(false);
+          setTargetIndex(null);
+        }
+      }
+    },
+    [photos, sessionId],
+  );
+
+  // The latest index and loader, for the document-wide key listener.
+  const keyState = useRef({ index, showPhoto });
+  useEffect(() => {
+    keyState.current = { index, showPhoto };
+  });
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (keysBelongToTarget(event.target)) return;
+      const { index: at, showPhoto: show } = keyState.current;
+      let handled = true;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        const forward = event.key === "ArrowRight";
+        const target = event.shiftKey
+          ? forward
+            ? nextChange(changeIdx, at)
+            : previousChange(changeIdx, at)
+          : at + (forward ? 1 : -1);
+        if (target !== null && target >= 0 && target < photos.length)
+          void show(target);
+      } else if (event.key === "b" || event.key === "B") {
+        setShowBoxes((shown) => !shown);
+      } else if (event.key === "+" || event.key === "=") {
+        setView((current) => zoomAt(current, ZOOM_STEP));
+      } else if (event.key === "-" || event.key === "_") {
+        setView((current) => zoomAt(current, 1 / ZOOM_STEP));
+      } else if (event.key === "0") {
+        setView(NO_ZOOM);
+      } else {
+        handled = false;
+      }
+      if (handled) event.preventDefault();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [changeIdx, photos.length]);
+
+  // With Changes open, keep the entry for the photo on screen in view as the
+  // photo moves. Only the panel scrolls (from lg); on a phone, where the
+  // panel is part of the page, nothing moves.
+  useEffect(() => {
+    const view = panelScroll.current;
+    if (tab !== "changes" || !view || view.scrollHeight <= view.clientHeight)
+      return;
+    const entry = view.querySelector<HTMLElement>(
+      '#console-panel-changes [aria-current="true"]',
+    );
+    const item = entry?.closest("li");
+    if (!item) return;
+    const box = view.getBoundingClientRect();
+    const span = item.getBoundingClientRect();
+    view.scrollTop = revealScrollTop(
+      { top: box.top, height: box.height, scrollTop: view.scrollTop },
+      { top: span.top, height: span.height },
+      16,
+    );
+  }, [index, tab]);
+
+  const select = (i: number) => void showPhoto(i);
+  const boxCount = snapshot.objects.length;
+
+  return (
+    <div className="grid min-w-0 gap-x-6 gap-y-6 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] xl:grid-cols-[minmax(0,1fr)_28rem]">
+      <div
+        key={`top-${resetKey}`}
+        className="flex min-w-0 flex-col gap-3 lg:min-h-0"
+      >
+        <SnapshotStage
+          key={snapshot.photo?.photo_id ?? "none"}
+          snapshot={snapshot}
+          changes={changes}
+          photos={photos}
+          onSelectPhoto={select}
+          loading={loading}
+          showBoxes={showBoxes}
+          onToggleBoxes={() => setShowBoxes((shown) => !shown)}
+          mode={stageMode}
+          onMode={setStageMode}
+          view={view}
+          onView={setView}
+          focusClass={focus}
+          onClearFocus={() => setFocus(null)}
+          highlight={highlight}
+        />
+        {loadError ? (
+          <p
+            role="alert"
+            className="rounded-[3px] border border-danger/50 bg-surface px-4 py-3 text-sm text-ink"
+          >
+            {loadError.message} Still showing photo {shownIndex + 1}.{" "}
+            <button
+              type="button"
+              className="min-h-11 font-medium underline underline-offset-4"
+              onClick={() => void showPhoto(loadError.index)}
+            >
+              Try photo {loadError.index + 1} again
+            </button>
+          </p>
+        ) : null}
+        <div className="console-frame bg-surface/80 px-3 py-2">
+          <PhotoScrubber
+            photos={photos}
+            index={index}
+            changeIndexes={changeIdx}
+            changesAtIndex={(i) => changesAt(lanes, i).length}
+            onSelect={select}
+          >
+            <TimelapsePlayer
+              variant="bar"
+              photoIds={photos.map((photo) => photo.photo_id)}
+              index={index}
+              loading={loading}
+              onSelect={select}
+              failedIndex={loadError?.index ?? null}
+              className="sm:ml-2"
+            />
+          </PhotoScrubber>
+        </div>
+      </div>
+
+      <ConsolePanel
+        active={tab}
+        onActive={setTab}
+        scrollRef={panelScroll}
+        badges={{
+          photo: {
+            text: String(boxCount),
+            label: boxCount === 1 ? "1 box" : `${boxCount} boxes`,
+          },
+          changes: {
+            text: String(log.length),
+            label: log.length === 1 ? "1 change" : `${log.length} changes`,
+          },
+        }}
+        panels={{
+          ask: aside,
+          photo: (
+            <PhotoObjects
+              key={snapshot.photo?.photo_id ?? "none"}
+              snapshot={snapshot}
+              onHighlight={setHighlight}
+              onSelectPhoto={select}
+            />
+          ),
+          changes: (
+            <ChangeLog
+              key={`log-${resetKey}`}
+              entries={log}
+              start={photos[0]}
+              startCounts={startingCounts(lanes)}
+              index={index}
+              onSelect={select}
+              confidence={confidence}
+            />
+          ),
+          compare: (
+            <MomentDiff
+              key={`moment-diff-${sessionId}`}
+              photos={photos}
+              lanes={lanes}
+              index={index}
+              onSelect={select}
+            />
+          ),
+          detector: (
+            <CountStrip
+              key={`strip-${resetKey}`}
+              rows={strip}
+              photoCount={photos.length}
+              index={index}
+              available={detected !== null}
+              onSelect={select}
+            />
+          ),
+          where: (
+            <PlacementHeatmap
+              key={`heatmap-${sessionId}`}
+              sessionId={sessionId}
+              firstPhoto={photos[0]}
+            />
+          ),
+        }}
+      />
+    </div>
+  );
+}

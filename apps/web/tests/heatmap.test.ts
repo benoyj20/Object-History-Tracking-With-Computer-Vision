@@ -1,0 +1,265 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  OUTSIDE_VIEW,
+  blur,
+  classDensity,
+  classesIn,
+  describeLeftOut,
+  describePlacement,
+  framePhotos,
+  gridFor,
+  placementSummary,
+  regionOf,
+  type Framing,
+} from "../lib/heatmap";
+import { sessionBoxesSchema, type SessionBoxes } from "../lib/session-boxes";
+
+const fixture = sessionBoxesSchema.parse(
+  JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "fixtures", "session-boxes.json"),
+      "utf8",
+    ),
+  ),
+);
+
+/** A synthetic framing: one entry per photo, boxes as [class, l, t, r, b]. */
+function framing(
+  photos: [string, number, number, number, number][][],
+  extra: Partial<Framing> = {},
+): Framing {
+  return {
+    photos: photos.map((boxes, photoIndex) => ({
+      photoIndex,
+      boxes: boxes.map(([className, left, top, right, bottom]) => ({
+        className,
+        left,
+        top,
+        right,
+        bottom,
+      })),
+    })),
+    notAligned: [],
+    sizeUnknown: [],
+    aligned: true,
+    photoCount: photos.length,
+    ...extra,
+  };
+}
+
+test("the demo's still camera keeps every photo, and cups sit at middle left", () => {
+  const framed = framePhotos(fixture);
+  assert.equal(framed.aligned, true);
+  assert.equal(framed.photos.length, 10);
+  assert.deepEqual(framed.notAligned, []);
+  assert.deepEqual(classesIn(framed).slice(0, 4), [
+    "cup",
+    "fork",
+    "glass",
+    "plate",
+  ]);
+  assert.equal(
+    describePlacement(placementSummary(framed, "cup")),
+    "Cups were mostly at middle left (10 of 10 photos) and top centre (3 photos).",
+  );
+  assert.equal(
+    describePlacement(placementSummary(framed, "spoon")),
+    "Spoons were seen in 4 of 10 photos, at bottom right (4 photos).",
+  );
+  assert.deepEqual(describeLeftOut(framed), []);
+});
+
+test("aligned photos use the mapped boxes; unaligned ones are left out and counted", () => {
+  const [first, second, third] = fixture.photos;
+  const moved: SessionBoxes = {
+    ...fixture,
+    photos: [
+      first,
+      {
+        ...second,
+        reference_boxes: second.objects.map(() => ({
+          left: 0.9,
+          top: 0.9,
+          right: 0.95,
+          bottom: 0.95,
+        })),
+      },
+      {
+        ...third,
+        aligned: false,
+        alignment_inliers: null,
+        reference_boxes: null,
+      },
+    ],
+  };
+  const framed = framePhotos(moved);
+  assert.deepEqual(
+    framed.photos.map((p) => p.photoIndex),
+    [0, 1],
+  );
+  assert.deepEqual(framed.notAligned, [2]);
+  assert.equal(framed.photos[1].boxes[0].left, 0.9);
+  assert.deepEqual(describeLeftOut(framed), [
+    "1 photo of 3 could not be aligned with the first photo and is left out (photo 3).",
+  ]);
+});
+
+test("without alignment every photo's own boxes are used", () => {
+  const unaligned: SessionBoxes = {
+    ...fixture,
+    aligned: false,
+    alignment: null,
+    photos: fixture.photos.map((p) => ({
+      ...p,
+      aligned: null,
+      alignment_inliers: null,
+      reference_boxes: null,
+    })),
+  };
+  const framed = framePhotos(unaligned);
+  assert.equal(framed.photos.length, 10);
+  assert.deepEqual(framed.photos[6].boxes[0], {
+    className: fixture.photos[6].objects[0].class_name,
+    ...fixture.photos[6].objects[0].box,
+  });
+});
+
+test("a photo without a recorded size is left out, not treated as empty", () => {
+  const sizeless: SessionBoxes = {
+    ...fixture,
+    photos: [
+      fixture.photos[0],
+      { ...fixture.photos[1], width_px: 0, height_px: 0, objects: [] },
+    ],
+  };
+  const framed = framePhotos(sizeless);
+  assert.deepEqual(framed.sizeUnknown, [1]);
+  assert.equal(framed.photos.length, 1);
+  assert.match(describeLeftOut(framed)[0], /no recorded size/);
+});
+
+test("regions are thirds, named like the service's", () => {
+  assert.equal(regionOf(0.1, 0.5), "middle left");
+  assert.equal(regionOf(1 / 3, 0), "top centre");
+  assert.equal(regionOf(1, 1), "bottom right");
+  assert.equal(regionOf(1.2, 0.5), null);
+});
+
+test("a box outside the first photo's view is named as such", () => {
+  const framed = framing([
+    [["cup", 0.1, 0.4, 0.2, 0.5]],
+    [["cup", 1.1, 0.4, 1.2, 0.5]],
+  ]);
+  const summary = placementSummary(framed, "cup");
+  assert.deepEqual(summary.regions, [
+    { region: "middle left", photos: 1 },
+    { region: OUTSIDE_VIEW, photos: 1 },
+  ]);
+  const density = classDensity(framed, "cup", { columns: 10, rows: 10 });
+  assert.equal(density.drawnBoxes, 1);
+  assert.equal(density.outsideBoxes, 1);
+});
+
+test("two cups in one region of a photo count that photo once", () => {
+  const framed = framing([
+    [
+      ["cup", 0.05, 0.4, 0.1, 0.5],
+      ["cup", 0.2, 0.4, 0.25, 0.5],
+    ],
+  ]);
+  assert.deepEqual(placementSummary(framed, "cup").regions, [
+    { region: "middle left", photos: 1 },
+  ]);
+});
+
+test("ties between regions go in reading order", () => {
+  const framed = framing([
+    [["cup", 0.8, 0.8, 0.9, 0.9]],
+    [["cup", 0.1, 0.1, 0.2, 0.2]],
+  ]);
+  assert.equal(
+    describePlacement(placementSummary(framed, "cup")),
+    "Cups were mostly at top left (1 of 2 photos) and bottom right (1 photo).",
+  );
+});
+
+test("more than three regions are summed up", () => {
+  const framed = framing([
+    [["fork", 0.1, 0.1, 0.12, 0.2]],
+    [["fork", 0.5, 0.1, 0.52, 0.2]],
+    [["fork", 0.9, 0.1, 0.92, 0.2]],
+    [["fork", 0.1, 0.8, 0.12, 0.9]],
+    [["fork", 0.9, 0.8, 0.92, 0.9]],
+  ]);
+  assert.equal(
+    describePlacement(placementSummary(framed, "fork")),
+    "Forks were mostly at top left (1 of 5 photos), top centre (1 photo), top right (1 photo) and 2 other places.",
+  );
+});
+
+test("a class never detected, and no photos at all, are said plainly", () => {
+  const framed = framing([[["cup", 0.1, 0.1, 0.2, 0.2]]]);
+  assert.equal(
+    describePlacement(placementSummary(framed, "knife")),
+    "Knives were not detected in any of the 1 photo.",
+  );
+  assert.equal(
+    describePlacement(placementSummary(framing([]), "cup")),
+    "No photos to place cups in.",
+  );
+});
+
+test("area density counts how many boxes covered each cell", () => {
+  const framed = framing([
+    [["plate", 0, 0, 0.5, 0.5]],
+    [["plate", 0, 0, 0.5, 0.5]],
+    [["plate", 0.5, 0.5, 1, 1]],
+  ]);
+  const density = classDensity(
+    framed,
+    "plate",
+    { columns: 2, rows: 2 },
+    "areas",
+    0,
+  );
+  assert.deepEqual(density.values, [1, 0, 0, 0.5]);
+  assert.equal(density.drawnBoxes, 3);
+});
+
+test("centre density puts each box at its centre cell", () => {
+  const framed = framing([[["cup", 0, 0, 1, 0.5]]]);
+  const density = classDensity(
+    framed,
+    "cup",
+    { columns: 2, rows: 2 },
+    "centres",
+    0,
+  );
+  // The centre (0.5, 0.25) falls in the top-right cell by the floor rule.
+  assert.deepEqual(density.values, [0, 1, 0, 0]);
+});
+
+test("nothing drawn gives an all-zero grid, not NaN", () => {
+  const density = classDensity(framing([[]]), "cup", gridFor(4 / 3));
+  assert.ok(density.values.every((value) => value === 0));
+  assert.deepEqual(density.grid, { columns: 48, rows: 36 });
+});
+
+test("the blur spreads a point symmetrically and keeps its total away from edges", () => {
+  const grid = { columns: 9, rows: 9 };
+  const values = new Array<number>(81).fill(0);
+  values[4 * 9 + 4] = 1;
+  const blurred = blur(values, grid, 1);
+  const total = blurred.reduce((sum, value) => sum + value, 0);
+  assert.ok(Math.abs(total - 1) < 0.01);
+  assert.ok(Math.abs(blurred[4 * 9 + 3] - blurred[4 * 9 + 5]) < 1e-12);
+  assert.ok(blurred[4 * 9 + 4] > blurred[4 * 9 + 3]);
+});
+
+test("odd aspect ratios still give a usable grid", () => {
+  assert.deepEqual(gridFor(3 / 4), { columns: 48, rows: 64 });
+  assert.deepEqual(gridFor(Number.NaN), { columns: 48, rows: 36 });
+});

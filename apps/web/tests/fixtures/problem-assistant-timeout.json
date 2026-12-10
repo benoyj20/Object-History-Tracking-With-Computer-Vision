@@ -1,0 +1,6 @@
+{
+  "type": "assistant-timeout",
+  "title": "The assistant timed out",
+  "status": 504,
+  "detail": "The Claude API did not answer in time; try again."
+}

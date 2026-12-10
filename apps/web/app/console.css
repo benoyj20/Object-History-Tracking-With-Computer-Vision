@@ -1,0 +1,327 @@
+/*
+ * Console pieces shared by the landing page and /app: instrument frames,
+ * readout labels, the scan beam, the lock-on and scroll reveals.
+ *
+ * Resting styles are the final state. Every animation sits under
+ * prefers-reduced-motion: no-preference, so with reduced motion everything is
+ * simply there, and no content waits for JavaScript to become readable: the
+ * scripts only arm a "pending" state for blocks that start off screen.
+ */
+
+/* The beam's position down the scanned stage, animated as a custom property so
+   the beam, the boxes it finds and the wireframe band all follow one value. */
+@property --beam {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 128%;
+}
+
+/* In Tailwind's components layer, so utilities on the same element (a text
+   size, a colour) still win over these defaults. */
+@layer components {
+  /* An instrument panel: a hairline outline with signal-coloured brackets on two
+     opposite corners. */
+  .console-frame {
+    position: relative;
+    border: 1px solid var(--rule);
+  }
+  .console-frame::before,
+  .console-frame::after {
+    content: "";
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border: 0 solid var(--signal);
+    pointer-events: none;
+  }
+  .console-frame::before {
+    top: -1px;
+    left: -1px;
+    border-top-width: 2px;
+    border-left-width: 2px;
+  }
+  .console-frame::after {
+    right: -1px;
+    bottom: -1px;
+    border-right-width: 2px;
+    border-bottom-width: 2px;
+  }
+
+  /* Small uppercase readout labels: section numbers, units, status lines. */
+  .console-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  /* Decorative light on display text and lines; meaning never rides on it. */
+  .glow-text {
+    text-shadow:
+      0 0 18px var(--glow),
+      0 0 2px oklch(0.86 0.12 208 / 0.4);
+  }
+  .glow-line {
+    box-shadow: 0 0 14px var(--glow);
+  }
+
+  /* A status light: a steady dot, pulsing only with motion allowed. */
+  .status-dot {
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--signal);
+    box-shadow: 0 0 8px var(--glow);
+  }
+
+  /* The scan beam over a stage ([data-scan] on the stage). At rest it is
+     parked below the stage and invisible. */
+  .scan-beam {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--beam) - 18%);
+    height: 18%;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      transparent,
+      oklch(0.86 0.12 208 / 0.16) 70%,
+      oklch(0.93 0.08 208 / 0.9) 99%,
+      oklch(0.98 0.04 208) 100%
+    );
+    opacity: 0;
+  }
+
+  /* The wireframe render, shown only in a band trailing the beam. */
+  .scan-wire {
+    -webkit-mask-image: linear-gradient(
+      180deg,
+      transparent calc(var(--beam) - 26%),
+      #000 calc(var(--beam) - 4%),
+      #000 var(--beam),
+      transparent calc(var(--beam) + 0.5%)
+    );
+    mask-image: linear-gradient(
+      180deg,
+      transparent calc(var(--beam) - 26%),
+      #000 calc(var(--beam) - 4%),
+      #000 var(--beam),
+      transparent calc(var(--beam) + 0.5%)
+    );
+  }
+
+  /* /app: one thin line passes over a photo when it loads, then it is gone. */
+  .scan-once {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 2px;
+    pointer-events: none;
+    background: var(--signal);
+    box-shadow: 0 0 12px var(--glow);
+    opacity: 0;
+  }
+
+  /* The boot sequence's overlay (only ever mounted with motion allowed). */
+  .boot-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--stone);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* The hero scan: the beam sweeps once, the boxes appear as it reaches them
+       (--at is each box's top as a share of the stage), then the lock-on snaps
+       onto the change and its readout types in. */
+    [data-scan="run"] {
+      animation: beam-sweep var(--scan-ms, 2200ms) cubic-bezier(0.45, 0, 0.3, 1)
+        var(--scan-delay, 0ms) both;
+    }
+    /* Not yet on screen: what the scan reveals stays hidden until it runs. */
+    [data-scan="wait"] .scan-found,
+    [data-scan="wait"] .lock-on,
+    [data-scan="wait"] .scan-after {
+      opacity: 0;
+    }
+    [data-scan="run"] .scan-beam {
+      animation: beam-light var(--scan-ms, 2200ms) linear var(--scan-delay, 0ms)
+        both;
+    }
+    [data-scan="run"] .scan-found {
+      animation: found 320ms ease-out both;
+      animation-delay: calc(
+        var(--scan-delay, 0ms) + var(--at, 0) * var(--scan-ms, 2200ms) * 0.9
+      );
+    }
+    [data-scan="run"] .lock-on {
+      animation: lock-snap 460ms cubic-bezier(0.2, 0.9, 0.2, 1.2) both;
+      animation-delay: calc(var(--scan-delay, 0ms) + var(--scan-ms, 2200ms));
+    }
+    [data-scan="run"] .scan-after {
+      animation: rise 420ms ease-out both;
+      animation-delay: calc(
+        var(--scan-delay, 0ms) + var(--scan-ms, 2200ms) + 260ms
+      );
+    }
+
+    /* Readouts type in, one character per step (the font is monospaced). */
+    [data-scan="run"] .readout-type,
+    [data-revealed="true"] .readout-type {
+      animation: type-on calc(var(--chars, 20) * 28ms) steps(var(--chars, 20))
+        var(--type-delay, 0ms) both;
+    }
+    [data-scan="run"] .readout-type {
+      animation-delay: calc(
+        var(--scan-delay, 0ms) + var(--scan-ms, 2200ms) + 320ms +
+          var(--type-delay, 0ms)
+      );
+    }
+    [data-revealed="pending"] .readout-type {
+      clip-path: inset(0 100% 0 0);
+    }
+
+    /* Scroll reveals: armed blocks ("pending") rise in when they arrive. */
+    [data-revealed="pending"] .reveal-rise {
+      opacity: 0;
+    }
+    [data-revealed="true"] .reveal-rise {
+      animation: rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation-delay: var(--reveal-delay, 0ms);
+    }
+    [data-revealed="true"] .console-frame.reveal-frame::before,
+    [data-revealed="true"] .console-frame.reveal-frame::after {
+      animation: corner-in 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation-delay: calc(var(--reveal-delay, 0ms) + 120ms);
+    }
+
+    .status-dot {
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+
+    /* /app's single pass over a newly loaded photo. */
+    .scan-once {
+      animation: scan-line 900ms cubic-bezier(0.3, 0, 0.2, 1) both;
+    }
+
+    /* Boot: lines arrive one by one, then the overlay lifts. */
+    .boot-line {
+      animation: line-in 1ms linear both;
+      animation-delay: calc(var(--line, 0) * 260ms + 80ms);
+    }
+    .boot-overlay[data-leaving="true"] {
+      animation: boot-out 320ms ease-in both;
+    }
+
+    /* Interactive glow on the console's buttons and links. */
+    .console-button {
+      transition:
+        box-shadow 160ms ease-out,
+        background-color 160ms ease-out,
+        transform 120ms ease-out;
+    }
+    .console-button:hover {
+      box-shadow: 0 0 22px var(--glow);
+    }
+    .console-button:active {
+      transform: translateY(1px);
+    }
+  }
+}
+
+@keyframes beam-sweep {
+  from {
+    --beam: -2%;
+  }
+  /* Far enough that the wireframe band's trailing edge (26% behind the beam)
+     has left the stage, so no line art lingers at the bottom. */
+  to {
+    --beam: 128%;
+  }
+}
+
+@keyframes beam-light {
+  0%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes found {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes lock-snap {
+  from {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes type-on {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes corner-in {
+  from {
+    width: 0;
+    height: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes scan-line {
+  0% {
+    top: 0;
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: calc(100% - 2px);
+    opacity: 0;
+  }
+}
+
+@keyframes line-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes boot-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}

@@ -1,0 +1,318 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { ClassRender } from "@/components/class-render";
+import { CompareChange } from "@/components/compare-dialog";
+import { PanelHeading } from "@/components/panel-heading";
+import {
+  confidenceByChange,
+  confidenceKey,
+  confidenceLevel,
+  confidencePhrase,
+  detectorErrorLabel,
+  isLikelyDetectorError,
+  type ChangeConfidenceEntry,
+} from "@/lib/change-confidence";
+import type { LogEntry } from "@/lib/change-log";
+import {
+  formatClock,
+  formatDay,
+  formatInterval,
+  formatOffset,
+  parseLocal,
+} from "@/lib/format";
+import { photoUrl } from "@/lib/params";
+import type { PhotoRef } from "@/lib/schemas";
+import { cn } from "@/lib/utils";
+
+/*
+ * "What changed": the session's changes as a short log, oldest first. Each
+ * entry says what happened in words, the interval it happened in, and shows
+ * the photo before and the photo after. The times sit in a readout column,
+ * left of a signal rule: a dot for the first photo, a bracket between
+ * the two photo times for a change. Choosing an entry shows the photo
+ * where the change was first seen; "Compare" opens the two photos side by
+ * side. The text is the whole story; the small photos only illustrate it.
+ * When the service gave estimates (ADR 0009), each entry also says how likely
+ * the change is to be real, in words and as a thin bar (amber when it is more
+ * likely a detector error), and labels a likely detector error.
+ */
+
+/** The estimate as a bar; the phrase beside it says the same in words. */
+function ConfidenceBar({ share, low }: { share: number; low: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="block h-1 w-24 overflow-hidden rounded-full bg-rule"
+    >
+      <span
+        className={cn("block h-full", low ? "bg-warn" : "bg-signal")}
+        style={{ width: `${share * 100}%` }}
+      />
+    </span>
+  );
+}
+
+function Thumb({ photo, label }: { photo: PhotoRef; label: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = photoUrl(photo.photo_id, 640);
+  return (
+    <span className="flex w-28 flex-col gap-1 @xl:w-32">
+      <span className="block aspect-[4/3] overflow-hidden rounded-[2px] border border-rule bg-rule/40">
+        {src && !failed ? (
+          // eslint-disable-next-line @next/next/no-img-element -- served by our own relay, already resized
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover"
+            onError={() => setFailed(true)}
+          />
+        ) : null}
+      </span>
+      <span className="font-readout text-[0.68rem] whitespace-nowrap text-graphite tabular">
+        {label} · {formatClock(photo.captured_at)}
+      </span>
+    </span>
+  );
+}
+
+/** Solid dot: seen in a photo. Hairline bracket: between two photos. */
+function MarginMark({ kind }: { kind: "seen" | "between" }) {
+  return kind === "seen" ? (
+    <svg viewBox="0 0 12 12" aria-hidden="true" className="size-3 text-ink">
+      <circle cx="6" cy="6" r="3.5" fill="currentColor" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 12 20" aria-hidden="true" className="h-5 w-3 text-ink">
+      <path
+        d="M3 1.5h6M6 1.5v17M3 18.5h6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * The entry's time, written in the page margin: one time with a dot for the
+ * first photo, or the two photo times joined by a bracket for a change ("before"
+ * when the change has no earlier photo). The
+ * entry's text says the same in words, so this column is hidden from screen
+ * readers.
+ */
+function MarginTime({
+  after,
+  by,
+  selected,
+  seen = false,
+}: {
+  after: string | null;
+  by: string;
+  selected: boolean;
+  /** The first photo itself (a dot), not a change (a bracket). */
+  seen?: boolean;
+}) {
+  const end = formatClock(by, true);
+  const start = after === null ? null : formatClock(after, true);
+  const startText =
+    start !== null && start.slice(-2) === end.slice(-2)
+      ? start.slice(0, -3)
+      : start;
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "font-readout flex flex-col items-end gap-0.5 border-r border-signal/50 py-4 pr-3 text-right text-[0.78rem] leading-tight tabular",
+        selected ? "text-ink" : "text-graphite",
+      )}
+    >
+      {seen ? (
+        <>
+          <MarginMark kind="seen" />
+          <span>{end}</span>
+        </>
+      ) : startText === null ? (
+        <>
+          <span>before</span>
+          <MarginMark kind="between" />
+          <span>{end}</span>
+        </>
+      ) : (
+        <>
+          <span>{startText}</span>
+          <MarginMark kind="between" />
+          <span>{end}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/** The day and time zone the margin times are in: "Dec 1 (UTC−5)". */
+function dayAndZone(after: string | null, by: string): string {
+  const zone = formatOffset(parseLocal(by).offset);
+  const day = formatDay(by);
+  const startDay = after === null ? day : formatDay(after);
+  return `${startDay === day ? day : `${startDay} – ${day}`} (${zone})`;
+}
+
+export function ChangeLog({
+  entries,
+  start,
+  startCounts,
+  index,
+  onSelect,
+  confidence = null,
+}: {
+  entries: LogEntry[];
+  start: PhotoRef;
+  startCounts: string;
+  index: number;
+  onSelect: (index: number) => void;
+  /** Estimates per change; null when the service could not give them. */
+  confidence?: ChangeConfidenceEntry[] | null;
+}) {
+  const estimates = useMemo(
+    () => (confidence ? confidenceByChange(confidence) : null),
+    [confidence],
+  );
+  // One line of the log: the time in its readout column, the entry beside it.
+  const line = (selected: boolean) =>
+    cn(
+      "grid grid-cols-[5.25rem_minmax(0,1fr)] border-b border-rule @xl:grid-cols-[6.5rem_minmax(0,1fr)]",
+      selected ? "bg-sunken" : "has-[button:hover]:bg-sunken/60",
+    );
+  const entryButton =
+    "flex w-full min-h-11 flex-col gap-3 rounded-[2px] py-4 pr-2 pl-4 text-left @xl:flex-row @xl:items-center @xl:justify-between";
+
+  return (
+    <section
+      aria-labelledby="log-heading"
+      // Laid out by its own width, not the window's: it sits in the side panel.
+      className="@container flex flex-col gap-4"
+    >
+      <PanelHeading
+        id="log-heading"
+        context={`${entries.length === 1 ? "1 change" : `${entries.length} changes`} · oldest first`}
+        title="What changed"
+        hint="Choose one to see the photo where it was first seen."
+      />
+      <ol className="-mx-1 flex flex-col border-t border-rule">
+        <li className={line(index === 0)}>
+          <MarginTime
+            after={null}
+            by={start.captured_at}
+            selected={index === 0}
+            seen
+          />
+          <button
+            type="button"
+            className={entryButton}
+            onClick={() => onSelect(0)}
+            aria-current={index === 0 ? "true" : undefined}
+          >
+            <span className="flex flex-col gap-1">
+              <span className="font-medium text-ink">
+                At the start
+                <span className="sr-only">
+                  , {formatClock(start.captured_at)}
+                </span>
+              </span>
+              <span className="text-sm text-graphite">{startCounts}</span>
+            </span>
+          </button>
+        </li>
+        {entries.map((entry) => {
+          const { change } = entry.change;
+          const selected = entry.change.byIndex === index;
+          const estimate = estimates?.get(confidenceKey(change)) ?? null;
+          const level = confidenceLevel(estimate);
+          const after = change.happened_after?.captured_at ?? null;
+          const by = change.happened_by.captured_at;
+          return (
+            <li
+              key={`${change.class_name}-${change.change}-${entry.change.byIndex}`}
+              className={line(selected)}
+            >
+              <MarginTime after={after} by={by} selected={selected} />
+              {/* The select button and the Compare button are siblings
+                  (buttons cannot nest). */}
+              <div className="flex min-w-0 flex-col">
+                <button
+                  type="button"
+                  className={entryButton}
+                  onClick={() => onSelect(entry.change.byIndex)}
+                  aria-current={selected ? "true" : undefined}
+                >
+                  <span className="flex min-w-0 items-start gap-3 @xl:flex-1">
+                    <ClassRender name={change.class_name} />
+                    <span className="flex flex-col gap-1">
+                      <span className="font-medium text-ink">
+                        {entry.title}
+                      </span>
+                      <span className="text-sm text-graphite">
+                        <span className="sr-only">
+                          {formatInterval(after, by).replace(/^./, (c) =>
+                            c.toUpperCase(),
+                          )}
+                          .{" "}
+                        </span>
+                        <span aria-hidden="true">
+                          {dayAndZone(after, by)} ·{" "}
+                        </span>
+                        <span className="tabular">
+                          {change.count_before} → {change.count_after}
+                        </span>
+                      </span>
+                      {estimate && level ? (
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-graphite">
+                          {isLikelyDetectorError(estimate) ? (
+                            <span className="rounded-[2px] border border-warn/70 px-1.5 py-0.5 text-xs font-medium text-warn">
+                              {detectorErrorLabel(estimate)}
+                            </span>
+                          ) : null}
+                          <ConfidenceBar {...level} />
+                          <span>{confidencePhrase(estimate)}</span>
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="flex shrink-0 items-center gap-2"
+                  >
+                    {entry.before ? (
+                      <>
+                        <Thumb photo={entry.before} label="Before" />
+                        <span className="text-graphite">→</span>
+                      </>
+                    ) : null}
+                    <Thumb photo={entry.after} label="After" />
+                  </span>
+                </button>
+                {entry.before ? (
+                  <div className="-mt-1 flex pr-2 pb-4 pl-4">
+                    <CompareChange
+                      entry={entry}
+                      before={entry.before}
+                      onShowAfter={() => onSelect(entry.change.byIndex)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {entries.length === 0 ? (
+        <p className="text-sm text-graphite">
+          Nothing changed after the first photo.
+        </p>
+      ) : null}
+    </section>
+  );
+}

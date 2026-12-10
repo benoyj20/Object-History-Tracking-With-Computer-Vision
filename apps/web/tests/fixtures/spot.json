@@ -1,0 +1,62 @@
+{
+  "method": "spot-aligned-centre-v1",
+  "match_distance": 0.04,
+  "miss_tolerance_photos": 1,
+  "photo": {
+    "photo": {
+      "photo_id": "2026-12-01-0900/000007.jpg",
+      "session_id": "2026-12-01-0900",
+      "captured_at": "2026-12-01T09:36:00-05:00"
+    },
+    "photo_index": 6
+  },
+  "box": 0,
+  "label": "cup 1",
+  "class_name": "cup",
+  "session_photo_count": 10,
+  "first_seen": {
+    "photo": {
+      "photo_id": "2026-12-01-0900/000001.jpg",
+      "session_id": "2026-12-01-0900",
+      "captured_at": "2026-12-01T09:00:00-05:00"
+    },
+    "photo_index": 0
+  },
+  "before_first": null,
+  "last_seen": {
+    "photo": {
+      "photo_id": "2026-12-01-0900/000010.jpg",
+      "session_id": "2026-12-01-0900",
+      "captured_at": "2026-12-01T09:54:00-05:00"
+    },
+    "photo_index": 9
+  },
+  "after_last": null,
+  "missed": [],
+  "earlier": {
+    "stop": "session_edge",
+    "checked_through": {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000001.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:00:00-05:00"
+      },
+      "photo_index": 0
+    },
+    "not_detected": [],
+    "lost_at": null
+  },
+  "later": {
+    "stop": "session_edge",
+    "checked_through": {
+      "photo": {
+        "photo_id": "2026-12-01-0900/000010.jpg",
+        "session_id": "2026-12-01-0900",
+        "captured_at": "2026-12-01T09:54:00-05:00"
+      },
+      "photo_index": 9
+    },
+    "not_detected": [],
+    "lost_at": null
+  }
+}

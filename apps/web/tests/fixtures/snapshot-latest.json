@@ -1,0 +1,87 @@
+{
+  "status": "within_session",
+  "photo": {
+    "photo_id": "2026-12-01-1830/000006.jpg",
+    "session_id": "2026-12-01-1830",
+    "captured_at": "2026-12-01T18:55:00-05:00"
+  },
+  "previous_photo": {
+    "photo_id": "2026-12-01-1830/000005.jpg",
+    "session_id": "2026-12-01-1830",
+    "captured_at": "2026-12-01T18:50:00-05:00"
+  },
+  "next_photo": null,
+  "photo_index": 5,
+  "session_photo_count": 6,
+  "image": {
+    "width_px": 1600,
+    "height_px": 1200,
+    "available": true
+  },
+  "objects": [
+    {
+      "label": "cup 1",
+      "class_name": "cup",
+      "confidence": 0.82,
+      "box": {
+        "left": 0.138,
+        "top": 0.276,
+        "right": 0.269,
+        "bottom": 0.467
+      },
+      "region": "middle left"
+    },
+    {
+      "label": "plate 1",
+      "class_name": "plate",
+      "confidence": 0.92,
+      "box": {
+        "left": 0.475,
+        "top": 0.433,
+        "right": 0.738,
+        "bottom": 0.75
+      },
+      "region": "middle centre"
+    },
+    {
+      "label": "cup 2",
+      "class_name": "cup",
+      "confidence": 0.84,
+      "box": {
+        "left": 0.677,
+        "top": 0.537,
+        "right": 0.809,
+        "bottom": 0.725
+      },
+      "region": "middle right"
+    },
+    {
+      "label": "glass 1",
+      "class_name": "glass",
+      "confidence": 0.94,
+      "box": {
+        "left": 0.777,
+        "top": 0.194,
+        "right": 0.871,
+        "bottom": 0.417
+      },
+      "region": "top right"
+    }
+  ],
+  "confirmed": {
+    "requested_at": "2026-12-01T18:55:00-05:00",
+    "status": "within_session",
+    "as_of": {
+      "photo_id": "2026-12-01-1830/000006.jpg",
+      "session_id": "2026-12-01-1830",
+      "captured_at": "2026-12-01T18:55:00-05:00"
+    },
+    "counts": {
+      "cup": 2,
+      "glass": 1,
+      "plate": 1
+    },
+    "changes_in_progress": [],
+    "next_photo": null
+  }
+}
