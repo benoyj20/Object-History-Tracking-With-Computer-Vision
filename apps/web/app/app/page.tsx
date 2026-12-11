@@ -274,6 +274,10 @@ export default async function AppPage(props: PageProps<"/app">) {
           name: session.name,
           photos: plural(session.photo_count, "photo"),
           changes: plural(session.change_count, "change"),
+          moves:
+            session.move_count === null
+              ? null
+              : plural(session.move_count, "move"),
         }))}
         currentId={current.session_id}
         summary={summary}

@@ -47,7 +47,8 @@ interface, so their shape and the way they are kept in step need to be agreed.
     ([ADR 0012](0012-class-count-moves.md)), each with both photos and both boxes as `/snapshot`
     numbers them. They come from the newest `class-count-v2` run made from the same detections
     as the counting run the preset chose; without one the answer is `not_recorded`, which is not
-    "nothing moved". The counts the assistant reads are unchanged.
+    "nothing moved". The counts the assistant reads are unchanged. Each `/sessions` entry also
+    gives `move_count`, the number of those moves, or null when they were not recorded.
   - `/move-trails?photo_id=` (2026-12-11): for each move whose new spot was first seen in this
     photo, the old spot's box carried into this photo with the keypoint homography the moves
     were found with (straight from the photo before, or through each photo between). When the

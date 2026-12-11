@@ -60,6 +60,7 @@ const SESSION_SUMMARY: Session = {
   first_photo: PHOTOS[0],
   last_photo: PHOTOS[2],
   change_count: 1,
+  move_count: null,
   name: null,
 };
 

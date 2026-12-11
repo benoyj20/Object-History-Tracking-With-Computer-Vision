@@ -428,3 +428,26 @@ def test_moves_from_other_detections_are_not_used(scenario: "Scenario") -> None:
 def test_moves_of_an_uncovered_session_raise_key_error(reader: HistoryReader) -> None:
     with pytest.raises(KeyError):
         reader.class_moves("2026-01-01-0000")
+
+
+def test_move_count_matches_the_listed_moves(scenario: "Scenario") -> None:
+    recorded = _add_swap_session(scenario)
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection)
+
+        assert reader.move_count(recorded) == len(reader.class_moves(recorded).moves) == 2
+
+
+@pytest.mark.parametrize(("min_confidence", "moves"), [(None, False), (0.5, True)])
+def test_move_count_is_none_when_moves_were_not_recorded(
+    scenario: "Scenario", min_confidence: float | None, moves: bool
+) -> None:
+    """No moves run, or one made from other detections: neither counts."""
+    session_id = _add_swap_session(scenario, min_confidence=min_confidence, moves=moves)
+    with closing(open_history_readonly(scenario.path)) as connection:
+        assert scenario.reader(connection).move_count(session_id) is None
+
+
+def test_move_count_of_an_uncovered_session_raises_key_error(reader: HistoryReader) -> None:
+    with pytest.raises(KeyError):
+        reader.move_count("2026-01-01-0000")

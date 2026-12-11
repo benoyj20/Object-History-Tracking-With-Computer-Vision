@@ -321,23 +321,7 @@ class HistoryReader:
         preset does not cover, and HistoryReaderError when a move names a photo or box the
         counting run does not show."""
         run = self._run_by_session[session_id]
-        if not self._has_moves_table():
-            return SessionMoves("not_recorded", None, {}, ())
-        candidates = self._rows(
-            "SELECT tracker_run_id, confidence_threshold, settings_json FROM tracker_runs "
-            "WHERE session_id = ? AND tracker_version = ? AND detector_version = ? "
-            "ORDER BY created_at DESC, tracker_run_id DESC",
-            (session_id, MOVES_TRACKER_VERSION, self.resolved.preset.detector_version),
-        )
-        chosen = next(
-            (
-                (run_id, settings_json)
-                for run_id, threshold, settings_json in candidates
-                if isinstance(threshold, float)
-                and abs(threshold - run.confidence_threshold) <= CONFIDENCE_MATCH_TOLERANCE
-            ),
-            None,
-        )
+        chosen = self._moves_run(session_id)
         if chosen is None:
             return SessionMoves("not_recorded", None, {}, ())
         moves_run_id, settings_json = chosen
@@ -361,6 +345,42 @@ class HistoryReader:
         ]
         moves.sort(key=lambda m: (m.after.photo.captured_at, m.before.photo.captured_at))
         return SessionMoves("recorded", int(str(moves_run_id)), settings, tuple(moves))
+
+    def move_count(self, session_id: str) -> int | None:
+        """How many moves `class_moves` would list for one covered session, or None when they
+        were not recorded. Counts rows only, so it is cheap enough for every session in a list.
+        Raises KeyError for a session the preset does not cover."""
+        chosen = self._moves_run(session_id)
+        if chosen is None:
+            return None
+        (count,) = self._rows(
+            "SELECT COUNT(*) FROM class_move_events WHERE tracker_run_id = ?", (chosen[0],)
+        )[0]
+        return int(str(count))
+
+    def _moves_run(self, session_id: str) -> tuple[object, object] | None:
+        """The moves run `class_moves` reads for a covered session, as (run ID, settings
+        JSON): the newest `class-count-v2` run made from the same detections as the session's
+        counting run (same detector version and confidence threshold). None when there is none,
+        or the history predates moves. Raises KeyError for a session the preset does not cover."""
+        run = self._run_by_session[session_id]
+        if not self._has_moves_table():
+            return None
+        candidates = self._rows(
+            "SELECT tracker_run_id, confidence_threshold, settings_json FROM tracker_runs "
+            "WHERE session_id = ? AND tracker_version = ? AND detector_version = ? "
+            "ORDER BY created_at DESC, tracker_run_id DESC",
+            (session_id, MOVES_TRACKER_VERSION, self.resolved.preset.detector_version),
+        )
+        return next(
+            (
+                (run_id, settings_json)
+                for run_id, threshold, settings_json in candidates
+                if isinstance(threshold, float)
+                and abs(threshold - run.confidence_threshold) <= CONFIDENCE_MATCH_TOLERANCE
+            ),
+            None,
+        )
 
     def _has_moves_table(self) -> bool:
         return bool(

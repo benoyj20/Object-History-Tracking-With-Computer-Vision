@@ -39,6 +39,8 @@ export interface SessionChoice {
   name: string | null;
   photos: string;
   changes: string;
+  /** "2 moves", or null when moves were not recorded for the session. */
+  moves: string | null;
 }
 
 const stepClass =
@@ -134,13 +136,14 @@ export function SessionBar({
                     href={selectionHref({ session: session.id })}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-11 items-center justify-between gap-4 rounded-[2px] px-2.5 py-1.5 text-sm",
+                      // Wraps the counts under the time when both do not fit on one line.
+                      "flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-[2px] px-2.5 py-1.5 text-sm",
                       active
                         ? "session-menu-current text-ink"
                         : "text-ink hover:bg-sunken",
                     )}
                   >
-                    <span className="flex min-w-0 flex-col">
+                    <span className="flex max-w-full min-w-0 flex-col">
                       <span className="font-semibold break-words">
                         {heading.primary}
                       </span>
@@ -150,8 +153,9 @@ export function SessionBar({
                         </span>
                       ) : null}
                     </span>
-                    <span className="shrink-0 text-xs text-graphite tabular">
+                    <span className="text-xs text-graphite tabular">
                       {session.photos} · {session.changes}
+                      {session.moves === null ? "" : ` · ${session.moves}`}
                     </span>
                   </Link>
                 </li>
