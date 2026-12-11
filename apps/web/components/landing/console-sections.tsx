@@ -592,7 +592,7 @@ const AROUND_THE_PHOTO: Instrument[] = [
     ch: 2,
     zone: "Stage",
     title: "The photo",
-    body: `The detector’s boxes on the photo, or the same detections on a counter you can turn in 3D. Remove the boxes, wipe before and after a change, open the original, or zoom in up to ${MAX_ZOOM}×.`,
+    body: `The detector’s boxes on the photo, or the same detections on a counter you can turn in 3D; on either, an arrow from where anything that moved had stood. Remove the boxes, wipe before and after a change, open the original, or zoom in up to ${MAX_ZOOM}×.`,
     keys: [
       [["B"], "boxes"],
       [["+", "−", "0"], "zoom"],
@@ -626,7 +626,7 @@ const SIDE_PANEL: Instrument[] = [
     ch: 5,
     zone: "Tab · In photo",
     title: "In photo",
-    body: "The photo’s boxes as a list beside its confirmed counts. “How long here?” draws one object’s stay across the session.",
+    body: "The photo’s boxes as a list beside its confirmed counts, saying where any that moved came from. “How long here?” draws one object’s stay across the session.",
     art: <LifeStripArt />,
   },
   {
@@ -647,7 +647,7 @@ const SIDE_PANEL: Instrument[] = [
     ch: 8,
     zone: "Tab · Compare",
     title: "Compare",
-    body: "A summary of the session, and any two moments compared, like a diff of the counter.",
+    body: "A summary of the session, and any two moments compared, like a diff of the counter: the counts, changes and moves between them.",
     art: <CompareArt />,
   },
   {
@@ -661,7 +661,7 @@ const SIDE_PANEL: Instrument[] = [
     ch: 10,
     zone: "Tab · Where",
     title: "Where",
-    body: "Where each kind of thing sat across the session, as a heat map over the first photo.",
+    body: "Where each kind of thing sat across the session, as a heat map over the first photo, with arrows for where it moved.",
     art: <HeatArt />,
   },
 ];
