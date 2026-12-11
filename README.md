@@ -184,6 +184,23 @@ uv run python -m objhist_detection.detect --no-tiled --weights <best.pt> --sessi
 then `import_detections` and `count_session` as for photos. Design and thresholds:
 [docs/plans/2026-12-09-video-sessions.md](docs/plans/2026-12-09-video-sessions.md).
 
+### Record where things moved
+
+The console's moves (the Moves tab, the arrows on the photo and the 3D counter, and the move
+counts in Compare, Where and the session list) come from a second counting run per session that
+lines the photos up ([ADR 0012](docs/adr/0012-class-count-moves.md)). Uploaded videos get it
+automatically. For photo sessions, back up the history, then run it with the same detector and
+confidence threshold as the session's counting run, and restart the service:
+
+```sh
+uv run python -m objhist_tracking.count_session <sessions> --moves [--min-confidence <same>]
+```
+
+`--sequences-dir` points at the photos (default `data/raw/sequences`; video sessions live in
+`data/raw/video-sessions`). The first run migrates the history to schema 5, which older code
+refuses to write to. Until a session has this run, the page says its moves were not recorded,
+which is not the same as nothing having moved.
+
 To trace each question (its Claude requests, history lookups and answer check), set
 `OBJHIST_MLFLOW_TRACKING_URI=sqlite:///runs/mlflow/mlflow.db` in `.env` and restart the service;
 `make mlflow-ui` then lists them in the `objhist-assistant` experiment's Traces tab.
