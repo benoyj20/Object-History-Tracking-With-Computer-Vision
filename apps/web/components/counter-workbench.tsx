@@ -407,6 +407,7 @@ export function CounterWorkbench({
               lanes={lanes}
               index={index}
               onSelect={select}
+              moves={moves}
             />
           ),
           detector: (

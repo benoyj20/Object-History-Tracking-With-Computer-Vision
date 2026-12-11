@@ -160,7 +160,8 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   The object tracker writes no moves; observations keep every position.
   The history service serves the recorded moves and the web console shows them (2026-12-11,
   `feature/moves-on-website`): a Moves tab and, on the photo a move arrived in, its old spot and
-  an arrow, drawn only when the two photos line up. Uploaded videos record moves too. Browser
+  an arrow, drawn only when the two photos line up. The Compare tab lists the moves between any
+  two photos, marking those that may lie partly outside them. Uploaded videos record moves too. Browser
   check on the synthetic demo at 1440x900 and 390x844, and on the real history by reading the
   page (no screenshots of real photos).
 - [x] Rule that keeps missed detections and occlusion distinct from removal (2026-11-17):

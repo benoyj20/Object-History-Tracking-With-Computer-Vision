@@ -3,9 +3,20 @@
 import { useId, useMemo, useState } from "react";
 import { ClassGlyph } from "@/components/class-glyph";
 import { ComparePhotosDialog } from "@/components/compare-dialog";
+import { DisclosureMark } from "@/components/marks";
 import { PanelHeading, PanelSubheading } from "@/components/panel-heading";
 import { sessionDigest } from "@/lib/digest";
 import { formatInterval } from "@/lib/format";
+import {
+  movePath,
+  moveShare,
+  moveFit,
+  movesBetween,
+  movesPerClass,
+  moveSteps,
+  type MoveFit,
+  type SessionMoves,
+} from "@/lib/moves";
 import {
   classDiffText,
   momentDiff,
@@ -56,6 +67,8 @@ export interface MomentDiffProps {
   index: number;
   /** Shows a photo on the page (the workbench's `showPhoto`). */
   onSelect: (index: number) => void;
+  /** The session's recorded moves; null when they could not be loaded. */
+  moves: SessionMoves | null;
 }
 
 export function MomentDiff({
@@ -63,6 +76,7 @@ export function MomentDiff({
   lanes,
   index,
   onSelect,
+  moves,
 }: MomentDiffProps) {
   const digest = useMemo(() => sessionDigest(photos, lanes), [photos, lanes]);
   return (
@@ -86,12 +100,19 @@ export function MomentDiff({
         lanes={lanes}
         index={index}
         onSelect={onSelect}
+        moves={moves}
       />
     </section>
   );
 }
 
-function MomentComparison({ photos, lanes, index, onSelect }: MomentDiffProps) {
+function MomentComparison({
+  photos,
+  lanes,
+  index,
+  onSelect,
+  moves,
+}: MomentDiffProps) {
   const id = useId();
   const [fromChoice, setFromChoice] = useState(0);
   // null: follow the photo shown on the page.
@@ -102,6 +123,15 @@ function MomentComparison({ photos, lanes, index, onSelect }: MomentDiffProps) {
     () => momentDiff(photos, lanes, from, to),
     [photos, lanes, from, to],
   );
+  const recorded = moves?.status === "recorded" ? moves.moves : null;
+  const rangeMoves = useMemo(
+    () =>
+      recorded === null
+        ? null
+        : movesBetween(recorded, diff.earlier, diff.later),
+    [recorded, diff.earlier, diff.later],
+  );
+  const summary = summaryText(diff, rangeMoves?.length ?? null);
 
   /** Stops "To" following the page, so showing a photo keeps this comparison. */
   const pinTo = () => {
@@ -187,7 +217,7 @@ function MomentComparison({ photos, lanes, index, onSelect }: MomentDiffProps) {
               photos[diff.earlier].captured_at,
               photos[diff.later].captured_at,
             )}
-            : {summaryText(diff)}
+            : {summary}
           </p>
         )}
       </div>
@@ -198,6 +228,14 @@ function MomentComparison({ photos, lanes, index, onSelect }: MomentDiffProps) {
           <RangeChanges
             diff={diff}
             headingId={`${id}-changes`}
+            index={index}
+            onShow={show}
+          />
+          <RangeMoves
+            moves={moves}
+            found={rangeMoves}
+            diff={diff}
+            headingId={`${id}-moves`}
             index={index}
             onShow={show}
           />
@@ -213,7 +251,7 @@ function MomentComparison({ photos, lanes, index, onSelect }: MomentDiffProps) {
                   photos[diff.later].captured_at,
                 ),
               )}
-              detail={` · ${summaryText(diff)}`}
+              detail={` · ${summary}`}
               sideLabels={SIDE_LABELS}
               triggerLabel="Compare these two photos"
               triggerDescription={`(photo ${diff.earlier + 1} and photo ${diff.later + 1}, side by side)`}
@@ -228,20 +266,29 @@ function MomentComparison({ photos, lanes, index, onSelect }: MomentDiffProps) {
   );
 }
 
-/** "2 counts differ, 3 changes listed.", for the status line and dialog. */
-function summaryText(diff: Diff): string {
-  const moved = diff.changed.filter((d) => d.delta !== 0).length;
+/**
+ * "2 counts differ, 3 changes listed, 1 move.", for the status line and
+ * dialog; moves are left out when they were not recorded or not loaded.
+ */
+function summaryText(diff: Diff, moveCount: number | null): string {
+  const differing = diff.changed.filter((d) => d.delta !== 0).length;
   const counts =
-    moved === 0
+    differing === 0
       ? "no confirmed count differs"
-      : moved === 1
+      : differing === 1
         ? "1 count differs"
-        : `${moved} counts differ`;
+        : `${differing} counts differ`;
   const listed =
     diff.changes.length === 1
       ? "1 change listed"
       : `${diff.changes.length} changes listed`;
-  return `${counts}, ${listed}.`;
+  const moved =
+    moveCount === null
+      ? ""
+      : moveCount === 1
+        ? ", 1 move"
+        : `, ${moveCount} moves`;
+  return `${counts}, ${listed}${moved}.`;
 }
 
 function CountsDiff({ diff, headingId }: { diff: Diff; headingId: string }) {
@@ -353,6 +400,167 @@ function RangeChanges({
             );
           })}
         </ol>
+      )}
+    </section>
+  );
+}
+
+/** Why a move that straddles an end of the range is only partly in it. */
+function moveFitNote(fit: MoveFit, diff: Diff): string | null {
+  const from = `photo ${diff.earlier + 1}`;
+  const to = `photo ${diff.later + 1}`;
+  switch (fit) {
+    case "within":
+      return null;
+    case "starts_before":
+      return `Partly in this range: it may have happened before ${from}.`;
+    case "ends_after":
+      return `Partly in this range: it may have happened after ${to}.`;
+    case "around":
+      return `Partly in this range: it may have happened before ${from} or after ${to}.`;
+  }
+}
+
+function RangeMoves({
+  moves,
+  found,
+  diff,
+  headingId,
+  index,
+  onShow,
+}: {
+  moves: SessionMoves | null;
+  found: ReturnType<typeof movesBetween> | null;
+  diff: Diff;
+  headingId: string;
+  index: number;
+  onShow: (index: number) => void;
+}) {
+  const steps = useMemo(
+    () => (found === null ? [] : moveSteps(found.map((m) => m.move))),
+    [found],
+  );
+  const perClass = useMemo(
+    () => (found === null ? [] : movesPerClass(found.map((m) => m.move))),
+    [found],
+  );
+
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+      <h3 id={headingId} className="console-label text-graphite">
+        Moves between them, oldest first
+      </h3>
+      {moves === null ? (
+        <p className="text-sm text-graphite">
+          The moves could not be loaded from the history service.
+        </p>
+      ) : found === null ? (
+        <p className="text-sm text-graphite">
+          Moves were not recorded for this session, so the history cannot say
+          whether anything moved between these photos.
+        </p>
+      ) : found.length === 0 ? (
+        <p className="text-sm text-graphite">
+          No move was recorded between these photos. Moves across photos that
+          could not be lined up are unknown.
+        </p>
+      ) : (
+        <>
+          <p className="break-words text-sm text-ink tabular">
+            Moved:{" "}
+            {perClass
+              .map(({ className, count }) =>
+                count === 1
+                  ? `${className} once`
+                  : `${className} ${count} times`,
+              )
+              .join(", ")}
+            .
+          </p>
+          <details className="group rounded-[3px] border border-rule bg-surface">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 px-3 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
+              {steps.length === 1
+                ? "Show the step"
+                : `Show the ${steps.length} steps`}
+              <DisclosureMark />
+            </summary>
+            <ol className="flex flex-col gap-2 border-t border-rule p-3">
+              {steps.map((step) => {
+                const shown = step.afterIndex === index;
+                const note = moveFitNote(
+                  moveFit(
+                    step.beforeIndex,
+                    step.afterIndex,
+                    diff.earlier,
+                    diff.later,
+                  ),
+                  diff,
+                );
+                return (
+                  <li
+                    key={step.key}
+                    className={cn(
+                      "flex flex-col gap-3 rounded-[3px] border bg-surface p-3 @xl:flex-row @xl:items-center @xl:justify-between",
+                      shown ? "border-ink ring-2 ring-focus" : "border-rule",
+                    )}
+                  >
+                    <span className="flex min-w-0 flex-col gap-1">
+                      <span className="text-sm text-graphite">
+                        Photo {step.beforeIndex + 1} → photo{" "}
+                        {step.afterIndex + 1},{" "}
+                        {formatInterval(
+                          step.before.captured_at,
+                          step.after.captured_at,
+                        )}
+                      </span>
+                      <ul className="flex flex-col gap-1">
+                        {step.moves.map((move, i) => (
+                          <li
+                            key={`${move.class_name}-${move.after.box}-${i}`}
+                            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-graphite"
+                          >
+                            <ClassGlyph
+                              variant="pencil"
+                              name={move.class_name}
+                            />
+                            <span className="font-medium text-ink">
+                              {move.class_name}
+                            </span>
+                            <span>{movePath(move)}</span>
+                            <span className="tabular">
+                              {moveShare(move.distance_long_sides)}
+                              <span className="sr-only">
+                                {" "}
+                                of the photo&apos;s long side
+                              </span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      {note !== null ? (
+                        <span className="text-sm text-ink">{note}</span>
+                      ) : null}
+                    </span>
+                    <button
+                      type="button"
+                      className={cn(
+                        pill,
+                        "shrink-0 self-start @xl:self-center",
+                      )}
+                      onClick={() => onShow(step.afterIndex)}
+                      aria-current={shown ? "true" : undefined}
+                    >
+                      {shown ? "Shown now" : "Show this photo"}
+                      <span className="sr-only">
+                        {`: photo ${step.afterIndex + 1}, where the move was first seen`}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </details>
+        </>
       )}
     </section>
   );

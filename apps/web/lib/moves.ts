@@ -114,6 +114,62 @@ export function moveIndexes(moves: readonly Move[]): number[] {
   );
 }
 
+/**
+ * How a move sits against a range of photos. A move happened somewhere
+ * between its two photos, so one that starts before the range's first photo
+ * (or ends after its last) may or may not have happened inside it.
+ */
+export type MoveFit = "within" | "starts_before" | "ends_after" | "around";
+
+export interface RangeMove {
+  move: Move;
+  fit: MoveFit;
+}
+
+/** How a move between photos `beforeIndex` and `afterIndex` sits against the range. */
+export function moveFit(
+  beforeIndex: number,
+  afterIndex: number,
+  earlier: number,
+  later: number,
+): MoveFit {
+  const startsBefore = beforeIndex < earlier;
+  const endsAfter = afterIndex > later;
+  if (startsBefore && endsAfter) return "around";
+  if (startsBefore) return "starts_before";
+  return endsAfter ? "ends_after" : "within";
+}
+
+/**
+ * The moves that could have happened between photo `earlier` and photo
+ * `later` (indexes, earlier ≤ later), ordered by the photo they arrived in.
+ */
+export function movesBetween(
+  moves: readonly Move[],
+  earlier: number,
+  later: number,
+): RangeMove[] {
+  return moves
+    .filter(
+      (move) =>
+        move.before.photo_index < later && move.after.photo_index > earlier,
+    )
+    .sort(
+      (a, b) =>
+        a.after.photo_index - b.after.photo_index ||
+        a.before.photo_index - b.before.photo_index,
+    )
+    .map((move) => ({
+      move,
+      fit: moveFit(
+        move.before.photo_index,
+        move.after.photo_index,
+        earlier,
+        later,
+      ),
+    }));
+}
+
 /** Moves that share their two photos: one step between photos. */
 export interface MoveStep {
   key: string;

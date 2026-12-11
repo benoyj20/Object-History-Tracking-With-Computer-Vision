@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   moveIndexes,
+  movesBetween,
   movePath,
   moveShare,
   moveSteps,
@@ -169,4 +170,44 @@ test("an object stands on the middle of its box's bottom edge", () => {
     x: 0.30000000000000004,
     y: 0.9,
   });
+});
+
+test("movesBetween lists moves inside the range, oldest first", () => {
+  const inside = moved("cup", 2, 3);
+  const earlier = moved("glass", 1, 2);
+  const later = moved("plate", 3, 5);
+  const before = moved("bowl", 0, 1);
+  const after = moved("fork", 6, 7);
+
+  const found = movesBetween([after, later, inside, earlier, before], 1, 5);
+
+  assert.deepEqual(
+    found.map((m) => [m.move.class_name, m.fit]),
+    [
+      ["glass", "within"],
+      ["cup", "within"],
+      ["plate", "within"],
+    ],
+  );
+});
+
+test("movesBetween keeps moves that straddle an end, marked as partly in", () => {
+  const acrossFrom = moved("cup", 0, 3);
+  const acrossTo = moved("glass", 4, 7);
+  const around = moved("plate", 0, 9);
+
+  const found = movesBetween([around, acrossTo, acrossFrom], 2, 5);
+
+  assert.deepEqual(
+    found.map((m) => [m.move.class_name, m.fit]),
+    [
+      ["cup", "starts_before"],
+      ["glass", "ends_after"],
+      ["plate", "around"],
+    ],
+  );
+});
+
+test("movesBetween finds nothing for one photo", () => {
+  assert.deepEqual(movesBetween([moved("cup", 2, 3)], 3, 3), []);
 });
