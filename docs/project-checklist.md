@@ -152,8 +152,12 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   No tracking validation split exists yet.
 - [ ] Added, removed, and moved events with placement intervals between snapshots.
   Added and removed are written with intervals between two photos (an object present in the
-  first photo gets an open start). Moved is not written until its threshold is agreed in the
-  [evaluation protocol](evaluation-protocol.md); observations keep every position.
+  first photo gets an open start). The class-count tracker `class-count-v2` (2026-12-11,
+  [ADR 0012](adr/0012-class-count-moves.md), proposed) also writes moved events per class,
+  after lining photos up from counter keypoints (SIFT and a RANSAC homography). Its threshold
+  (0.08 long-side units) still needs agreement in the
+  [evaluation protocol](evaluation-protocol.md), and no labelled moves exist to measure it.
+  The object tracker writes no moves; observations keep every position.
 - [x] Rule that keeps missed detections and occlusion distinct from removal (2026-11-17):
   removal needs 2 processed photos in a row without the object (`REMOVAL_MISSING_FRAMES`,
   provisional), dated between the last photo it was seen in and the first it was missing from;
@@ -309,7 +313,7 @@ the edge cases above.
   synthetic demo service only, at 1440x900 and 390x844 with reduced motion; not yet seen on a
   real session (portrait video frames are capped at 78% of the viewport height) or with the
   service stopped.
-- [x] Video sessions (2026-12-09, ADR 0010, proposed): upload a phone video on `/app` and the
+- [x] Video sessions (2026-12-09, ADR 0010, accepted 2026-12-11): upload a phone video on `/app` and the
   service turns it into a session: still frames every half second
   (`objhist_detection.video_frames`, with `motion.csv`; change confidence then uses the
   motion prior `count-prob-v1-motion`), the served detector, a history backup, import and
@@ -318,7 +322,7 @@ the edge cases above.
   one real end-to-end run (GPU detector) on a copy of the history with a synthetic 20 s video,
   and a browser check of the panel at 1440x900 and 390x844. Not yet tried on a real phone
   recording.
-- [x] Session names (2026-12-10, ADR 0011, proposed; needs Justin's review): name a session
+- [x] Session names (2026-12-10, ADR 0011, accepted 2026-12-11): name a session
   when uploading a video or rename it from the session bar; names live in the service's
   `session-names.json`, not the history (`PUT /sessions/{id}/name`, `name` on `/sessions`).
   The upload form asks when recording started only when the video has no time of its own

@@ -39,13 +39,14 @@ class PresetError(ValueError):
 
 class Preset(BaseModel):
     """One data version. Only counting tracker runs are supported, because the assistant's
-    tools read their class-level events."""
+    tools read their class-level events: `class-count-v1` (counts) or `class-count-v2` (counts
+    and moves, ADR 0012)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: Annotated[str, Field(min_length=1)]
     description: str = ""
-    tracker_version: Literal["class-count-v1"]
+    tracker_version: Literal["class-count-v1", "class-count-v2"]
     detector_version: Annotated[str, Field(min_length=1)]
     confidence_threshold: Annotated[float | None, Field(ge=0, le=1, allow_inf_nan=False)] = None
     """Only runs made at this threshold; None accepts any."""
