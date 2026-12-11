@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  boxMoveNotes,
   moveIndexes,
   movesBetween,
   movePath,
@@ -210,4 +211,18 @@ test("movesBetween keeps moves that straddle an end, marked as partly in", () =>
 
 test("movesBetween finds nothing for one photo", () => {
   assert.deepEqual(movesBetween([moved("cup", 2, 3)], 3, 3), []);
+});
+
+test("boxMoveNotes tells a box where it came from and where it goes", () => {
+  const { before, after } = glass;
+
+  assert.deepEqual(
+    [...boxMoveNotes(recorded.moves, after.photo.photo_id)],
+    [[after.box, ["Moved here from the top right after photo 4"]]],
+  );
+  assert.deepEqual(
+    [...boxMoveNotes(recorded.moves, before.photo.photo_id)],
+    [[before.box, ["Moves to the middle left by photo 5"]]],
+  );
+  assert.equal(boxMoveNotes(recorded.moves, "elsewhere.jpg").size, 0);
 });

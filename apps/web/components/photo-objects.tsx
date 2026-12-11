@@ -4,13 +4,15 @@ import { ClassGlyph, classColor } from "@/components/class-glyph";
 import { SpotHistory } from "@/components/spot-history";
 import { PanelHeading, PanelSubheading } from "@/components/panel-heading";
 import { countOf, formatClock } from "@/lib/format";
+import { boxMoveNotes, type SessionMoves } from "@/lib/moves";
 import type { Snapshot } from "@/lib/schemas";
 
 /*
  * The photo's boxes as a list (the text alternative to the drawing) and its
  * confirmed counts. It sits in the console's "In photo" tab, beside the photo:
  * hovering or focusing an item highlights its box there, through the
- * workbench's `highlight`. Each item has its "How long here?" history.
+ * workbench's `highlight`. Each item has its "How long here?" history, and
+ * a box the recorded moves arrived at or left from says so.
  */
 
 function detectedCounts(snapshot: Snapshot): [string, number][] {
@@ -23,10 +25,13 @@ function detectedCounts(snapshot: Snapshot): [string, number][] {
 
 export function PhotoObjects({
   snapshot,
+  moves,
   onHighlight,
   onSelectPhoto,
 }: {
   snapshot: Snapshot;
+  /** The session's recorded moves; null when not loaded. */
+  moves: SessionMoves | null;
   /** The box to highlight in the photo, or null for none. */
   onHighlight: (box: number | null) => void;
   /** Opens another photo of the session by its index. */
@@ -35,6 +40,7 @@ export function PhotoObjects({
   const photo = snapshot.photo;
   if (photo === null) return null;
   const detected = detectedCounts(snapshot);
+  const moveNotes = boxMoveNotes(moves?.moves ?? [], photo.photo_id);
   const confirmed = Object.entries(snapshot.confirmed.counts).sort(([a], [b]) =>
     a.localeCompare(b),
   );
@@ -88,6 +94,12 @@ export function PhotoObjects({
                         {item.region}
                       </span>
                     </span>
+                    {(moveNotes.get(index) ?? []).map((note) => (
+                      <span key={note} className="text-xs text-ink">
+                        <span aria-hidden="true">↝ </span>
+                        {note}
+                      </span>
+                    ))}
                     <span
                       aria-hidden="true"
                       className="confidence-meter"

@@ -374,6 +374,7 @@ export function CounterWorkbench({
             <PhotoObjects
               key={snapshot.photo?.photo_id ?? "none"}
               snapshot={snapshot}
+              moves={moves}
               onHighlight={setHighlight}
               onSelectPhoto={select}
             />

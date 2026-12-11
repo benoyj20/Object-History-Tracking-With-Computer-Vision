@@ -107,6 +107,33 @@ export function movesInto(moves: readonly Move[], photoId: string): Move[] {
   return moves.filter((move) => move.after.photo.photo_id === photoId);
 }
 
+/**
+ * What the recorded moves say about each box of one photo, by its
+ * `/snapshot` index: it arrived from another spot, it is about to leave, or
+ * both. Notes are per class, like the moves themselves.
+ */
+export function boxMoveNotes(
+  moves: readonly Move[],
+  photoId: string,
+): Map<number, string[]> {
+  const notes = new Map<number, string[]>();
+  const add = (box: number, note: string) =>
+    notes.set(box, [...(notes.get(box) ?? []), note]);
+  for (const move of moves) {
+    if (move.after.photo.photo_id === photoId)
+      add(
+        move.after.box,
+        `Moved here from the ${regionOf(move.before.position)} after photo ${move.before.photo_index + 1}`,
+      );
+    if (move.before.photo.photo_id === photoId)
+      add(
+        move.before.box,
+        `Moves to the ${regionOf(move.after.position)} by photo ${move.after.photo_index + 1}`,
+      );
+  }
+  return notes;
+}
+
 /** Photo indexes where at least one move arrived, ascending, once each. */
 export function moveIndexes(moves: readonly Move[]): number[] {
   return [...new Set(moves.map((move) => move.after.photo_index))].sort(
