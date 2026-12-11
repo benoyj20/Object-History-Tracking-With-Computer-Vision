@@ -43,6 +43,15 @@ interface, so their shape and the way they are kept in step need to be agreed.
     session's aligned photos both ways from the chosen box until the class is missing from the
     spot in 2 photos in a row, the session ends, or alignment fails. It says "any cup at this
     place", not "this cup": the history has no identities.
+  - `/sessions/{session_id}/moves` (2026-12-11): the moves recorded for a session
+    ([ADR 0012](0012-class-count-moves.md)), each with both photos and both boxes as `/snapshot`
+    numbers them. They come from the newest `class-count-v2` run made from the same detections
+    as the counting run the preset chose; without one the answer is `not_recorded`, which is not
+    "nothing moved". The counts the assistant reads are unchanged.
+  - `/move-trails?photo_id=` (2026-12-11): for each move whose new spot was first seen in this
+    photo, the old spot's box carried into this photo with the keypoint homography the moves
+    were found with (straight from the photo before, or through each photo between). When the
+    photos cannot be lined up, or a photo file is missing, no box is given and the reason is.
   - `/counts?at=`: confirmed counts per class at a time, with the photo they come from.
   - `/events?class_name&session_id&start&end&limit`: count changes, at most 500 a page.
   - `/snapshot?photo_id=` or `?at=`: one photo's boxes (as fractions of the image), its

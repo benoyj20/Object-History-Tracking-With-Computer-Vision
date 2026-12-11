@@ -253,10 +253,16 @@ export default async function AppPage(props: PageProps<"/app">) {
     .filter((e) => e.change !== "present_at_first_photo")
     .at(-1);
 
-  const summary = `${plural(current.photo_count, "photo")} · ${plural(current.change_count, "change")}${
+  const moveCount =
+    moves.kind === "ok" && moves.data.status === "recorded"
+      ? ` · ${plural(moves.data.moves.length, "move")}`
+      : "";
+  const summary = `${plural(current.photo_count, "photo")} · ${plural(current.change_count, "change")}${moveCount}${
     latestChange
       ? ` · latest: ${latestChange.class_name} ${latestChange.change === "added" ? "put down" : "taken away"}, ${formatInterval(latestChange.happened_after?.captured_at ?? null, latestChange.happened_by.captured_at)}`
-      : " · nothing changed after the first photo"
+      : moveCount
+        ? " · counts unchanged after the first photo"
+        : " · nothing changed after the first photo"
   }`;
 
   return (

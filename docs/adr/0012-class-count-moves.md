@@ -74,3 +74,10 @@ fits a shift, rotation and zoom to the detected boxes. On these sessions that fa
   Main's code, which writes video uploads, is affected until this merges.
 - The assistant, history service and web app do not read moves yet. That is separate work,
   shared with Benoy.
+- Update 2026-12-11 (Benoy, `feature/moves-on-website`): the history service and web app read
+  moves (ADR 0008's `/sessions/{session_id}/moves` and `/move-trails`; the console's Moves tab
+  and the arrows on a photo). The service reads the newest `class-count-v2` run that matches
+  the preset's counting run, so the preset and the assistant still read `class-count-v1`.
+  Video uploads now also write a `class-count-v2` run beside their `class-count-v1` run, which
+  applies migration `0005` to the history on the first upload. The assistant does not read
+  moves yet.

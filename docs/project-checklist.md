@@ -158,6 +158,11 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   (0.08 long-side units) still needs agreement in the
   [evaluation protocol](evaluation-protocol.md), and no labelled moves exist to measure it.
   The object tracker writes no moves; observations keep every position.
+  The history service serves the recorded moves and the web console shows them (2026-12-11,
+  `feature/moves-on-website`): a Moves tab and, on the photo a move arrived in, its old spot and
+  an arrow, drawn only when the two photos line up. Uploaded videos record moves too. Browser
+  check on the synthetic demo at 1440x900 and 390x844, and on the real history by reading the
+  page (no screenshots of real photos).
 - [x] Rule that keeps missed detections and occlusion distinct from removal (2026-11-17):
   removal needs 2 processed photos in a row without the object (`REMOVAL_MISSING_FRAMES`,
   provisional), dated between the last photo it was seen in and the first it was missing from;
