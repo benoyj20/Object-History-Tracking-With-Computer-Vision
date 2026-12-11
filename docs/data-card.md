@@ -285,6 +285,15 @@ without EXIF, and no photo showed a person.
   photos whose labels did not match the object list, plus `IMG_6664` and `IMG_6721`;
   third-kitchen `IMG_4364`, `4371`, `4378`, `4385`, `4396`, `4427`, `4456`.
 
+### Photo viewing by Claude for moved events (2026-12-11)
+
+Claude viewed two of Benoy's first-kitchen photos, `2026-10-12-1618/20261012_161902` and
+`20261012_161918`, with the detector's boxes drawn on, as 900 px copies without EXIF. No person
+appeared in either. The purpose was detector error analysis: after keypoint alignment, objects
+had shifted far between consecutive photos, and the check was whether the detector had mislabeled
+objects or the objects had really moved. They had really moved: the fork and knife swapped
+sides, and the plate and mug shifted. The first-kitchen sessions are rearranged between shots.
+
 ## Known gaps
 
 - The motivating queries mention milk and dish soap, which no candidate dataset labels. The

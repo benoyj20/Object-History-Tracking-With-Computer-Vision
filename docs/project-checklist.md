@@ -152,8 +152,12 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   No tracking validation split exists yet.
 - [ ] Added, removed, and moved events with placement intervals between snapshots.
   Added and removed are written with intervals between two photos (an object present in the
-  first photo gets an open start). Moved is not written until its threshold is agreed in the
-  [evaluation protocol](evaluation-protocol.md); observations keep every position.
+  first photo gets an open start). The class-count tracker `class-count-v2` (2026-12-11,
+  [ADR 0012](adr/0012-class-count-moves.md), proposed) also writes moved events per class,
+  after lining photos up from counter keypoints (SIFT and a RANSAC homography). Its threshold
+  (0.08 long-side units) still needs agreement in the
+  [evaluation protocol](evaluation-protocol.md), and no labelled moves exist to measure it.
+  The object tracker writes no moves; observations keep every position.
 - [x] Rule that keeps missed detections and occlusion distinct from removal (2026-11-17):
   removal needs 2 processed photos in a row without the object (`REMOVAL_MISSING_FRAMES`,
   provisional), dated between the last photo it was seen in and the first it was missing from;

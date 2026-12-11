@@ -49,7 +49,10 @@ positives; unmatched ground-truth events are false negatives.
 
 A move is an object whose box center shifts by more than a threshold (**to confirm**, in pixels
 or as a fraction of the box diagonal) while keeping its identity. The same threshold is used by
-the tracker and by ground truth, and is recorded with the results.
+the tracker and by ground truth, and is recorded with the results. Proposed (**to confirm**,
+[ADR 0012](adr/0012-class-count-moves.md)): the tracker `class-count-v2` uses the middle of the
+box's bottom edge, after lining the photos up from counter keypoints, with a threshold of 0.08 of
+the photo's long side. It was chosen without labelled moves.
 
 ## Metrics
 

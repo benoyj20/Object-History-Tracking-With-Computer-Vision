@@ -15,3 +15,4 @@ consequences. To change a decision, add a new record that supersedes the old one
 - [0009: Estimated confidence for class-count changes](0009-change-confidence.md)
 - [0010: Video sessions written by the history service](0010-video-sessions-written-by-the-service.md)
 - [0011: Session names in a file the history service owns](0011-session-names-in-a-service-file.md)
+- [0012: Moves in the class-count history, aligned by counter keypoints](0012-class-count-moves.md)
