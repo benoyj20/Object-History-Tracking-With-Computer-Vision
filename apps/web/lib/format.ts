@@ -138,7 +138,10 @@ export function photoValueText(
   total: number,
   iso: string,
   changes: number,
+  /** Moves that arrived at this photo; left unsaid when there are none. */
+  moves = 0,
 ): string {
   const changeText = changes === 0 ? "no changes" : plural(changes, "change");
-  return `Photo ${index + 1} of ${total}, ${formatMoment(iso, true)}, ${changeText}`;
+  const moveText = moves === 0 ? "" : `, ${plural(moves, "move")}`;
+  return `Photo ${index + 1} of ${total}, ${formatMoment(iso, true)}, ${changeText}${moveText}`;
 }

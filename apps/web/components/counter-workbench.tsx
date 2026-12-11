@@ -324,6 +324,10 @@ export function CounterWorkbench({
             changeIndexes={changeIdx}
             changesAtIndex={(i) => changesAt(lanes, i).length}
             moveIndexes={moveIdx}
+            movesAtIndex={(i) =>
+              recordedMoves?.filter((move) => move.after.photo_index === i)
+                .length ?? 0
+            }
             onSelect={select}
           >
             <TimelapsePlayer
