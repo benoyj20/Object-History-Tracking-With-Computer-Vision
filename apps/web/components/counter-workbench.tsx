@@ -15,7 +15,9 @@ import type { ChangeConfidenceEntry } from "@/lib/change-confidence";
 import { revealScrollTop, type PanelTab } from "@/lib/console-panel";
 import { changeLog, startingCounts } from "@/lib/change-log";
 import { countStrip } from "@/lib/count-strip";
+import { plural } from "@/lib/format";
 import { moveIndexes, type SessionMoves } from "@/lib/moves";
+import { pickups } from "@/lib/pickups";
 import { selectionHref } from "@/lib/params";
 import {
   problemSchema,
@@ -100,6 +102,7 @@ export function CounterWorkbench({
     () => (recordedMoves ? moveIndexes(recordedMoves) : []),
     [recordedMoves],
   );
+  const pickupCount = useMemo(() => pickups(changes).length, [changes]);
   const strip = useMemo(
     () => countStrip(photos, lanes, detected),
     [photos, lanes, detected],
@@ -343,14 +346,18 @@ export function CounterWorkbench({
             text: String(log.length),
             label: log.length === 1 ? "1 change" : `${log.length} changes`,
           },
-          ...(recordedMoves
+          ...(recordedMoves || pickupCount > 0
             ? {
                 moves: {
-                  text: String(recordedMoves.length),
-                  label:
-                    recordedMoves.length === 1
-                      ? "1 move"
-                      : `${recordedMoves.length} moves`,
+                  text: String((recordedMoves?.length ?? 0) + pickupCount),
+                  label: [
+                    recordedMoves ? plural(recordedMoves.length, "move") : null,
+                    pickupCount > 0
+                      ? `${plural(pickupCount, "item")} lifted and set down`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", "),
                 },
               }
             : {}),
@@ -379,7 +386,10 @@ export function CounterWorkbench({
           moves: (
             <MoveLog
               key={`moves-${sessionId}`}
+              sessionId={sessionId}
               moves={moves}
+              changes={changes}
+              photos={photos}
               index={index}
               onSelect={select}
             />

@@ -2,19 +2,20 @@
 
 import { useMemo, useState } from "react";
 import { dayAndZone, MarginTime } from "@/components/change-log";
-import { ClassGlyph, classColor } from "@/components/class-glyph";
+import { ClassGlyph } from "@/components/class-glyph";
+import { OutlinedThumb } from "@/components/outlined-thumb";
 import { PanelHeading } from "@/components/panel-heading";
-import { formatClock, formatInterval, plural } from "@/lib/format";
+import { PickupLog } from "@/components/pickup-log";
+import { formatInterval, plural } from "@/lib/format";
 import {
   movePath,
   moveShare,
   moveSteps,
   movesPerClass,
   type Move,
-  type MoveEnd,
   type SessionMoves,
 } from "@/lib/moves";
-import { photoUrl } from "@/lib/params";
+import type { CountChange, PhotoRef } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
 /*
@@ -32,67 +33,6 @@ import { cn } from "@/lib/utils";
  * When the history has no moves run for the session, the tab says so rather
  * than "nothing moved".
  */
-
-/** A photo with the moved boxes outlined; decorative, the text says the same. */
-function MoveThumb({
-  end,
-  moves,
-  label,
-}: {
-  end: MoveEnd;
-  moves: Move[];
-  label: string;
-}) {
-  const [failed, setFailed] = useState(false);
-  const src = photoUrl(end.photo.photo_id, 640);
-  const side = label === "Before" ? "before" : "after";
-  return (
-    <span className="flex w-28 flex-col gap-1 @xl:w-32">
-      <span className="relative block overflow-hidden rounded-[2px] border border-rule bg-rule/40">
-        {src && !failed ? (
-          // eslint-disable-next-line @next/next/no-img-element -- served by our own relay, already resized
-          <img
-            src={src}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="block h-auto w-full"
-            onError={() => setFailed(true)}
-          />
-        ) : (
-          <span className="block aspect-[4/3]" />
-        )}
-        <svg
-          className="absolute inset-0 size-full"
-          viewBox="0 0 1 1"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          {moves.map((move, index) => {
-            const box = move[side].position;
-            return (
-              <rect
-                key={`${move.class_name}-${index}`}
-                x={box.left}
-                y={box.top}
-                width={box.right - box.left}
-                height={box.bottom - box.top}
-                fill="none"
-                stroke={classColor(move.class_name)}
-                strokeWidth={2.5}
-                strokeDasharray={side === "before" ? "3 2" : undefined}
-                vectorEffect="non-scaling-stroke"
-              />
-            );
-          })}
-        </svg>
-      </span>
-      <span className="font-readout text-[0.68rem] whitespace-nowrap text-graphite tabular">
-        {label} · {formatClock(end.photo.captured_at)}
-      </span>
-    </span>
-  );
-}
 
 /** How far it moved, as a thin bar of the photo's long side. */
 function DistanceBar({ distance }: { distance: number }) {
@@ -120,12 +60,19 @@ function capitalise(text: string): string {
 }
 
 export function MoveLog({
+  sessionId,
   moves,
+  changes,
+  photos,
   index,
   onSelect,
 }: {
+  sessionId: string;
   /** Null when the service could not give the moves. */
   moves: SessionMoves | null;
+  /** The session's confirmed count changes, for "lifted, then set down". */
+  changes: CountChange[];
+  photos: PhotoRef[];
   /** The photo on screen. */
   index: number;
   onSelect: (index: number) => void;
@@ -302,16 +249,25 @@ export function MoveLog({
                         aria-hidden="true"
                         className="flex shrink-0 items-center gap-2"
                       >
-                        <MoveThumb
-                          end={step.moves[0].before}
-                          moves={step.moves}
+                        <OutlinedThumb
+                          photoId={step.before.photo_id}
+                          capturedAt={step.before.captured_at}
                           label="Before"
+                          outlines={step.moves.map((m) => ({
+                            className: m.class_name,
+                            box: m.before.position,
+                            dashed: true,
+                          }))}
                         />
                         <span className="text-graphite">→</span>
-                        <MoveThumb
-                          end={step.moves[0].after}
-                          moves={step.moves}
+                        <OutlinedThumb
+                          photoId={step.after.photo_id}
+                          capturedAt={step.after.captured_at}
                           label="After"
+                          outlines={step.moves.map((m) => ({
+                            className: m.class_name,
+                            box: m.after.position,
+                          }))}
                         />
                       </span>
                     </button>
@@ -328,6 +284,13 @@ export function MoveLog({
           )}
         </>
       )}
+      <PickupLog
+        sessionId={sessionId}
+        changes={changes}
+        photos={photos}
+        index={index}
+        onSelect={onSelect}
+      />
     </section>
   );
 }
