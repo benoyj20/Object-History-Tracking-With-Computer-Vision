@@ -18,8 +18,8 @@ import {
 
 /*
  * Moves as the page reads them. The base is the recorded fixture: in the
- * demo's morning session the glass is moved from the back right to the front
- * left between photos 5 and 6 (indexes 4 and 5), with the camera still.
+ * demo's evening session the glass is moved from the back right to the front
+ * left between photos 4 and 5 (indexes 3 and 4), with the camera still.
  */
 
 function fixture(name: string): unknown {
@@ -59,8 +59,8 @@ test("the recorded fixture is the demo's one glass move", () => {
   assert.equal(recorded.status, "recorded");
   assert.equal(recorded.moves.length, 1);
   assert.equal(glass.class_name, "glass");
-  assert.equal(glass.before.photo_index, 4);
-  assert.equal(glass.after.photo_index, 5);
+  assert.equal(glass.before.photo_index, 3);
+  assert.equal(glass.after.photo_index, 4);
 });
 
 test("moves not recorded cannot list any", () => {

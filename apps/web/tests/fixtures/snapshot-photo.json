@@ -24,18 +24,6 @@
   },
   "objects": [
     {
-      "label": "glass 1",
-      "class_name": "glass",
-      "confidence": 0.84,
-      "box": {
-        "left": 0.096,
-        "top": 0.552,
-        "right": 0.189,
-        "bottom": 0.775
-      },
-      "region": "middle left"
-    },
-    {
       "label": "cup 1",
       "class_name": "cup",
       "confidence": 0.94,
@@ -82,6 +70,18 @@
         "bottom": 0.75
       },
       "region": "middle centre"
+    },
+    {
+      "label": "glass 1",
+      "class_name": "glass",
+      "confidence": 0.84,
+      "box": {
+        "left": 0.777,
+        "top": 0.194,
+        "right": 0.871,
+        "bottom": 0.417
+      },
+      "region": "top right"
     },
     {
       "label": "spoon 1",

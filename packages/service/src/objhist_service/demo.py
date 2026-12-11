@@ -11,11 +11,12 @@ moves (`class-count-v2`, ADR 0012), which lines the drawn photos up from the cou
 Two sessions on 2026-12-01 at UTC-05:00 (photos numbered from 1, as the web page shows them):
 
 - morning (10 photos, 09:00-09:54, 6 minutes apart): two cups, a plate, a glass, a fork and a
-  knife; one cup is taken away after photo 3, the glass is moved from the back right to the
-  front left after photo 5, a spoon is put down after photo 6, and the knife is taken away
-  after photo 8.
+  knife; one cup is taken away after photo 3, a spoon is put down after photo 6, and the knife
+  is taken away after photo 8. The landing page shows this session (apps/web/lib/landing-demo.ts),
+  so it must not change without regenerating that export.
 - evening (6 photos, 18:30-18:55, 5 minutes apart): a plate, a glass and a cup; a second cup
-  is put down after photo 3.
+  is put down after photo 3, and the glass is moved from the back right to the front left
+  after photo 4.
 """
 
 import argparse
@@ -75,11 +76,11 @@ DEMO_SESSIONS = (
             MORNING,
             ("cup-a", "plate", "glass", "fork", "knife"),
             ("cup-a", "plate", "glass", "fork", "knife"),
-            ("cup-a", "plate", "glass-moved", "fork", "knife"),
-            ("cup-a", "plate", "glass-moved", "fork", "knife", "spoon"),
-            ("cup-a", "plate", "glass-moved", "fork", "knife", "spoon"),
-            ("cup-a", "plate", "glass-moved", "fork", "spoon"),
-            ("cup-a", "plate", "glass-moved", "fork", "spoon"),
+            ("cup-a", "plate", "glass", "fork", "knife"),
+            ("cup-a", "plate", "glass", "fork", "knife", "spoon"),
+            ("cup-a", "plate", "glass", "fork", "knife", "spoon"),
+            ("cup-a", "plate", "glass", "fork", "spoon"),
+            ("cup-a", "plate", "glass", "fork", "spoon"),
         ),
     ),
     DemoSession(
@@ -91,8 +92,8 @@ DEMO_SESSIONS = (
             ("plate", "glass", "cup-a"),
             ("plate", "glass", "cup-a"),
             ("plate", "glass", "cup-a", "cup-c"),
-            ("plate", "glass", "cup-a", "cup-c"),
-            ("plate", "glass", "cup-a", "cup-c"),
+            ("plate", "glass-moved", "cup-a", "cup-c"),
+            ("plate", "glass-moved", "cup-a", "cup-c"),
         ),
     ),
 )

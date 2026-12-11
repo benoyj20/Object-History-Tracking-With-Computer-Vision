@@ -1,8 +1,9 @@
 """`GET /sessions/{id}/moves` and `GET /move-trails` over the synthetic demo history.
 
-Morning (10 photos, 6 minutes apart, numbered from 1): the glass is moved from the back right
-to the front left after photo 5, with nothing else moving. The camera does not move, so the
-old spot carried into photo 6 is where the glass stood in photo 5. The demo counts each
+Evening (6 photos, 5 minutes apart, numbered from 1): the glass is moved from the back right
+to the front left after photo 4, with nothing else moving. The camera does not move, so the
+old spot carried into photo 5 is where the glass stood in photo 4. Nothing moves in the
+morning. The demo counts each
 session twice; the moves run (`class-count-v2`) lines the drawn photos up from the counter's
 speckles.
 """
@@ -32,7 +33,7 @@ def _photo(session: str, number: int) -> str:
 
 
 def test_the_glass_move_is_listed_with_both_photos_and_boxes(client: TestClient) -> None:
-    response = client.get(f"/sessions/{MORNING}/moves")
+    response = client.get(f"/sessions/{EVENING}/moves")
 
     assert response.status_code == 200, response.text
     body = response.json()
@@ -40,14 +41,14 @@ def test_the_glass_move_is_listed_with_both_photos_and_boxes(client: TestClient)
     assert body["min_move_distance"] == 0.08
     (move,) = body["moves"]
     assert move["class_name"] == "glass"
-    assert move["before"]["photo"]["photo_id"] == _photo(MORNING, 5)
-    assert move["after"]["photo"]["photo_id"] == _photo(MORNING, 6)
-    assert (move["before"]["photo_index"], move["after"]["photo_index"]) == (4, 5)
+    assert move["before"]["photo"]["photo_id"] == _photo(EVENING, 4)
+    assert move["after"]["photo"]["photo_id"] == _photo(EVENING, 5)
+    assert (move["before"]["photo_index"], move["after"]["photo_index"]) == (3, 4)
     assert move["distance_long_sides"] > 0.5
 
 
 def test_move_boxes_are_the_snapshot_boxes(client: TestClient) -> None:
-    (move,) = client.get(f"/sessions/{MORNING}/moves").json()["moves"]
+    (move,) = client.get(f"/sessions/{EVENING}/moves").json()["moves"]
 
     for end in (move["before"], move["after"]):
         objects = client.get("/snapshot", params={"photo_id": end["photo"]["photo_id"]}).json()[
@@ -60,7 +61,7 @@ def test_move_boxes_are_the_snapshot_boxes(client: TestClient) -> None:
 
 
 def test_a_session_where_nothing_moved_has_no_moves(client: TestClient) -> None:
-    body = client.get(f"/sessions/{EVENING}/moves").json()
+    body = client.get(f"/sessions/{MORNING}/moves").json()
 
     assert body["status"] == "recorded"
     assert body["moves"] == []
@@ -82,10 +83,10 @@ def test_without_a_moves_run_moves_are_not_recorded(
         connection.execute("DELETE FROM class_move_events")
         connection.execute("DELETE FROM tracker_runs WHERE tracker_version = 'class-count-v2'")
     with service.client(history_path=history) as client:
-        body = client.get(f"/sessions/{MORNING}/moves").json()
+        body = client.get(f"/sessions/{EVENING}/moves").json()
 
     assert body == {
-        "session_id": MORNING,
+        "session_id": EVENING,
         "status": "not_recorded",
         "tracker_run_id": None,
         "min_move_distance": None,
@@ -94,9 +95,9 @@ def test_without_a_moves_run_moves_are_not_recorded(
 
 
 def test_trail_carries_the_old_spot_into_the_new_photo(client: TestClient) -> None:
-    (move,) = client.get(f"/sessions/{MORNING}/moves").json()["moves"]
+    (move,) = client.get(f"/sessions/{EVENING}/moves").json()["moves"]
 
-    response = client.get("/move-trails", params={"photo_id": _photo(MORNING, 6)})
+    response = client.get("/move-trails", params={"photo_id": _photo(EVENING, 5)})
 
     assert response.status_code == 200, response.text
     (trail,) = response.json()["trails"]
@@ -107,9 +108,9 @@ def test_trail_carries_the_old_spot_into_the_new_photo(client: TestClient) -> No
 
 
 def test_a_photo_no_move_arrived_in_has_no_trails(client: TestClient) -> None:
-    body = client.get("/move-trails", params={"photo_id": _photo(MORNING, 5)}).json()
+    body = client.get("/move-trails", params={"photo_id": _photo(EVENING, 4)}).json()
 
-    assert body["photo"]["photo_id"] == _photo(MORNING, 5)
+    assert body["photo"]["photo_id"] == _photo(EVENING, 4)
     assert body["trails"] == []
 
 
@@ -118,9 +119,9 @@ def test_trail_without_the_photo_file_is_not_drawn(
 ) -> None:
     photos = tmp_path / "sequences"
     shutil.copytree(demo.sequences_dir, photos)
-    (photos / _photo(MORNING, 5)).unlink()
+    (photos / _photo(EVENING, 4)).unlink()
     with service.client(sequences_dir=photos) as client:
-        (trail,) = client.get("/move-trails", params={"photo_id": _photo(MORNING, 6)}).json()[
+        (trail,) = client.get("/move-trails", params={"photo_id": _photo(EVENING, 5)}).json()[
             "trails"
         ]
 
