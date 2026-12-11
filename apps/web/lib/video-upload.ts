@@ -158,7 +158,7 @@ export function uploadSteps(
     },
     {
       key: "save",
-      label: "Write the session into the history",
+      label: "Write the session into the history and find what moved",
       state: state("saving"),
       detail: null,
     },
