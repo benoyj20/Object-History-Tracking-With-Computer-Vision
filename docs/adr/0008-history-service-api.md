@@ -1,6 +1,6 @@
 # 0008: History service API
 
-Date: 2026-12-08. Status: proposed (by Benoy; needs Justin's agreement).
+Date: 2026-12-08. Status: accepted (proposed by Benoy; agreed by Justin on 2026-12-11).
 
 ## Context
 

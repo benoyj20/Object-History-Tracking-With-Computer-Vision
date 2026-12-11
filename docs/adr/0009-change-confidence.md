@@ -1,7 +1,6 @@
 # 0009: Estimated confidence for class-count changes
 
-Date: 2026-12-09. Status: proposed (by Benoy; needs Justin's agreement, because the model
-lives in `packages/tracking`, which Justin leads).
+Date: 2026-12-09. Status: accepted (proposed by Benoy; agreed by Justin on 2026-12-11).
 
 ## Context
 
@@ -66,8 +65,7 @@ assistant show all of these the same way.
   equally likely whatever the count. Detector rates are pooled over classes, although forks are
   missed more often than cups.
 - Video sessions with a `motion.csv` use `count-prob-v1-motion`: the per-gap prior comes
-  from whether the picture moved, not from elapsed time (proposed in ADR 0010; needs
-  Justin's agreement).
+  from whether the picture moved, not from elapsed time (ADR 0010).
 - `count-prob-v1` must change version whenever the model or a default changes. Using these
   estimates to filter or score events needs a class-level matching rule agreed in the
   [evaluation protocol](../evaluation-protocol.md) first. They are not used that way now.

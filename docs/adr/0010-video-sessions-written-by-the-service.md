@@ -1,7 +1,6 @@
 # 0010: Video sessions written by the history service
 
-Date: 2026-12-09. Status: proposed (Benoy; needs Justin's agreement, since the service now
-writes the history his package owns).
+Date: 2026-12-09. Status: accepted (proposed by Benoy; agreed by Justin on 2026-12-11).
 
 ## Context
 
@@ -40,8 +39,8 @@ frames, many of them with a hand moving an object, and no EXIF capture times.
   time: the ceiling (0.5) when the picture moved before the later frame, the floor (0.001)
   when it stayed still. Video frames are seconds apart, so the time prior put every change
   at the floor and scored real changes about 1% likely. This is `count-prob-v1-motion`;
-  photo sessions keep `count-prob-v1`. It changes Justin's model in `packages/tracking` and
-  needs his agreement.
+  photo sessions keep `count-prob-v1`. It changes Justin's model in `packages/tracking`;
+  agreed with this record.
 - **One job at a time**, kept in memory; uploads arrive as the raw request body (no multipart
   dependency), up to 4 GiB, through a web route that streams instead of buffering.
 

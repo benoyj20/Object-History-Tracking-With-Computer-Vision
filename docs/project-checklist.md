@@ -309,7 +309,7 @@ the edge cases above.
   synthetic demo service only, at 1440x900 and 390x844 with reduced motion; not yet seen on a
   real session (portrait video frames are capped at 78% of the viewport height) or with the
   service stopped.
-- [x] Video sessions (2026-12-09, ADR 0010, proposed): upload a phone video on `/app` and the
+- [x] Video sessions (2026-12-09, ADR 0010, accepted 2026-12-11): upload a phone video on `/app` and the
   service turns it into a session: still frames every half second
   (`objhist_detection.video_frames`, with `motion.csv`; change confidence then uses the
   motion prior `count-prob-v1-motion`), the served detector, a history backup, import and
@@ -318,7 +318,7 @@ the edge cases above.
   one real end-to-end run (GPU detector) on a copy of the history with a synthetic 20 s video,
   and a browser check of the panel at 1440x900 and 390x844. Not yet tried on a real phone
   recording.
-- [x] Session names (2026-12-10, ADR 0011, proposed; needs Justin's review): name a session
+- [x] Session names (2026-12-10, ADR 0011, accepted 2026-12-11): name a session
   when uploading a video or rename it from the session bar; names live in the service's
   `session-names.json`, not the history (`PUT /sessions/{id}/name`, `name` on `/sessions`).
   The upload form asks when recording started only when the video has no time of its own
