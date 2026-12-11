@@ -135,7 +135,7 @@ function MomentComparison({
         : movesBetween(recorded, diff.earlier, diff.later),
     [recorded, diff.earlier, diff.later],
   );
-  const summary = summaryText(diff, rangeMoves?.length ?? null);
+  const summary = summaryText(diff, rangeMoves);
 
   /** Stops "To" following the page, so showing a photo keeps this comparison. */
   const pinTo = () => {
@@ -274,7 +274,10 @@ function MomentComparison({
  * "2 counts differ, 3 changes listed, 1 move.", for the status line and
  * dialog; moves are left out when they were not recorded or not loaded.
  */
-function summaryText(diff: Diff, moveCount: number | null): string {
+function summaryText(
+  diff: Diff,
+  rangeMoves: ReturnType<typeof movesBetween> | null,
+): string {
   const differing = diff.changed.filter((d) => d.delta !== 0).length;
   const counts =
     differing === 0
@@ -286,12 +289,12 @@ function summaryText(diff: Diff, moveCount: number | null): string {
     diff.changes.length === 1
       ? "1 change listed"
       : `${diff.changes.length} changes listed`;
-  const moved =
-    moveCount === null
-      ? ""
-      : moveCount === 1
-        ? ", 1 move"
-        : `, ${moveCount} moves`;
+  let moved = "";
+  if (rangeMoves !== null) {
+    const within = rangeMoves.filter((m) => m.fit === "within").length;
+    const partly = rangeMoves.length - within;
+    moved = `, ${within === 1 ? "1 move" : `${within} moves`}${partly > 0 ? ` (and ${partly} that may lie partly outside)` : ""}`;
+  }
   return `${counts}, ${listed}${moved}.`;
 }
 
@@ -444,10 +447,18 @@ function RangeMoves({
     () => (found === null ? [] : moveSteps(found.map((m) => m.move))),
     [found],
   );
+  // Counted only when they surely happened between the two photos; the
+  // ones that straddle an end are counted apart, and each says why.
   const perClass = useMemo(
-    () => (found === null ? [] : movesPerClass(found.map((m) => m.move))),
+    () =>
+      found === null
+        ? []
+        : movesPerClass(
+            found.filter((m) => m.fit === "within").map((m) => m.move),
+          ),
     [found],
   );
+  const partly = (found ?? []).filter((m) => m.fit !== "within").length;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
@@ -471,15 +482,18 @@ function RangeMoves({
       ) : (
         <>
           <p className="break-words text-sm text-ink tabular">
-            Moved:{" "}
-            {perClass
-              .map(({ className, count }) =>
-                count === 1
-                  ? `${className} once`
-                  : `${className} ${count} times`,
-              )
-              .join(", ")}
-            .
+            {perClass.length > 0
+              ? `Moved: ${perClass
+                  .map(({ className, count }) =>
+                    count === 1
+                      ? `${className} once`
+                      : `${className} ${count} times`,
+                  )
+                  .join(", ")}.`
+              : "No move happened entirely between these photos."}
+            {partly > 0
+              ? ` ${partly === 1 ? "1 more move" : `${partly} more moves`} may lie partly outside them; the steps below say which.`
+              : ""}
           </p>
           <details className="group rounded-[3px] border border-rule bg-surface">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 px-3 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">

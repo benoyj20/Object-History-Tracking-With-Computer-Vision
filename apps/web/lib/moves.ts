@@ -286,6 +286,29 @@ export function standingPoint(box: {
   return { x: (box.left + box.right) / 2, y: box.bottom };
 }
 
+/**
+ * The old spot of a trail, when it can be drawn on a counter built from this
+ * photo's boxes: lined up, its standing point inside the photo's view (it
+ * would otherwise be pinned to the counter's edge), and the box it arrived
+ * as is in `objects` with its class. Null otherwise.
+ */
+export function trailOnCounter(
+  trail: MoveTrail,
+  objects: readonly { class_name: string }[],
+): Box | null {
+  const box = trail.from_box;
+  if (box === null) return null;
+  if (objects[trail.move.after.box]?.class_name !== trail.move.class_name)
+    return null;
+  const { x, y } = standingPoint(box);
+  return x < 0 || x > 1 || y < 0 || y > 1 ? null : box;
+}
+
+/** Identifies a move among a photo's moves and trails. */
+export function moveKey(move: Move): string {
+  return `${move.class_name}|${move.before.photo.photo_id}|${move.before.box}|${move.after.box}`;
+}
+
 /** A gentle arc from `from` to `to`, bowed to the left of travel, in the units given. */
 export function arcPath(
   from: { x: number; y: number },

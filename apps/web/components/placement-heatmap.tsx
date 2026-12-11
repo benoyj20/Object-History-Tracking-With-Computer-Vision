@@ -225,13 +225,21 @@ function HeatmapView({
   );
   const [showMoves, setShowMoves] = useState(true);
   const recorded = moves?.status === "recorded" ? moves.moves : null;
+  // Arrows only in the first photo's frame: without camera correction each
+  // end would be where its own photo saw it, and a camera that moved between
+  // the two would turn the arrow.
   const traced = useMemo(
     () =>
-      recorded === null || shown === undefined
+      recorded === null || shown === undefined || !framing.aligned
         ? null
         : framedMoves(framing, recorded, shown),
     [framing, recorded, shown],
   );
+  const classMoves =
+    recorded === null || shown === undefined
+      ? null
+      : recorded.filter((move) => move.class_name === shown).length;
+  const drawable = showMoves && traced !== null && traced.paths.length > 0;
   const leftOut = describeLeftOut(framing);
   const filterId = `${idPrefix}-blur`;
   const pickerLabel = `${idPrefix}-classes`;
@@ -268,7 +276,7 @@ function HeatmapView({
         </div>
       ) : null}
 
-      {traced !== null && traced.paths.length + traced.leftOut > 0 ? (
+      {traced !== null && traced.paths.length > 0 ? (
         <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
           <input
             type="checkbox"
@@ -321,7 +329,7 @@ function HeatmapView({
             </g>
           </svg>
         ) : null}
-        {showMoves && traced !== null && traced.paths.length > 0 && shown ? (
+        {drawable && shown ? (
           <svg
             className="absolute inset-0 size-full"
             viewBox={`0 0 ${frameWidth} 100`}
@@ -396,7 +404,13 @@ function HeatmapView({
           </p>
         )}
         {shown !== undefined ? (
-          <MovesNote moves={moves} traced={traced} className={shown} />
+          <MovesNote
+            moves={moves}
+            count={classMoves}
+            traced={traced}
+            shown={showMoves}
+            className={shown}
+          />
         ) : null}
         {leftOut.map((note) => (
           <p key={note} className="text-graphite">
@@ -417,35 +431,46 @@ function HeatmapView({
 /** What the drawn moves are, or why none are drawn, in words. */
 function MovesNote({
   moves,
+  count,
   traced,
+  shown,
   className,
 }: {
   moves: SessionMoves | null;
+  /** The class's recorded moves; null when not recorded or not loaded. */
+  count: number | null;
+  /** The moves in the first photo's frame; null without camera correction. */
   traced: ReturnType<typeof framedMoves> | null;
+  /** Whether the arrows are switched on. */
+  shown: boolean;
   className: string;
 }) {
-  if (moves === null || traced === null) {
+  if (moves === null || count === null) {
     return moves?.status === "not_recorded" ? (
       <p className="text-graphite">Moves were not recorded for this session.</p>
     ) : null;
   }
-  const total = traced.paths.length + traced.leftOut;
-  if (total === 0)
+  if (count === 0)
     return (
       <p className="text-graphite">
         No {className} move was recorded between photos that could be lined up.
       </p>
     );
-  const times = total === 1 ? "once" : `${total} times`;
-  const drawn =
-    traced.leftOut === 0
-      ? total === 1
+  const moved = `${classPlural(className).replace(/^./, (c) => c.toUpperCase())} moved ${count === 1 ? "once" : `${count} times`}.`;
+  let drawn: string;
+  if (traced === null)
+    drawn =
+      "Correct for camera movement to draw where: an arrow needs both of its photos in one frame.";
+  else if (traced.paths.length === 0)
+    drawn =
+      "None can be drawn: a photo at one end of each could not be placed in this frame.";
+  else if (!shown) drawn = "Their arrows are switched off.";
+  else if (traced.leftOut > 0)
+    drawn = `${traced.paths.length} of them are drawn; ${traced.leftOut} ${traced.leftOut === 1 ? "is" : "are"} not, because a photo at one end could not be placed in this frame.`;
+  else
+    drawn =
+      count === 1
         ? "The arrow runs from where it stood to where it went."
-        : "Each arrow runs from where one stood to where it went."
-      : `${traced.paths.length} of them are drawn; ${traced.leftOut} ${traced.leftOut === 1 ? "is" : "are"} not, because a photo at one end could not be placed in this frame.`;
-  return (
-    <p>
-      {`${classPlural(className).replace(/^./, (c) => c.toUpperCase())} moved ${times}. ${drawn}`}
-    </p>
-  );
+        : "Each arrow runs from where one stood to where it went.";
+  return <p>{`${moved} ${drawn}`}</p>;
 }

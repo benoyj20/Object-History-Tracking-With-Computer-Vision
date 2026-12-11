@@ -196,6 +196,13 @@ test("moves are counted per class, most first, then shortened", () => {
   );
 });
 
+test("one class left over is singular", () => {
+  assert.equal(
+    movesSentence(movesOf("spoon", "spoon", "knife", "cup", "fork"), 3),
+    "5 moves recorded: spoons 2 times, a cup once, a fork once and 1 more class.",
+  );
+});
+
 test("no recorded move is not presented as nothing moving", () => {
   assert.equal(
     movesSentence(movesOf()),

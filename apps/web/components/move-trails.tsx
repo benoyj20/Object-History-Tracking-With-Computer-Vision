@@ -5,12 +5,14 @@ import { classColor } from "@/components/class-glyph";
 import { formatInterval } from "@/lib/format";
 import {
   arcPath,
+  moveKey,
   moveShare,
   movesInto,
   moveTrailsSchema,
   moveTrailsUrl,
   regionOf,
   standingPoint,
+  trailOnCounter,
   type Move,
   type MoveTrail,
 } from "@/lib/moves";
@@ -205,11 +207,16 @@ export function MoveTrailsOverlay({
   );
 }
 
-/** The moves into this photo in words, for the caption under it. */
+/**
+ * The moves into this photo in words, for the caption under it. On the 3D
+ * counter, pass the photo's boxes as `counter`: a trail it cannot draw there
+ * (lib/moves.ts `trailOnCounter`) is then said to be not drawn.
+ */
 export function moveCaption(
   arrived: Move[],
   trails: MoveTrail[] | null,
   ready: boolean,
+  counter: readonly { class_name: string }[] | null = null,
 ): string | null {
   if (arrived.length === 0) return null;
   const byMove = new Map(
@@ -219,7 +226,12 @@ export function moveCaption(
     const trail = byMove.get(moveKey(move));
     const from = regionOf(move.before.position);
     const base = `the ${move.class_name} from the ${from} of photo ${move.before.photo_index + 1} (${moveShare(move.distance_long_sides)} of the photo away)`;
-    if (!ready || trail?.from_box) return base;
+    if (!ready) return base;
+    if (trail?.from_box) {
+      if (counter === null || trailOnCounter(trail, counter) !== null)
+        return base;
+      return `${base}; where it stood is outside this photo's view, so it is not drawn`;
+    }
     if (trails === null)
       return `${base}; where it stood could not be loaded, so it is not drawn`;
     if (trail?.lined_up === "photo_unavailable")
@@ -228,8 +240,4 @@ export function moveCaption(
   });
   const first = arrived[0];
   return `Moved here ${formatInterval(first.before.photo.captured_at, first.after.photo.captured_at)}: ${parts.join("; ")}.`;
-}
-
-function moveKey(move: Move): string {
-  return `${move.class_name}|${move.before.photo.photo_id}|${move.before.box}|${move.after.box}`;
 }

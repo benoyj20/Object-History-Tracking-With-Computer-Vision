@@ -94,8 +94,8 @@ export function PhotoObjects({
                         {item.region}
                       </span>
                     </span>
-                    {(moveNotes.get(index) ?? []).map((note) => (
-                      <span key={note} className="text-xs text-ink">
+                    {(moveNotes.get(index) ?? []).map((note, i) => (
+                      <span key={`${i}-${note}`} className="text-xs text-ink">
                         <span aria-hidden="true">↝ </span>
                         {note}
                       </span>

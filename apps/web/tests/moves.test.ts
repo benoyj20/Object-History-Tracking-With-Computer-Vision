@@ -15,6 +15,7 @@ import {
   regionOf,
   sessionMovesSchema,
   standingPoint,
+  trailOnCounter,
   type Move,
 } from "../lib/moves";
 
@@ -225,4 +226,34 @@ test("boxMoveNotes tells a box where it came from and where it goes", () => {
     [[before.box, ["Moves to the middle left by photo 5"]]],
   );
   assert.equal(boxMoveNotes(recorded.moves, "elsewhere.jpg").size, 0);
+});
+
+test("trailOnCounter draws only a lined-up old spot inside the view", () => {
+  const [trail] = trails.trails;
+  const objects = Array.from({ length: trail.move.after.box + 1 }, (_, i) => ({
+    class_name: i === trail.move.after.box ? "glass" : "cup",
+  }));
+
+  assert.deepEqual(trailOnCounter(trail, objects), trail.from_box);
+  assert.equal(trailOnCounter({ ...trail, from_box: null }, objects), null);
+  // Standing beyond the photo's left edge: drawing it would pin it to the counter's edge.
+  assert.equal(
+    trailOnCounter(
+      {
+        ...trail,
+        from_box: { left: -0.4, top: 0.2, right: -0.2, bottom: 0.5 },
+      },
+      objects,
+    ),
+    null,
+  );
+  // The box it arrived as is not in this photo's list, or is another class.
+  assert.equal(trailOnCounter(trail, []), null);
+  assert.equal(
+    trailOnCounter(
+      trail,
+      objects.map(() => ({ class_name: "cup" })),
+    ),
+    null,
+  );
 });

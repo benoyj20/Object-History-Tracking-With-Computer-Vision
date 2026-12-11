@@ -162,8 +162,9 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   `feature/moves-on-website`): a Moves tab and, on the photo a move arrived in, its old spot and
   an arrow, drawn only when the two photos line up. The Compare tab lists the moves between any
   two photos, marking those that may lie partly outside them; the session summary counts them by
-  class; In photo tells a moved box where it came from or goes; and Where draws a class's moves
-  over its density, leaving out (and counting) moves whose photos are not in the drawn frame.
+  class; In photo tells a moved box where it came from or goes; Where draws a class's moves over
+  its density with camera correction on, leaving out (and counting) moves whose photos are not in
+  that frame; and the 3D counter draws the old spot and an arc when it lies in view.
   Uploaded videos record moves too. Browser
   check on the synthetic demo at 1440x900 and 390x844, and on the real history by reading the
   page (no screenshots of real photos).

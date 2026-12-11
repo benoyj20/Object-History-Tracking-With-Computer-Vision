@@ -13,7 +13,7 @@ import {
   wrapDeg,
   type PlacedObject,
 } from "@/lib/reconstruction";
-import type { MoveTrail } from "@/lib/moves";
+import { trailOnCounter, type MoveTrail } from "@/lib/moves";
 import type { CountChange, PhotoRef, SnapshotObject } from "@/lib/schemas";
 import { sessionSnapshotCache } from "@/lib/snapshot-cache";
 import {
@@ -666,19 +666,14 @@ export function Counter3D({
     });
   }, [goneReady, loaded, goneList, image]);
 
-  // Moves into this photo that can be drawn honestly: lined up, the old spot
-  // inside the photo's view (placing it would otherwise pin it to the
-  // counter's edge), and the box it arrived as still in this photo's list.
+  // Moves into this photo that can be drawn honestly (lib/moves.ts
+  // `trailOnCounter`); the caption under the stage says which are not.
   const trails = useMemo<TrailEntry[]>(
     () =>
       (trailList ?? []).flatMap((trail) => {
-        const box = trail.from_box;
+        const box = trailOnCounter(trail, objects);
+        if (box === null) return [];
         const now = objects[trail.move.after.box];
-        if (box === null || now?.class_name !== trail.move.class_name)
-          return [];
-        const centreX = (box.left + box.right) / 2;
-        if (centreX < 0 || centreX > 1 || box.bottom < 0 || box.bottom > 1)
-          return [];
         return [
           {
             key: `${trail.move.before.photo.photo_id}:${trail.move.before.box}→${trail.move.after.box}`,

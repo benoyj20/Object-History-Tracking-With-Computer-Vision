@@ -124,9 +124,16 @@ export function SnapshotStage({
     (move) => move.before.photo.photo_id === before?.photo_id,
   );
   const movesText =
-    mode === "detections" || mode === "3d"
+    mode === "detections"
       ? moveCaption(moved.arrived, moved.trails, moved.ready)
-      : null;
+      : mode === "3d"
+        ? moveCaption(
+            moved.arrived,
+            moved.trails,
+            moved.ready,
+            snapshot.objects,
+          )
+        : null;
   const beforeSrc = before ? photoUrl(before.photo_id, 1280) : null;
   const canCompare =
     mode === "detections" && image.available && beforeSrc !== null;

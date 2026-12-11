@@ -139,7 +139,10 @@ export function movesSentence(
         : `${classPlural(className)} ${count} times`,
     );
   const rest = perClass.length - listed.length;
-  const items = rest > 0 ? [...listed, `${rest} more classes`] : listed;
+  const items =
+    rest > 0
+      ? [...listed, rest === 1 ? "1 more class" : `${rest} more classes`]
+      : listed;
   const total =
     moves.moves.length === 1 ? "1 move" : `${moves.moves.length} moves`;
   return `${total} recorded: ${joinAnd(items)}.`;
