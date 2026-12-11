@@ -1,6 +1,7 @@
 import { changeLog, type LogEntry } from "./change-log";
 import { classPlural, countOf, formatClock, formatInterval } from "./format";
 import { oneDay } from "./moment-diff";
+import { movesPerClass, type SessionMoves } from "./moves";
 import type { PhotoRef } from "./schemas";
 import type { Lane } from "./timeline";
 
@@ -20,6 +21,8 @@ import type { Lane } from "./timeline";
 
 /** How many changes the digest names before saying "and N more". */
 export const DIGEST_MAX_LISTED_CHANGES = 5;
+/** How many classes the moves sentence names before saying "and N more classes". */
+export const DIGEST_MAX_LISTED_MOVE_CLASSES = 3;
 
 /** "a cup", "an egg", "2 cups". */
 function amountOf(count: number, className: string): string {
@@ -79,7 +82,8 @@ function changesSentence(
   short: boolean,
   maxListed: number,
 ): string {
-  if (entries.length === 0) return "Nothing changed after the first photo.";
+  if (entries.length === 0)
+    return "No confirmed count changed after the first photo.";
   const listed = entries
     .slice(0, maxListed)
     .map((entry) => `${changePhrase(entry)} (${spanText(entry, short)})`);
@@ -111,4 +115,32 @@ export function sessionDigest(
     }
   }
   return sentences;
+}
+
+/**
+ * The session's moves in one sentence, by class ("spoons 11 times"), never
+ * as one object's travels. Null when the moves could not be loaded: the
+ * digest then says nothing about them rather than guess.
+ */
+export function movesSentence(
+  moves: SessionMoves | null,
+  maxClasses: number = DIGEST_MAX_LISTED_MOVE_CLASSES,
+): string | null {
+  if (moves === null) return null;
+  if (moves.status === "not_recorded") return "Moves were not recorded.";
+  if (moves.moves.length === 0)
+    return "No move was recorded between photos that could be lined up.";
+  const perClass = movesPerClass(moves.moves);
+  const listed = perClass
+    .slice(0, maxClasses)
+    .map(({ className, count }) =>
+      count === 1
+        ? amountOf(1, className) + (moves.moves.length === 1 ? "" : " once")
+        : `${classPlural(className)} ${count} times`,
+    );
+  const rest = perClass.length - listed.length;
+  const items = rest > 0 ? [...listed, `${rest} more classes`] : listed;
+  const total =
+    moves.moves.length === 1 ? "1 move" : `${moves.moves.length} moves`;
+  return `${total} recorded: ${joinAnd(items)}.`;
 }

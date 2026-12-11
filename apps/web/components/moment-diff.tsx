@@ -5,7 +5,7 @@ import { ClassGlyph } from "@/components/class-glyph";
 import { ComparePhotosDialog } from "@/components/compare-dialog";
 import { DisclosureMark } from "@/components/marks";
 import { PanelHeading, PanelSubheading } from "@/components/panel-heading";
-import { sessionDigest } from "@/lib/digest";
+import { movesSentence, sessionDigest } from "@/lib/digest";
 import { formatInterval } from "@/lib/format";
 import {
   movePath,
@@ -78,7 +78,11 @@ export function MomentDiff({
   onSelect,
   moves,
 }: MomentDiffProps) {
-  const digest = useMemo(() => sessionDigest(photos, lanes), [photos, lanes]);
+  const digest = useMemo(() => {
+    const moved = photos.length > 1 ? movesSentence(moves) : null;
+    const sentences = sessionDigest(photos, lanes);
+    return moved === null ? sentences : [...sentences, moved];
+  }, [photos, lanes, moves]);
   return (
     <section
       aria-labelledby="digest-heading"

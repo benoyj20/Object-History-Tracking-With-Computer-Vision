@@ -310,7 +310,7 @@ export function ChangeLog({
       </ol>
       {entries.length === 0 ? (
         <p className="text-sm text-graphite">
-          Nothing changed after the first photo.
+          No confirmed count changed after the first photo.
         </p>
       ) : null}
     </section>
