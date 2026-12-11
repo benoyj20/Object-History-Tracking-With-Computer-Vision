@@ -637,20 +637,27 @@ const SIDE_PANEL: Instrument[] = [
   },
   {
     ch: 7,
+    zone: "Tab · Moves",
+    title: "Moves",
+    body: "Where things went: each move between its two photos, and on the photo a ghost of the old spot with an arrow to the new one, drawn only when the camera can be lined up. Things lifted and set down again are paired too.",
+    art: <MovesArt />,
+  },
+  {
+    ch: 8,
     zone: "Tab · Compare",
     title: "Compare",
     body: "A summary of the session, and any two moments compared, like a diff of the counter.",
     art: <CompareArt />,
   },
   {
-    ch: 8,
+    ch: 9,
     zone: "Tab · Detector",
     title: "Detector",
     body: "Every photo where the detector’s count differs from the count the history kept, listed for you and never turned into a change.",
     art: <DetectorArt />,
   },
   {
-    ch: 9,
+    ch: 10,
     zone: "Tab · Where",
     title: "Where",
     body: "Where each kind of thing sat across the session, as a heat map over the first photo.",
@@ -679,7 +686,8 @@ export function ConsoleIndex() {
               style={revealDelay(160)}
             >
               The photo with the detector’s boxes, one transport under it, and
-              six instruments beside it. Each one below is drawn from the demo
+              seven instruments beside it. Each one below is drawn from the demo
+              morning, except Moves, which is a schematic: nothing moves that
               morning.
             </p>
             <Link
@@ -712,7 +720,7 @@ export function ConsoleIndex() {
         />
         <InstrumentGroup
           id="tools-panel"
-          label="Side panel · six tabs"
+          label="Side panel · seven tabs"
           items={SIDE_PANEL}
           className="md:grid-cols-2 xl:grid-cols-3"
           delayStart={300}
@@ -804,7 +812,7 @@ function InstrumentGroup({
 
 const MAP_PHOTO = { x: 46, y: 88, w: 336, h: 252 };
 const MAP_TRACK = { x0: 56, x1: 404, y: 374 };
-const MAP_TABS = { x0: 436, y: 64, w: 29, step: 30.8, h: 26 };
+const MAP_TABS = { x0: 436, y: 64, w: 25, step: 27.2, h: 26 };
 
 const trackX = (index: number) =>
   MAP_TRACK.x0 +
@@ -829,7 +837,7 @@ function ConsoleMap() {
       viewBox="0 0 640 420"
       className="block h-auto w-full"
       role="img"
-      aria-label="Schematic of the console: the session bar across the top, the photo with its boxes, the transport under it, and a side panel with six tabs."
+      aria-label="Schematic of the console: the session bar across the top, the photo with its boxes, the transport under it, and a side panel with seven tabs."
     >
       {/* Panel body behind its tabs. */}
       <rect
@@ -1252,6 +1260,53 @@ function ChangeLogArt() {
         );
       })}
     </ul>
+  );
+}
+
+/** A schematic of a move on the photo: the old spot dashed, an arc to the new. */
+function MovesArt() {
+  return (
+    <svg viewBox="0 0 220 96" className="block h-24 w-full max-w-[16rem]">
+      <rect
+        x="150"
+        y="14"
+        width="34"
+        height="46"
+        rx="4"
+        fill="none"
+        stroke="var(--class-glass)"
+        strokeWidth="2"
+        strokeDasharray="6 4"
+      />
+      <path
+        d="M167 60 Q 110 92 52 74"
+        fill="none"
+        stroke="var(--class-glass)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M58 68 L50 74 L59 79"
+        fill="none"
+        stroke="var(--class-glass)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="30"
+        y="28"
+        width="34"
+        height="46"
+        rx="4"
+        fill="none"
+        stroke="var(--class-glass)"
+        strokeWidth="2.5"
+      />
+      <text x="30" y="20" className="fill-graphite font-readout text-[10px]">
+        ↝ glass moved
+      </text>
+    </svg>
   );
 }
 

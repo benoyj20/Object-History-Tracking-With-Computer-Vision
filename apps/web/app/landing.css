@@ -22,7 +22,8 @@
 .instruments:has(.instrument[data-ch="6"]:hover) .imap-zone[data-zone="6"],
 .instruments:has(.instrument[data-ch="7"]:hover) .imap-zone[data-zone="7"],
 .instruments:has(.instrument[data-ch="8"]:hover) .imap-zone[data-zone="8"],
-.instruments:has(.instrument[data-ch="9"]:hover) .imap-zone[data-zone="9"] {
+.instruments:has(.instrument[data-ch="9"]:hover) .imap-zone[data-zone="9"],
+.instruments:has(.instrument[data-ch="10"]:hover) .imap-zone[data-zone="10"] {
   fill: oklch(0.86 0.12 208 / 0.14);
   stroke: var(--signal);
   stroke-width: 2;
