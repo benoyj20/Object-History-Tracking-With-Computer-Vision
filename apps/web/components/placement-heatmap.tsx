@@ -9,10 +9,13 @@ import {
   describeLeftOut,
   describePlacement,
   framePhotos,
+  framedMoves,
   gridFor,
   placementSummary,
   type DensityMode,
 } from "@/lib/heatmap";
+import { classPlural } from "@/lib/format";
+import { arcPath, type SessionMoves } from "@/lib/moves";
 import { photoUrl } from "@/lib/params";
 import { problemSchema, type PhotoRef } from "@/lib/schemas";
 import {
@@ -28,8 +31,10 @@ import { cn } from "@/lib/utils";
  * tab, which mounts it the first time the tab is opened, so the boxes are
  * fetched only then. "Correct for camera movement" asks the service
  * to map every photo's boxes into the first photo's frame; photos it could
- * not align are left out and said so. The drawing is aria-hidden; the
- * sentence under it says the same in words.
+ * not align are left out and said so. The class's recorded moves can be
+ * drawn over it, each from where the object stood to where it went, in the
+ * same frame. The drawing is aria-hidden; the sentences under it say the
+ * same in words.
  */
 
 type Loaded =
@@ -37,6 +42,8 @@ type Loaded =
 
 /** Cells fainter than this are not drawn, so the photo shows through. */
 const MIN_DRAWN_DENSITY = 0.03;
+/** Arrows after this many draw together, so a busy class does not take long. */
+const MAX_STAGGERED_MOVES = 6;
 /** The densest cell's opacity; below 1 so the photo stays readable under it. */
 const MAX_FILL_OPACITY = 0.8;
 
@@ -54,6 +61,8 @@ export interface PlacementHeatmapProps {
   showImage?: boolean;
   /** `areas` accumulates box footprints, `centres` box centres. */
   mode?: DensityMode;
+  /** The session's recorded moves; null when they could not be loaded. */
+  moves?: SessionMoves | null;
   className?: string;
 }
 
@@ -62,6 +71,7 @@ export function PlacementHeatmap({
   firstPhoto,
   showImage = true,
   mode = "areas",
+  moves = null,
   className,
 }: PlacementHeatmapProps) {
   const [aligned, setAligned] = useState(false);
@@ -166,6 +176,7 @@ export function PlacementHeatmap({
             }
             onImageError={() => setImageFailed(true)}
             mode={mode}
+            moves={moves}
             picked={picked}
             onPick={setPicked}
             idPrefix={ids}
@@ -182,6 +193,7 @@ function HeatmapView({
   imageSrc,
   onImageError,
   mode,
+  moves,
   picked,
   onPick,
   idPrefix,
@@ -191,6 +203,7 @@ function HeatmapView({
   imageSrc: string | null;
   onImageError: () => void;
   mode: DensityMode;
+  moves: SessionMoves | null;
   picked: string | null;
   onPick: (className: string) => void;
   idPrefix: string;
@@ -210,9 +223,21 @@ function HeatmapView({
       shown === undefined ? null : classDensity(framing, shown, grid, mode),
     [framing, shown, grid, mode],
   );
+  const [showMoves, setShowMoves] = useState(true);
+  const recorded = moves?.status === "recorded" ? moves.moves : null;
+  const traced = useMemo(
+    () =>
+      recorded === null || shown === undefined
+        ? null
+        : framedMoves(framing, recorded, shown),
+    [framing, recorded, shown],
+  );
   const leftOut = describeLeftOut(framing);
   const filterId = `${idPrefix}-blur`;
   const pickerLabel = `${idPrefix}-classes`;
+  const markerId = `${idPrefix}-move-head`;
+  // Arrows are drawn in a frame of the photo's shape, so they keep their angles.
+  const frameWidth = 100 * aspect;
 
   return (
     <div className="flex flex-col gap-3">
@@ -241,6 +266,18 @@ function HeatmapView({
             </button>
           ))}
         </div>
+      ) : null}
+
+      {traced !== null && traced.paths.length + traced.leftOut > 0 ? (
+        <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            className="size-5 accent-[var(--ink)]"
+            checked={showMoves}
+            onChange={(event) => setShowMoves(event.target.checked)}
+          />
+          Draw where {shown === undefined ? "it" : classPlural(shown)} moved
+        </label>
       ) : null}
 
       <div
@@ -284,6 +321,68 @@ function HeatmapView({
             </g>
           </svg>
         ) : null}
+        {showMoves && traced !== null && traced.paths.length > 0 && shown ? (
+          <svg
+            className="absolute inset-0 size-full"
+            viewBox={`0 0 ${frameWidth} 100`}
+            preserveAspectRatio="none"
+          >
+            <defs>
+              <marker
+                id={markerId}
+                viewBox="0 0 10 10"
+                refX="7"
+                refY="5"
+                markerWidth="5"
+                markerHeight="5"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 0 L 10 5 L 0 10 z" fill={classColor(shown)} />
+              </marker>
+            </defs>
+            {traced.paths.map((path, order) => {
+              const d = arcPath(
+                { x: path.from.x * frameWidth, y: path.from.y * 100 },
+                { x: path.to.x * frameWidth, y: path.to.y * 100 },
+              );
+              return (
+                <g
+                  key={path.key}
+                  className="move-trail"
+                  // Staggered like the photo's trails, but never for long.
+                  style={{ "--order": Math.min(order, MAX_STAGGERED_MOVES) }}
+                >
+                  <path
+                    d={d}
+                    className="move-arrow-halo"
+                    fill="none"
+                    strokeWidth={5}
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d={d}
+                    className="move-arrow"
+                    pathLength={1}
+                    fill="none"
+                    stroke={classColor(shown)}
+                    strokeWidth={2.5}
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                    markerEnd={`url(#${markerId})`}
+                  />
+                  <circle
+                    className="move-origin"
+                    cx={path.from.x * frameWidth}
+                    cy={path.from.y * 100}
+                    r={1}
+                    fill={classColor(shown)}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-1 text-sm text-ink" aria-live="polite">
@@ -296,6 +395,9 @@ function HeatmapView({
               : "The detector found no objects in these photos."}
           </p>
         )}
+        {shown !== undefined ? (
+          <MovesNote moves={moves} traced={traced} className={shown} />
+        ) : null}
         {leftOut.map((note) => (
           <p key={note} className="text-graphite">
             {note}
@@ -309,5 +411,41 @@ function HeatmapView({
         </p>
       </div>
     </div>
+  );
+}
+
+/** What the drawn moves are, or why none are drawn, in words. */
+function MovesNote({
+  moves,
+  traced,
+  className,
+}: {
+  moves: SessionMoves | null;
+  traced: ReturnType<typeof framedMoves> | null;
+  className: string;
+}) {
+  if (moves === null || traced === null) {
+    return moves?.status === "not_recorded" ? (
+      <p className="text-graphite">Moves were not recorded for this session.</p>
+    ) : null;
+  }
+  const total = traced.paths.length + traced.leftOut;
+  if (total === 0)
+    return (
+      <p className="text-graphite">
+        No {className} move was recorded between photos that could be lined up.
+      </p>
+    );
+  const times = total === 1 ? "once" : `${total} times`;
+  const drawn =
+    traced.leftOut === 0
+      ? total === 1
+        ? "The arrow runs from where it stood to where it went."
+        : "Each arrow runs from where one stood to where it went."
+      : `${traced.paths.length} of them are drawn; ${traced.leftOut} ${traced.leftOut === 1 ? "is" : "are"} not, because a photo at one end could not be placed in this frame.`;
+  return (
+    <p>
+      {`${classPlural(className).replace(/^./, (c) => c.toUpperCase())} moved ${times}. ${drawn}`}
+    </p>
   );
 }

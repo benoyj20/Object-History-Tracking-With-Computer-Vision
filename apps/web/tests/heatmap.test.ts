@@ -10,11 +10,13 @@ import {
   describeLeftOut,
   describePlacement,
   framePhotos,
+  framedMoves,
   gridFor,
   placementSummary,
   regionOf,
   type Framing,
 } from "../lib/heatmap";
+import { sessionMovesSchema, type Move } from "../lib/moves";
 import { sessionBoxesSchema, type SessionBoxes } from "../lib/session-boxes";
 
 const fixture = sessionBoxesSchema.parse(
@@ -262,4 +264,76 @@ test("the blur spreads a point symmetrically and keeps its total away from edges
 test("odd aspect ratios still give a usable grid", () => {
   assert.deepEqual(gridFor(3 / 4), { columns: 48, rows: 64 });
   assert.deepEqual(gridFor(Number.NaN), { columns: 48, rows: 36 });
+});
+
+const [glassMove] = sessionMovesSchema.parse(
+  JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "fixtures", "session-moves.json"),
+      "utf8",
+    ),
+  ),
+).moves;
+
+/** A synthetic move of `className` from box `fromBox` of photo `from` to box `toBox` of photo `to`. */
+function move(
+  className: string,
+  [from, fromBox]: [number, number],
+  [to, toBox]: [number, number],
+): Move {
+  return {
+    ...glassMove,
+    class_name: className,
+    before: { ...glassMove.before, photo_index: from, box: fromBox },
+    after: { ...glassMove.after, photo_index: to, box: toBox },
+  };
+}
+
+test("framedMoves draws a class's moves between standing points in the frame", () => {
+  const framed = framing([
+    [
+      ["cup", 0.1, 0.1, 0.2, 0.2],
+      ["glass", 0.6, 0.2, 0.8, 0.4],
+    ],
+    [
+      ["glass", 0.1, 0.5, 0.3, 0.7],
+      ["cup", 0.1, 0.1, 0.2, 0.2],
+    ],
+  ]);
+
+  const { paths, leftOut } = framedMoves(
+    framed,
+    [move("glass", [0, 1], [1, 0]), move("cup", [0, 0], [1, 1])],
+    "glass",
+  );
+
+  assert.equal(leftOut, 0);
+  assert.equal(paths.length, 1);
+  assert.deepEqual(paths[0].from, { x: 0.7, y: 0.4 });
+  assert.deepEqual(paths[0].to, { x: 0.2, y: 0.7 });
+});
+
+test("framedMoves leaves out moves whose photo is not drawn, and counts them", () => {
+  const framed = framing(
+    [[["glass", 0.6, 0.2, 0.8, 0.4]], [["glass", 0.1, 0.5, 0.3, 0.7]]],
+    { notAligned: [2] },
+  );
+
+  const { paths, leftOut } = framedMoves(
+    framed,
+    [move("glass", [0, 0], [1, 0]), move("glass", [1, 0], [2, 0])],
+    "glass",
+  );
+
+  assert.equal(paths.length, 1);
+  assert.equal(leftOut, 1);
+});
+
+test("framedMoves refuses a box index the photo does not have", () => {
+  const framed = framing([[["glass", 0.6, 0.2, 0.8, 0.4]], []]);
+
+  assert.deepEqual(
+    framedMoves(framed, [move("glass", [0, 0], [1, 0])], "glass"),
+    { paths: [], leftOut: 1 },
+  );
 });

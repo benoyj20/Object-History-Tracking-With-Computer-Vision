@@ -426,6 +426,7 @@ export function CounterWorkbench({
               key={`heatmap-${sessionId}`}
               sessionId={sessionId}
               firstPhoto={photos[0]}
+              moves={moves}
             />
           ),
         }}

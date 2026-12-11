@@ -1,5 +1,6 @@
 import { photoList } from "./count-strip";
 import { classPlural } from "./format";
+import { standingPoint, type Move } from "./moves";
 import type { SessionBoxes } from "./session-boxes";
 
 /*
@@ -78,6 +79,48 @@ export function framePhotos(data: SessionBoxes): Framing {
     aligned: data.aligned,
     photoCount: data.photos.length,
   };
+}
+
+/** One recorded move drawn in the framing: from and to where the object stood. */
+export interface FramedMove {
+  key: string;
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+}
+
+/**
+ * One class's recorded moves in the framing's frame, each from the standing
+ * point of the box it left to that of the box it arrived as. A move whose
+ * photos are not drawn (not aligned, size unknown) is left out and counted,
+ * never placed by guesswork.
+ */
+export function framedMoves(
+  framing: Framing,
+  moves: readonly Move[],
+  className: string,
+): { paths: FramedMove[]; leftOut: number } {
+  const byIndex = new Map(framing.photos.map((p) => [p.photoIndex, p]));
+  const boxAt = (photoIndex: number, box: number) => {
+    const found = byIndex.get(photoIndex)?.boxes[box];
+    return found?.className === className ? found : undefined;
+  };
+  const paths: FramedMove[] = [];
+  let leftOut = 0;
+  for (const move of moves) {
+    if (move.class_name !== className) continue;
+    const from = boxAt(move.before.photo_index, move.before.box);
+    const to = boxAt(move.after.photo_index, move.after.box);
+    if (from === undefined || to === undefined) {
+      leftOut += 1;
+      continue;
+    }
+    paths.push({
+      key: `${move.before.photo_index}:${move.before.box}→${move.after.photo_index}:${move.after.box}`,
+      from: standingPoint(from),
+      to: standingPoint(to),
+    });
+  }
+  return { paths, leftOut };
 }
 
 /** Classes with at least one box, most photos first, then by name. */

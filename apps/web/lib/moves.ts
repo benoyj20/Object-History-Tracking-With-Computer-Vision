@@ -285,3 +285,16 @@ export function standingPoint(box: {
 }): { x: number; y: number } {
   return { x: (box.left + box.right) / 2, y: box.bottom };
 }
+
+/** A gentle arc from `from` to `to`, bowed to the left of travel, in the units given. */
+export function arcPath(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): string {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const bow = 0.18;
+  const cx = (from.x + to.x) / 2 - dy * bow;
+  const cy = (from.y + to.y) / 2 + dx * bow;
+  return `M ${from.x} ${from.y} Q ${cx} ${cy} ${to.x} ${to.y}`;
+}
