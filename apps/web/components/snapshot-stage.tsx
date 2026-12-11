@@ -124,7 +124,7 @@ export function SnapshotStage({
     (move) => move.before.photo.photo_id === before?.photo_id,
   );
   const movesText =
-    mode === "detections"
+    mode === "detections" || mode === "3d"
       ? moveCaption(moved.arrived, moved.trails, moved.ready)
       : null;
   const beforeSrc = before ? photoUrl(before.photo_id, 1280) : null;
@@ -262,6 +262,7 @@ export function SnapshotStage({
                     changes,
                     photoId: photo.photo_id,
                     onSelectPhoto,
+                    trails: moved.ready ? moved.trails : null,
                   }
                 : null
             }
@@ -362,7 +363,9 @@ export function SnapshotStage({
       {movesText ? (
         <p className="-mt-2 text-xs text-graphite">
           {movesText}
-          {!showBoxes ? " Show boxes to see where it came from." : ""}
+          {mode === "detections" && !showBoxes
+            ? " Show boxes to see where it came from."
+            : ""}
         </p>
       ) : null}
     </section>

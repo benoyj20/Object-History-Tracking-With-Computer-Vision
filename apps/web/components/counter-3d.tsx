@@ -13,6 +13,7 @@ import {
   wrapDeg,
   type PlacedObject,
 } from "@/lib/reconstruction";
+import type { MoveTrail } from "@/lib/moves";
 import type { CountChange, PhotoRef, SnapshotObject } from "@/lib/schemas";
 import { sessionSnapshotCache } from "@/lib/snapshot-cache";
 import {
@@ -65,7 +66,10 @@ import {
  * stands in amber where it was last seen, listed in words under the controls,
  * and choosing it (on the canvas or in the list) opens the photo that last
  * showed it. "Replay changes" plays the session's confirmed changes once, from
- * the first photo's detections; under reduced motion it is a stepper. Other
+ * the first photo's detections; under reduced motion it is a stepper. An
+ * object that moved here has a dashed ring where it stood and an arc along
+ * the counter to where it stands, when the two photos lined up and the old
+ * spot is in view (the caption under the stage says it in words). Other
  * photos' boxes are fetched only for these layers, once per session
  * (lib/snapshot-cache.ts), and cancelled when the view, the photo or the page
  * goes away.
@@ -82,6 +86,15 @@ const EASE_MS = 140;
 const INTRO_FROM_DEG = -40;
 /** How long the gone holograms take to fade in, after the arrival. */
 const GONE_FADE_MS = 500;
+/** How long a move's arc takes to draw itself, after the arrival. */
+const TRAIL_DRAW_MS = 900;
+/** Points along a move's arc; enough for a smooth curve at any turn. */
+const TRAIL_SAMPLES = 32;
+/**
+ * The largest radius a move's spot is drawn with, in metres: about a cup's,
+ * so long cutlery and wide plates do not swamp the counter.
+ */
+const TRAIL_SPOT_MAX_M = 0.06;
 /** The back wall: how tall it is drawn, and its subway tiles. */
 const WALL_H_M = 0.3;
 const TILE_M = { w: 0.15, h: 0.075 };
@@ -167,6 +180,96 @@ function setAffine(
  * away as the view swings round), the oak sides and the lit top. Returns the
  * projection the objects are drawn with.
  */
+/**
+ * A move on the counter: a dashed ring where the object stood, and an arc
+ * bowed to the left of travel that draws itself (`progress` 0–1) up to the
+ * edge of the object now standing at the end, with an arrowhead there.
+ * `spotPx` is the object's drawn radius.
+ */
+function drawMoveTrail(
+  ctx: CanvasRenderingContext2D,
+  at: (x: number, y: number, z: number) => Point2,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  progress: number,
+  spotPx: number,
+) {
+  const lift = 0.002;
+  const start = at(from.x, from.y, lift);
+  const end = at(to.x, to.y, lift);
+  const flatten = Math.sin((TURNTABLE.elevationDeg * Math.PI) / 180);
+  const alpha = Math.min(1, progress * 3);
+
+  ctx.save();
+  // The old spot, flat on the counter.
+  ctx.translate(start.x, start.y);
+  ctx.scale(1, flatten);
+  ctx.beginPath();
+  ctx.arc(0, 0, spotPx, 0, Math.PI * 2);
+  ctx.setLineDash([5, 4]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = `rgb(${SIGNAL} / ${0.85 * alpha})`;
+  ctx.fillStyle = `rgb(${SIGNAL} / ${0.1 * alpha})`;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // The arc, in counter metres so it turns with the counter.
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const bow = 0.18;
+  const cx = (from.x + to.x) / 2 - dy * bow;
+  const cy = (from.y + to.y) / 2 + dx * bow;
+  const points: Point2[] = [];
+  for (let i = 0; i <= TRAIL_SAMPLES; i += 1) {
+    const t = (i / TRAIL_SAMPLES) * progress;
+    const u = 1 - t;
+    const point = at(
+      u * u * from.x + 2 * u * t * cx + t * t * to.x,
+      u * u * from.y + 2 * u * t * cy + t * t * to.y,
+      lift,
+    );
+    // Stop at the object's edge, so the arrowhead is not hidden under it.
+    if (Math.hypot(point.x - end.x, point.y - end.y) < spotPx * 0.8) break;
+    points.push(point);
+  }
+  if (points.length < 2) return;
+  const stroke = (width: number, colour: string) => {
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (const point of points.slice(1)) ctx.lineTo(point.x, point.y);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = colour;
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  stroke(6, `rgb(8 15 28 / ${0.55 * alpha})`);
+  ctx.shadowColor = `rgb(${SIGNAL})`;
+  ctx.shadowBlur = 8;
+  stroke(2.5, `rgb(${SIGNAL} / ${0.95 * alpha})`);
+  // The arrowhead, along the arc's last step.
+  const tip = points[points.length - 1];
+  const back = points[Math.max(0, points.length - 3)];
+  const angle = Math.atan2(tip.y - back.y, tip.x - back.x);
+  const head = 9;
+  ctx.beginPath();
+  ctx.moveTo(tip.x + Math.cos(angle) * 2, tip.y + Math.sin(angle) * 2);
+  ctx.lineTo(
+    tip.x - Math.cos(angle - 0.5) * head,
+    tip.y - Math.sin(angle - 0.5) * head,
+  );
+  ctx.lineTo(
+    tip.x - Math.cos(angle + 0.5) * head,
+    tip.y - Math.sin(angle + 0.5) * head,
+  );
+  ctx.closePath();
+  ctx.fillStyle = `rgb(${SIGNAL} / ${alpha})`;
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawStage(
   ctx: CanvasRenderingContext2D,
   dpr: number,
@@ -406,6 +509,15 @@ export interface StageHistory {
   photoId: string;
   /** Opens one of the session's photos, by its index. */
   onSelectPhoto: (index: number) => void;
+  /** The trails of the moves into this photo, once loaded (lib/moves.ts). */
+  trails?: readonly MoveTrail[] | null;
+}
+
+/** A move drawn on the counter: the old spot as a box of this photo, and the object now. */
+interface TrailEntry {
+  key: string;
+  from: SnapshotObject;
+  to: SnapshotObject;
 }
 
 interface GoneEntry extends GonePlaced {
@@ -439,6 +551,7 @@ interface Clock {
 
 interface SceneInputs {
   gone: GoneEntry[];
+  trails: TrailEntry[];
   replay: ReplayOn | null;
   /** A gone entry the list under the view points at. */
   listPoint: string | null;
@@ -491,6 +604,7 @@ export function Counter3D({
   const changes = history?.changes ?? null;
   const photoId = history?.photoId ?? null;
   const onSelectPhoto = history?.onSelectPhoto;
+  const trailList = history?.trails ?? null;
   const sessionId = photos?.[0]?.session_id ?? null;
   const photoIndex =
     photos && photoId
@@ -552,16 +666,41 @@ export function Counter3D({
     });
   }, [goneReady, loaded, goneList, image]);
 
+  // Moves into this photo that can be drawn honestly: lined up, the old spot
+  // inside the photo's view (placing it would otherwise pin it to the
+  // counter's edge), and the box it arrived as still in this photo's list.
+  const trails = useMemo<TrailEntry[]>(
+    () =>
+      (trailList ?? []).flatMap((trail) => {
+        const box = trail.from_box;
+        const now = objects[trail.move.after.box];
+        if (box === null || now?.class_name !== trail.move.class_name)
+          return [];
+        const centreX = (box.left + box.right) / 2;
+        if (centreX < 0 || centreX > 1 || box.bottom < 0 || box.bottom > 1)
+          return [];
+        return [
+          {
+            key: `${trail.move.before.photo.photo_id}:${trail.move.before.box}→${trail.move.after.box}`,
+            from: { ...now, box },
+            to: now,
+          },
+        ];
+      }),
+    [trailList, objects],
+  );
+
   // The drawing loop reads the latest layers from here.
   const replayOn = replay.status === "on" ? replay : null;
   const inputs = useRef<SceneInputs>({
     gone: [],
+    trails: [],
     replay: null,
     listPoint: null,
     focusClass,
   });
   useEffect(() => {
-    inputs.current = { gone, replay: replayOn, listPoint, focusClass };
+    inputs.current = { gone, trails, replay: replayOn, listPoint, focusClass };
     redraw.current();
   });
   // Leaving the view, the photo or the page cancels a replay's pending loads.
@@ -647,6 +786,7 @@ export function Counter3D({
     // The arrival starts once every sheet it needs is in, so nothing pops in late.
     let arrivalStart: number | null = motion ? null : -Infinity;
     let goneStart: number | null = null;
+    let trailStart: number | null = null;
     let reported: { step: number; done: boolean } | null = null;
     if (drawn.current === null)
       drawn.current = motion ? INTRO_FROM_DEG : targetRef.current;
@@ -749,7 +889,8 @@ export function Counter3D({
       );
 
       // The objects, back to front.
-      const { actors, moving } = scene(now);
+      const { actors, moving: settling } = scene(now);
+      let moving = settling;
       const view = { azimuthDeg, elevationDeg: TURNTABLE.elevationDeg };
       const depth = (p: PlacedObject) =>
         project({ x: p.x, y: p.y, z: 0 }, view).depth;
@@ -922,6 +1063,29 @@ export function Counter3D({
         }
       }
 
+      // What moved here, drawn over the objects so one on its path cannot hide it.
+      const { trails: trailsNow, replay: replaying } = inputs.current;
+      if (trailsNow.length > 0 && !replaying && arrivalStart !== null) {
+        trailStart ??= Math.max(now, arrivalStart + arrivalMs(objects.length));
+        const progress = motion ? (now - trailStart) / TRAIL_DRAW_MS : 1;
+        if (progress < 1) moving = true;
+        for (const trail of trailsNow) {
+          const from = place(trail.from);
+          const to = place(trail.to);
+          const foot = TURNTABLE.classes[to.className]?.footprintM ?? {
+            w: 0.06,
+            d: 0.06,
+          };
+          drawMoveTrail(
+            ctx,
+            at,
+            from,
+            to,
+            Math.max(0, Math.min(1, progress)),
+            Math.min(Math.max(foot.w, foot.d) / 2, TRAIL_SPOT_MAX_M) * scale,
+          );
+        }
+      }
       // The gone holograms' labels, over everything, kept inside the stage.
       ctx.font = "500 11px ui-sans-serif, system-ui, sans-serif";
       ctx.textBaseline = "middle";
