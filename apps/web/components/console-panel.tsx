@@ -50,7 +50,7 @@ export function ConsolePanel({
       <div
         role="tablist"
         aria-label="Console"
-        className="console-tabs grid grid-cols-3 border-b border-rule px-1 @[26rem]:flex"
+        className="console-tabs grid grid-cols-4 border-b border-rule px-1 @[40rem]:flex"
       >
         {PANEL_TABS.map((tab, index) => {
           const selected = tab.id === active;

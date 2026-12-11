@@ -8,8 +8,13 @@ import {
   overlayCaption,
   useChangeOverlay,
 } from "@/components/change-holograms";
-import { ClassGlyph } from "@/components/class-glyph";
+import { ClassGlyph, classColor } from "@/components/class-glyph";
 import { Counter3D } from "@/components/counter-3d";
+import {
+  moveCaption,
+  MoveTrailsOverlay,
+  useMoveTrails,
+} from "@/components/move-trails";
 import { ZoomablePhoto } from "@/components/zoomable-photo";
 import {
   classPlural,
@@ -19,6 +24,7 @@ import {
   parseLocal,
 } from "@/lib/format";
 import { changesAtPhoto } from "@/lib/change-overlay";
+import type { Move } from "@/lib/moves";
 import { photoUrl } from "@/lib/params";
 import type { CountChange, PhotoRef, Snapshot } from "@/lib/schemas";
 import type { ZoomView } from "@/lib/zoom";
@@ -33,7 +39,10 @@ import type { ZoomView } from "@/lib/zoom";
  * a photo where the history confirmed a change, holograms mark it
  * (components/change-holograms), and Before / after wipes between the
  * change's two photos: the last with the old count and this one, the first
- * with the new (components/before-after). A class an assistant answer pointed
+ * with the new (components/before-after). Where an object moved into this
+ * photo, its old spot, an arrow and a tag show the move
+ * (components/move-trails), and Before / after wipes between the move's two
+ * photos when no count changed here. A class an assistant answer pointed
  * at is picked out, with a way back to every box.
  *
  * From lg the stage fills the console's height: the photo, the wipe or the 3D
@@ -57,6 +66,7 @@ export function SnapshotStage({
   focusClass = null,
   onClearFocus = () => {},
   highlight = null,
+  moves = null,
 }: {
   snapshot: Snapshot;
   /** The session's confirmed changes, for the holograms on this photo. */
@@ -77,10 +87,13 @@ export function SnapshotStage({
   onClearFocus?: () => void;
   /** The box the "In photo" list is pointing at, highlighted in the drawing. */
   highlight?: number | null;
+  /** The session's recorded moves; null when not recorded or not loaded. */
+  moves?: readonly Move[] | null;
 }) {
   // Per photo: the stage remounts for each, so a wipe never outlives its change.
   const [comparing, setComparing] = useState(false);
   const overlay = useChangeOverlay(changes, snapshot);
+  const moved = useMoveTrails(moves, snapshot.photo?.photo_id ?? null);
   const photo = snapshot.photo;
   const image = snapshot.image;
 
@@ -100,10 +113,20 @@ export function SnapshotStage({
       ? image.width_px / image.height_px
       : 4 / 3;
   const offset = formatOffset(parseLocal(photo.captured_at).offset);
-  // The photo before a change confirmed here: the last with the old count.
-  const before =
+  // The photo before a change confirmed here: the last with the old count;
+  // or, with no change here, the last photo before a move into this one.
+  const changedFrom =
     changesAtPhoto(changes, photo.photo_id).find((c) => c.happened_after)
       ?.happened_after ?? null;
+  const before = changedFrom ?? moved.arrived[0]?.before.photo ?? null;
+  // The moves whose old spot is in the photo the wipe shows.
+  const wipedMoves = moved.arrived.filter(
+    (move) => move.before.photo.photo_id === before?.photo_id,
+  );
+  const movesText =
+    mode === "detections"
+      ? moveCaption(moved.arrived, moved.trails, moved.ready)
+      : null;
   const beforeSrc = before ? photoUrl(before.photo_id, 1280) : null;
   const canCompare =
     mode === "detections" && image.available && beforeSrc !== null;
@@ -251,13 +274,23 @@ export function SnapshotStage({
             beforeLabel={`Before · ${formatClock(before.captured_at, true)}`}
             afterLabel={`After · ${formatClock(photo.captured_at, true)}`}
             beforeLayer={
-              showBoxes && tookMarks.length > 0 ? (
-                <ChangeHolograms marks={tookMarks} />
+              showBoxes ? (
+                <>
+                  {tookMarks.length > 0 ? (
+                    <ChangeHolograms marks={tookMarks} />
+                  ) : null}
+                  <MovedBoxes moves={wipedMoves} side="before" />
+                </>
               ) : null
             }
             afterLayer={
-              showBoxes && putMarks.length > 0 ? (
-                <ChangeHolograms marks={putMarks} />
+              showBoxes ? (
+                <>
+                  {putMarks.length > 0 ? (
+                    <ChangeHolograms marks={putMarks} />
+                  ) : null}
+                  <MovedBoxes moves={wipedMoves} side="after" />
+                </>
               ) : null
             }
           />
@@ -294,6 +327,17 @@ export function SnapshotStage({
                       badgeScale={badgeScale}
                     />
                   ) : null}
+                  {moved.arrived.length > 0 ? (
+                    <MoveTrailsOverlay
+                      // Remounted when the trails arrive, so the arrow draws in then.
+                      key={`${photo.photo_id}-${moved.trails ? "trails" : "tags"}`}
+                      arrived={moved.arrived}
+                      trails={moved.trails}
+                      width={image.width_px}
+                      height={image.height_px}
+                      badgeScale={badgeScale}
+                    />
+                  ) : null}
                 </>
               ) : null
             }
@@ -303,9 +347,10 @@ export function SnapshotStage({
       {wiping && before ? (
         <p className="-mt-2 text-xs text-graphite">
           Drag across the photo, or use the divider&apos;s arrow keys. Left: the
-          photo at {formatClock(before.captured_at, true)}, the last with the
-          old count. Right: this photo, the first with the new one. The change
-          happened between the two.
+          photo at {formatClock(before.captured_at, true)},{" "}
+          {changedFrom
+            ? "the last with the old count. Right: this photo, the first with the new one. The change happened between the two."
+            : "the last with the object at its old spot (dashed). Right: this photo, the first with it at the new one. It moved between the two."}
         </p>
       ) : null}
       {overlay && mode === "detections" ? (
@@ -314,6 +359,50 @@ export function SnapshotStage({
           {marks.length > 0 && !showBoxes ? " Show boxes to see them." : ""}
         </p>
       ) : null}
+      {movesText ? (
+        <p className="-mt-2 text-xs text-graphite">
+          {movesText}
+          {!showBoxes ? " Show boxes to see where it came from." : ""}
+        </p>
+      ) : null}
     </section>
+  );
+}
+
+/** The moved boxes in one of a move's two photos: dashed where it stood, solid where it went. */
+function MovedBoxes({
+  moves,
+  side,
+}: {
+  moves: readonly Move[];
+  side: "before" | "after";
+}) {
+  if (moves.length === 0) return null;
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 size-full"
+      viewBox="0 0 1 1"
+      preserveAspectRatio="none"
+    >
+      {moves.map((move, index) => {
+        const box = move[side].position;
+        return (
+          <rect
+            key={`${move.class_name}-${index}`}
+            x={box.left}
+            y={box.top}
+            width={box.right - box.left}
+            height={box.bottom - box.top}
+            fill={classColor(move.class_name)}
+            fillOpacity={0.12}
+            stroke={classColor(move.class_name)}
+            strokeWidth={3}
+            strokeDasharray={side === "before" ? "8 6" : undefined}
+            vectorEffect="non-scaling-stroke"
+          />
+        );
+      })}
+    </svg>
   );
 }

@@ -14,6 +14,7 @@ import "react";
  * class colour a "How long here?" strip fills with, and `--stage-ratio` the
  * photo's width over height, for fitting it to the console, and
  * `--meter-colour` a confidence meter's fill (app/console-layout.css).
+ * `--move-ink` is the class colour of an object that moved (app/renders.css).
  */
 declare module "react" {
   interface CSSProperties {
@@ -32,5 +33,6 @@ declare module "react" {
     "--spot-class"?: string;
     "--stage-ratio"?: number;
     "--meter-colour"?: string;
+    "--move-ink"?: string;
   }
 }

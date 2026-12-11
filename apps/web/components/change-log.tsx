@@ -104,7 +104,7 @@ function MarginMark({ kind }: { kind: "seen" | "between" }) {
  * entry's text says the same in words, so this column is hidden from screen
  * readers.
  */
-function MarginTime({
+export function MarginTime({
   after,
   by,
   selected,
@@ -153,7 +153,7 @@ function MarginTime({
 }
 
 /** The day and time zone the margin times are in: "Dec 1 (UTC−5)". */
-function dayAndZone(after: string | null, by: string): string {
+export function dayAndZone(after: string | null, by: string): string {
   const zone = formatOffset(parseLocal(by).offset);
   const day = formatDay(by);
   const startDay = after === null ? day : formatDay(after);

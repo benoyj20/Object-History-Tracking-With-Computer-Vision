@@ -82,7 +82,8 @@ def build_fixtures(work_dir: Path) -> dict[str, object]:
         fixtures["snapshot-before-first"] = get("/snapshot", at="2026-11-30T12:00:00-05:00")
         fixtures["problem-invalid-request"] = get("/events", start="noon")
         fixtures["problem-not-found"] = get("/snapshot", photo_id=f"{MORNING}/999999.jpg")
-        fixtures["spot"] = get("/spot", photo_id=f"{MORNING}/000007.jpg", box="0")
+        # Box 1 is "cup 1", here all session; box 0 is the glass, which moved in.
+        fixtures["spot"] = get("/spot", photo_id=f"{MORNING}/000007.jpg", box="1")
         fixtures["session-moves"] = get(f"/sessions/{MORNING}/moves")
         fixtures["move-trails"] = get("/move-trails", photo_id=f"{MORNING}/000006.jpg")
 

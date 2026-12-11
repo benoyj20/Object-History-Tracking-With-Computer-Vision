@@ -8,6 +8,7 @@ export const PANEL_TABS = [
   { id: "ask", label: "Ask" },
   { id: "photo", label: "In photo" },
   { id: "changes", label: "Changes" },
+  { id: "moves", label: "Moves" },
   { id: "compare", label: "Compare" },
   { id: "detector", label: "Detector" },
   { id: "where", label: "Where" },

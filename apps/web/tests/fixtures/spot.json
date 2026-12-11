@@ -10,26 +10,19 @@
     },
     "photo_index": 6
   },
-  "box": 0,
-  "label": "glass 1",
-  "class_name": "glass",
+  "box": 1,
+  "label": "cup 1",
+  "class_name": "cup",
   "session_photo_count": 10,
   "first_seen": {
     "photo": {
-      "photo_id": "2026-12-01-0900/000006.jpg",
+      "photo_id": "2026-12-01-0900/000001.jpg",
       "session_id": "2026-12-01-0900",
-      "captured_at": "2026-12-01T09:30:00-05:00"
+      "captured_at": "2026-12-01T09:00:00-05:00"
     },
-    "photo_index": 5
+    "photo_index": 0
   },
-  "before_first": {
-    "photo": {
-      "photo_id": "2026-12-01-0900/000005.jpg",
-      "session_id": "2026-12-01-0900",
-      "captured_at": "2026-12-01T09:24:00-05:00"
-    },
-    "photo_index": 4
-  },
+  "before_first": null,
   "last_seen": {
     "photo": {
       "photo_id": "2026-12-01-0900/000010.jpg",
@@ -41,33 +34,16 @@
   "after_last": null,
   "missed": [],
   "earlier": {
-    "stop": "absent",
+    "stop": "session_edge",
     "checked_through": {
       "photo": {
-        "photo_id": "2026-12-01-0900/000004.jpg",
+        "photo_id": "2026-12-01-0900/000001.jpg",
         "session_id": "2026-12-01-0900",
-        "captured_at": "2026-12-01T09:18:00-05:00"
+        "captured_at": "2026-12-01T09:00:00-05:00"
       },
-      "photo_index": 3
+      "photo_index": 0
     },
-    "not_detected": [
-      {
-        "photo": {
-          "photo_id": "2026-12-01-0900/000005.jpg",
-          "session_id": "2026-12-01-0900",
-          "captured_at": "2026-12-01T09:24:00-05:00"
-        },
-        "photo_index": 4
-      },
-      {
-        "photo": {
-          "photo_id": "2026-12-01-0900/000004.jpg",
-          "session_id": "2026-12-01-0900",
-          "captured_at": "2026-12-01T09:18:00-05:00"
-        },
-        "photo_index": 3
-      }
-    ],
+    "not_detected": [],
     "lost_at": null
   },
   "later": {

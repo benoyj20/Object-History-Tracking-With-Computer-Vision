@@ -1,4 +1,5 @@
 import "server-only";
+import { getSessionMoves, type SessionMoves } from "./moves";
 import type { ThumbnailSize } from "./params";
 import { historyApiUrl } from "./server-config";
 import {
@@ -80,6 +81,13 @@ export async function getSessionDetectedCounts(
     `/sessions/${encodeURIComponent(session)}/detected-counts`,
     sessionDetectedCountsSchema,
   );
+}
+
+/** The session's recorded moves, or `not_recorded` (lib/moves.ts). */
+export async function getSessionMoveHistory(
+  session: string,
+): Promise<ServiceResult<SessionMoves>> {
+  return getSessionMoves(await historyApiUrl(), session);
 }
 
 export async function getSessionEvents(

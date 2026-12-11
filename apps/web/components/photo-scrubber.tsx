@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
  * step one photo at a time (with the position between them) and jump to the
  * previous and next change.
  * Change ticks on the track are decorative; the buttons are how to reach them.
+ * Photos an object moved into get a small diamond above the track, also
+ * decorative: the Moves tab lists them.
  * `children` (the time-lapse controls) sit in the button row, so the whole
  * transport under the photo is two rows: the track, then the buttons.
  */
@@ -23,6 +25,7 @@ export function PhotoScrubber({
   index,
   changeIndexes,
   changesAtIndex,
+  moveIndexes = [],
   onSelect,
   children = null,
 }: {
@@ -30,6 +33,8 @@ export function PhotoScrubber({
   index: number;
   changeIndexes: number[];
   changesAtIndex: (index: number) => number;
+  /** Photos where an object was first seen at a new spot. */
+  moveIndexes?: number[];
   onSelect: (index: number) => void;
   /** More controls for the button row, between the photo and change steps. */
   children?: React.ReactNode;
@@ -121,6 +126,14 @@ export function PhotoScrubber({
                 ? "size-2.5 bg-ink ring-2 ring-stone"
                 : "size-1 bg-rule-strong",
             )}
+            style={{ left: `${last === 0 ? 0 : (i / last) * 100}%` }}
+          />
+        ))}
+        {moveIndexes.map((i) => (
+          <span
+            key={`move-${i}`}
+            aria-hidden="true"
+            className="scrubber-move absolute top-1 size-2 -translate-x-1/2 rotate-45"
             style={{ left: `${last === 0 ? 0 : (i / last) * 100}%` }}
           />
         ))}

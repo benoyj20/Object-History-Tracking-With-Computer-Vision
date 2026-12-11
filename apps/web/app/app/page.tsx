@@ -13,6 +13,7 @@ import {
   getHealth,
   getSessionDetectedCounts,
   getSessionEvents,
+  getSessionMoveHistory,
   getSessionPhotos,
   getSessions,
   getSnapshot,
@@ -200,11 +201,12 @@ export default async function AppPage(props: PageProps<"/app">) {
   if (!sessionId || !sessionList.some((s) => s.session_id === sessionId)) {
     sessionId = sessionList[sessionList.length - 1].session_id;
   }
-  const [photos, events, detected, confidence] = await Promise.all([
+  const [photos, events, detected, confidence, moves] = await Promise.all([
     getSessionPhotos(sessionId),
     getSessionEvents(sessionId),
     getSessionDetectedCounts(sessionId),
     getSessionChangeConfidence(sessionId),
+    getSessionMoveHistory(sessionId),
   ]);
   if (photos.kind !== "ok" || events.kind !== "ok") {
     return (
@@ -303,6 +305,8 @@ export default async function AppPage(props: PageProps<"/app">) {
           focusClass={selection.focus}
           // Optional: without it the change log shows no estimates.
           confidence={confidence.kind === "ok" ? confidence.data.changes : null}
+          // Optional: without it the Moves tab says the moves could not be loaded.
+          moves={moves.kind === "ok" ? moves.data : null}
           // Rendered here, outside the workbench's key, so the conversation
           // survives moving between photos; it is about this session alone.
           aside={

@@ -5,6 +5,7 @@ import { ChangeLog } from "@/components/change-log";
 import { ConsolePanel } from "@/components/console-panel";
 import { CountStrip } from "@/components/count-strip";
 import { MomentDiff } from "@/components/moment-diff";
+import { MoveLog } from "@/components/move-log";
 import { PhotoObjects } from "@/components/photo-objects";
 import { PhotoScrubber } from "@/components/photo-scrubber";
 import { PlacementHeatmap } from "@/components/placement-heatmap";
@@ -14,6 +15,7 @@ import type { ChangeConfidenceEntry } from "@/lib/change-confidence";
 import { revealScrollTop, type PanelTab } from "@/lib/console-panel";
 import { changeLog, startingCounts } from "@/lib/change-log";
 import { countStrip } from "@/lib/count-strip";
+import { moveIndexes, type SessionMoves } from "@/lib/moves";
 import { selectionHref } from "@/lib/params";
 import {
   problemSchema,
@@ -44,8 +46,8 @@ import { NO_ZOOM, ZOOM_STEP, zoomAt, type ZoomView } from "@/lib/zoom";
  *
  * The layout is one screen from lg: the photo and its transport (slider,
  * steps, time-lapse) on the left, and on the right one panel with a tab for
- * each way into the session (Ask, In photo, Changes, Compare, Detector,
- * Where) that scrolls by itself. On narrower screens the same pieces stack:
+ * each way into the session (Ask, In photo, Changes, Moves, Compare,
+ * Detector, Where) that scrolls by itself. On narrower screens the same pieces stack:
  * photo, transport, then the tabs.
  */
 
@@ -70,6 +72,7 @@ export function CounterWorkbench({
   confidence = null,
   focusClass = null,
   aside = null,
+  moves = null,
 }: {
   sessionId: string;
   photos: PhotoRef[];
@@ -86,10 +89,17 @@ export function CounterWorkbench({
    * change of photo or session. It is the side panel's Ask tab.
    */
   aside?: React.ReactNode;
+  /** Where objects moved; null when the service could not give them. */
+  moves?: SessionMoves | null;
 }) {
   const lanes = useMemo(() => buildLanes(photos, changes), [photos, changes]);
   const changeIdx = useMemo(() => changeIndexes(lanes), [lanes]);
   const log = useMemo(() => changeLog(lanes, photos), [lanes, photos]);
+  const recordedMoves = moves?.status === "recorded" ? moves.moves : null;
+  const moveIdx = useMemo(
+    () => (recordedMoves ? moveIndexes(recordedMoves) : []),
+    [recordedMoves],
+  );
   const strip = useMemo(
     () => countStrip(photos, lanes, detected),
     [photos, lanes, detected],
@@ -281,6 +291,7 @@ export function CounterWorkbench({
           focusClass={focus}
           onClearFocus={() => setFocus(null)}
           highlight={highlight}
+          moves={recordedMoves}
         />
         {loadError ? (
           <p
@@ -303,6 +314,7 @@ export function CounterWorkbench({
             index={index}
             changeIndexes={changeIdx}
             changesAtIndex={(i) => changesAt(lanes, i).length}
+            moveIndexes={moveIdx}
             onSelect={select}
           >
             <TimelapsePlayer
@@ -331,6 +343,17 @@ export function CounterWorkbench({
             text: String(log.length),
             label: log.length === 1 ? "1 change" : `${log.length} changes`,
           },
+          ...(recordedMoves
+            ? {
+                moves: {
+                  text: String(recordedMoves.length),
+                  label:
+                    recordedMoves.length === 1
+                      ? "1 move"
+                      : `${recordedMoves.length} moves`,
+                },
+              }
+            : {}),
         }}
         panels={{
           ask: aside,
@@ -351,6 +374,14 @@ export function CounterWorkbench({
               index={index}
               onSelect={select}
               confidence={confidence}
+            />
+          ),
+          moves: (
+            <MoveLog
+              key={`moves-${sessionId}`}
+              moves={moves}
+              index={index}
+              onSelect={select}
             />
           ),
           compare: (

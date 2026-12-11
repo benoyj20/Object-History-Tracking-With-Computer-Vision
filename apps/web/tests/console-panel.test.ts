@@ -10,7 +10,7 @@ import {
 test("the panel's tabs are in reading order, Ask first", () => {
   assert.deepEqual(
     PANEL_TABS.map((tab) => tab.id),
-    ["ask", "photo", "changes", "compare", "detector", "where"],
+    ["ask", "photo", "changes", "moves", "compare", "detector", "where"],
   );
   assert.equal(isPanelTab("changes"), true);
   assert.equal(isPanelTab("history"), false);

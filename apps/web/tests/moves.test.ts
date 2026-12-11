@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  moveIndexes,
+  movePath,
+  moveShare,
+  moveSteps,
+  moveTrailsSchema,
+  movesInto,
+  movesPerClass,
+  regionOf,
+  sessionMovesSchema,
+  standingPoint,
+  type Move,
+} from "../lib/moves";
+
+/*
+ * Moves as the page reads them. The base is the recorded fixture: in the
+ * demo's morning session the glass is moved from the back right to the front
+ * left between photos 5 and 6 (indexes 4 and 5), with the camera still.
+ */
+
+function fixture(name: string): unknown {
+  return JSON.parse(
+    readFileSync(join(import.meta.dirname, "fixtures", name), "utf8"),
+  );
+}
+
+const recorded = sessionMovesSchema.parse(fixture("session-moves.json"));
+const trails = moveTrailsSchema.parse(fixture("move-trails.json"));
+const glass = recorded.moves[0];
+
+function moved(
+  className: string,
+  beforeIndex: number,
+  afterIndex: number,
+  overrides: Partial<Move> = {},
+): Move {
+  const end = (index: number) => ({
+    ...glass.before,
+    photo: {
+      ...glass.before.photo,
+      photo_id: `2026-12-01-0900/${String(index + 1).padStart(6, "0")}.jpg`,
+    },
+    photo_index: index,
+  });
+  return {
+    ...glass,
+    class_name: className,
+    before: end(beforeIndex),
+    after: end(afterIndex),
+    ...overrides,
+  };
+}
+
+test("the recorded fixture is the demo's one glass move", () => {
+  assert.equal(recorded.status, "recorded");
+  assert.equal(recorded.moves.length, 1);
+  assert.equal(glass.class_name, "glass");
+  assert.equal(glass.before.photo_index, 4);
+  assert.equal(glass.after.photo_index, 5);
+});
+
+test("moves not recorded cannot list any", () => {
+  const notRecorded = {
+    session_id: recorded.session_id,
+    status: "not_recorded",
+    tracker_run_id: null,
+    min_move_distance: null,
+    moves: [],
+  };
+  assert.equal(sessionMovesSchema.safeParse(notRecorded).success, true);
+  assert.equal(
+    sessionMovesSchema.safeParse({ ...notRecorded, moves: recorded.moves })
+      .success,
+    false,
+  );
+});
+
+test("a trail is the move that arrived in its photo, lined up", () => {
+  assert.equal(trails.photo.photo_id, glass.after.photo.photo_id);
+  assert.deepEqual(trails.trails[0].move, glass);
+  assert.equal(trails.trails[0].lined_up, "lined_up");
+  assert.ok(trails.trails[0].from_box);
+});
+
+test("movesInto picks the moves that arrived in a photo", () => {
+  assert.deepEqual(movesInto(recorded.moves, glass.after.photo.photo_id), [
+    glass,
+  ]);
+  assert.deepEqual(movesInto(recorded.moves, glass.before.photo.photo_id), []);
+});
+
+test("moveIndexes lists each arrival photo once, in order", () => {
+  const moves = [moved("cup", 6, 7), moved("glass", 1, 2), moved("fork", 6, 7)];
+  assert.deepEqual(moveIndexes(moves), [2, 7]);
+});
+
+test("moveSteps groups moves that share their two photos", () => {
+  const steps = moveSteps([
+    moved("cup", 6, 7),
+    moved("glass", 1, 2),
+    moved("fork", 6, 7),
+    moved("plate", 5, 7),
+  ]);
+  assert.deepEqual(
+    steps.map((step) => [
+      step.beforeIndex,
+      step.afterIndex,
+      step.moves.map((m) => m.class_name),
+    ]),
+    [
+      [1, 2, ["glass"]],
+      [5, 7, ["plate"]],
+      [6, 7, ["cup", "fork"]],
+    ],
+  );
+});
+
+test("movesPerClass counts by class, most first", () => {
+  assert.deepEqual(
+    movesPerClass([
+      moved("glass", 1, 2),
+      moved("cup", 2, 3),
+      moved("cup", 3, 4),
+      moved("bowl", 4, 5),
+    ]),
+    [
+      { className: "cup", count: 2 },
+      { className: "bowl", count: 1 },
+      { className: "glass", count: 1 },
+    ],
+  );
+});
+
+test("regions name the thirds of the photo", () => {
+  assert.equal(
+    regionOf({ left: 0.8, right: 0.9, top: 0.1, bottom: 0.2 }),
+    "top right",
+  );
+  assert.equal(
+    regionOf({ left: 0.4, right: 0.6, top: 0.4, bottom: 0.6 }),
+    "centre",
+  );
+  assert.equal(
+    regionOf({ left: 0, right: 0.1, top: 0.9, bottom: 1 }),
+    "bottom left",
+  );
+});
+
+test("the demo glass goes from the top right to the middle left", () => {
+  assert.equal(movePath(glass), "top right → middle left");
+  const sameRegion = moved("cup", 1, 2, {
+    before: { ...glass.after },
+    after: { ...glass.after },
+  });
+  assert.equal(movePath(sameRegion), "within the middle left");
+});
+
+test("a move's share of the photo never reads as zero", () => {
+  assert.equal(moveShare(0.318), "32%");
+  assert.equal(moveShare(0.004), "1%");
+});
+
+test("an object stands on the middle of its box's bottom edge", () => {
+  assert.deepEqual(standingPoint({ left: 0.2, right: 0.4, bottom: 0.9 }), {
+    x: 0.30000000000000004,
+    y: 0.9,
+  });
+});

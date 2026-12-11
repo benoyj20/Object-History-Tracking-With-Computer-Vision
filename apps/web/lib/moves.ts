@@ -1,0 +1,204 @@
+import { z } from "zod";
+import { referenceBoxSchema } from "./session-boxes";
+import { photoRefSchema, snapshotObjectSchema } from "./schemas";
+import { fetchFromService, query, type ServiceResult } from "./service-client";
+
+/*
+ * Where objects moved within one session: the service's
+ * `GET /sessions/{id}/moves` and `GET /move-trails`
+ * (packages/service/src/objhist_service/routes_moves.py, ADR 0012).
+ *
+ * A move belongs to a class, not to an identified object: some box of the
+ * class left one spot and a box of the class is at another. Photos are
+ * sparse, so it happened between the move's two photos, never at one moment.
+ * When moves were not recorded for a session, nothing is known about them;
+ * that is not the same as "nothing moved", and the page must say which.
+ *
+ * Plain module (no `server-only`): the browser loads trails through this
+ * app's relay (`/api/move-trails`); the fetchers take the service URL, which
+ * only the server knows.
+ */
+
+type Box = z.infer<typeof snapshotObjectSchema>["box"];
+
+export const moveEndSchema = z.strictObject({
+  photo: photoRefSchema,
+  photo_index: z.number().int().nonnegative(),
+  /** Index in that photo's `/snapshot` objects. */
+  box: z.number().int().nonnegative(),
+  /** "cup 2": numbers the boxes of that photo only, not an identity. */
+  label: z.string(),
+  /** In that photo's own frame, as fractions of its width and height. */
+  position: snapshotObjectSchema.shape.box,
+});
+export type MoveEnd = z.infer<typeof moveEndSchema>;
+
+export const moveSchema = z.strictObject({
+  class_name: z.string(),
+  before: moveEndSchema,
+  after: moveEndSchema,
+  /** Where the object stands, after lining the photos up, in units of the photo's long side. */
+  distance_long_sides: z.number().positive(),
+});
+export type Move = z.infer<typeof moveSchema>;
+
+export const sessionMovesSchema = z
+  .strictObject({
+    session_id: z.string(),
+    status: z.enum(["recorded", "not_recorded"]),
+    tracker_run_id: z.number().int().positive().nullable(),
+    min_move_distance: z.number().positive().nullable(),
+    moves: z.array(moveSchema),
+  })
+  .refine(
+    (value) =>
+      value.status === "recorded" ||
+      (value.moves.length === 0 && value.tracker_run_id === null),
+    { message: "moves that were not recorded cannot list any" },
+  );
+export type SessionMoves = z.infer<typeof sessionMovesSchema>;
+
+export const moveTrailSchema = z.strictObject({
+  move: moveSchema,
+  lined_up: z.enum(["lined_up", "not_lined_up", "photo_unavailable"]),
+  /** The old spot in this photo's frame; may lie partly outside 0–1. */
+  from_box: referenceBoxSchema.nullable(),
+});
+export type MoveTrail = z.infer<typeof moveTrailSchema>;
+
+export const moveTrailsSchema = z.strictObject({
+  photo: photoRefSchema,
+  method: z.string(),
+  trails: z.array(moveTrailSchema),
+});
+export type MoveTrails = z.infer<typeof moveTrailsSchema>;
+
+/** Server-side: the moves of one session, validated. */
+export async function getSessionMoves(
+  baseUrl: string,
+  session: string,
+): Promise<ServiceResult<SessionMoves>> {
+  return fetchFromService(
+    baseUrl,
+    `/sessions/${encodeURIComponent(session)}/moves`,
+    sessionMovesSchema,
+  );
+}
+
+/** Server-side: the trails of the moves that arrived in one photo. */
+export async function getMoveTrails(
+  baseUrl: string,
+  photo: string,
+): Promise<ServiceResult<MoveTrails>> {
+  return fetchFromService(
+    baseUrl,
+    `/move-trails${query({ photo_id: photo })}`,
+    moveTrailsSchema,
+  );
+}
+
+/** The browser-facing relay URL (app/api/move-trails/route.ts). */
+export function moveTrailsUrl(photo: string): string {
+  return `/api/move-trails${query({ photo })}`;
+}
+
+/** The moves whose new spot was first seen in this photo. */
+export function movesInto(moves: readonly Move[], photoId: string): Move[] {
+  return moves.filter((move) => move.after.photo.photo_id === photoId);
+}
+
+/** Photo indexes where at least one move arrived, ascending, once each. */
+export function moveIndexes(moves: readonly Move[]): number[] {
+  return [...new Set(moves.map((move) => move.after.photo_index))].sort(
+    (a, b) => a - b,
+  );
+}
+
+/** Moves that share their two photos: one step between photos. */
+export interface MoveStep {
+  key: string;
+  before: MoveEnd["photo"];
+  beforeIndex: number;
+  after: MoveEnd["photo"];
+  afterIndex: number;
+  moves: Move[];
+}
+
+/** The session's moves as steps between photos, oldest first. */
+export function moveSteps(moves: readonly Move[]): MoveStep[] {
+  const steps = new Map<string, MoveStep>();
+  for (const move of moves) {
+    const key = `${move.before.photo.photo_id}→${move.after.photo.photo_id}`;
+    const step = steps.get(key);
+    if (step) step.moves.push(move);
+    else
+      steps.set(key, {
+        key,
+        before: move.before.photo,
+        beforeIndex: move.before.photo_index,
+        after: move.after.photo,
+        afterIndex: move.after.photo_index,
+        moves: [move],
+      });
+  }
+  return [...steps.values()].sort(
+    (a, b) => a.afterIndex - b.afterIndex || a.beforeIndex - b.beforeIndex,
+  );
+}
+
+/** How many moves each class has, most first, then by name. */
+export function movesPerClass(
+  moves: readonly Move[],
+): { className: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const move of moves)
+    counts.set(move.class_name, (counts.get(move.class_name) ?? 0) + 1);
+  return [...counts.entries()]
+    .map(([className, count]) => ({ className, count }))
+    .sort(
+      (a, b) => b.count - a.count || a.className.localeCompare(b.className),
+    );
+}
+
+const THIRDS_ACROSS = ["left", "centre", "right"] as const;
+const THIRDS_DOWN = ["top", "middle", "bottom"] as const;
+
+function third<T>(value: number, names: readonly [T, T, T]): T {
+  return names[Math.min(2, Math.max(0, Math.floor(value * 3)))];
+}
+
+/**
+ * Where a box sits in its own photo, in words ("top right"), as the service
+ * names `/snapshot` regions; "middle centre" reads as "centre".
+ */
+export function regionOf(box: Box): string {
+  const across = third((box.left + box.right) / 2, THIRDS_ACROSS);
+  const down = third((box.top + box.bottom) / 2, THIRDS_DOWN);
+  return down === "middle" && across === "centre"
+    ? "centre"
+    : `${down} ${across}`;
+}
+
+/** "back right → front left" style path in words, each end in its own photo. */
+export function movePath(move: Move): string {
+  const from = regionOf(move.before.position);
+  const to = regionOf(move.after.position);
+  return from === to ? `within the ${to}` : `${from} → ${to}`;
+}
+
+/**
+ * The distance as a share of the photo's long side ("32%"), the unit the
+ * history records it in. Never below 1%, which would read as "did not move".
+ */
+export function moveShare(distanceLongSides: number): string {
+  return `${Math.max(1, Math.round(distanceLongSides * 100))}%`;
+}
+
+/** The point an object stands on: the middle of its box's bottom edge. */
+export function standingPoint(box: {
+  left: number;
+  right: number;
+  bottom: number;
+}): { x: number; y: number } {
+  return { x: (box.left + box.right) / 2, y: box.bottom };
+}
