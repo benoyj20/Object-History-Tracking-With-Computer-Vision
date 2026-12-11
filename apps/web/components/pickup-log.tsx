@@ -82,7 +82,7 @@ export function PickupLog({
   return (
     <section aria-labelledby="pickups-heading" className="flex flex-col gap-3">
       <PanelSubheading id="pickups-heading" aside={pairs.length}>
-        Lifted, then set down
+        Taken away, then put down
       </PanelSubheading>
       <p className="text-sm text-graphite">
         Each time something was taken away, paired with the next time one of its
@@ -122,7 +122,7 @@ export function PickupLog({
                 <span className="flex min-w-0 flex-col gap-1.5 @xl:flex-1">
                   <span className="flex items-center gap-2 font-medium text-ink">
                     <ClassGlyph name={pair.className} />
-                    {capitalise(pair.className)} lifted, then set down
+                    {capitalise(pair.className)} taken away, later one put down
                     {where ? ` ${where}` : ""}
                   </span>
                   <span className="text-sm text-graphite">

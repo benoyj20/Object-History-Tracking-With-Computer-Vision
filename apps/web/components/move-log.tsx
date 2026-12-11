@@ -151,8 +151,10 @@ export function MoveLog({
             a glass left one spot and a glass stands at another
             {threshold ? `, at least ${threshold} of the photo away` : ""}. An
             object lifted out of view and put down elsewhere shows in Changes
-            instead, as taken away and put down. The threshold is provisional:
-            it has not yet been checked against labelled moves.
+            instead, as taken away and put down. Between photos that could not
+            be lined up (too little counter in view), moves are unknown. The
+            threshold is provisional: it has not yet been checked against
+            labelled moves.
           </p>
           {classes.length > 1 ? (
             <div
@@ -220,9 +222,10 @@ export function MoveLog({
                             </span>
                           </span>
                         </span>
-                        <ul className="flex flex-col gap-1">
+                        {/* Plain spans: a button may hold only phrasing content. */}
+                        <span className="flex flex-col gap-1">
                           {step.moves.map((move, i) => (
-                            <li
+                            <span
                               key={`${move.class_name}-${move.after.box}-${i}`}
                               className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-graphite"
                             >
@@ -241,9 +244,9 @@ export function MoveLog({
                                   of the photo&apos;s long side
                                 </span>
                               </span>
-                            </li>
+                            </span>
                           ))}
-                        </ul>
+                        </span>
                       </span>
                       <span
                         aria-hidden="true"
@@ -277,9 +280,11 @@ export function MoveLog({
             </ol>
           ) : (
             <p className="text-sm text-graphite">
-              No object shifted
-              {threshold ? ` ${threshold} of the photo or more` : ""} between
-              photos in this session.
+              No move was recorded between photos that could be lined up
+              {threshold
+                ? ` (shifts of ${threshold} of the photo or more)`
+                : ""}
+              . Moves across photos that could not be lined up are unknown.
             </p>
           )}
         </>

@@ -55,6 +55,10 @@ DISTANCE_DECIMALS = 3
 KEYPOINT_CACHE_PHOTOS = 24
 """Photos whose keypoints are kept between requests (about 2 MB each): enough for stepping
 back and forth through a session without finding them again."""
+MAX_CHAIN_PHOTO_STEPS = KEYPOINT_CACHE_PHOTOS - 1
+"""The longest chain of photo pairs lined up one by one when the two ends do not line up
+directly. Longer gaps (an object missed for many photos) are refused rather than recomputed
+on every visit: their keypoints would not fit in the cache."""
 TRAIL_METHOD = "keypoint homography (objhist_tracking.keypoint_alignment), chained if needed"
 
 router = APIRouter(responses=PROBLEM_RESPONSES)
@@ -261,8 +265,10 @@ def _camera_move(
     first, last = session.index(before), session.index(after)
     try:
         direct = _pair(_source(reader, root, boxes, before), _source(reader, root, boxes, after))
-        if direct is not None or last - first < 2:
-            return ("lined_up", direct) if direct is not None else ("not_lined_up", None)
+        if direct is not None:
+            return "lined_up", direct
+        if last - first < 2 or last - first > MAX_CHAIN_PHOTO_STEPS:
+            return "not_lined_up", None
         total: Homography | None = None
         for earlier, later in zip(session[first:last], session[first + 1 : last + 1], strict=True):
             step = _pair(_source(reader, root, boxes, earlier), _source(reader, root, boxes, later))
@@ -286,12 +292,16 @@ class _Source:
 
 def _source(reader: HistoryReader, root: Path, boxes: _PhotoBoxes, photo: Photo) -> _Source:
     path = photo_path(reader, root, photo.frame_id)
-    if path is None or not path.is_file():
+    if path is None:
         raise _PhotoUnavailable(photo.frame_id)
+    try:
+        modified_ns = path.stat().st_mtime_ns
+    except OSError as error:
+        raise _PhotoUnavailable(photo.frame_id) from error
     found = boxes.of(photo)
     return _Source(
         str(path),
-        path.stat().st_mtime_ns,
+        modified_ns,
         found.size_px,
         tuple((b.x_min, b.y_min, b.x_max, b.y_max) for b in found.px),
     )

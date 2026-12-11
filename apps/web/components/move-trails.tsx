@@ -22,8 +22,8 @@ import {
  * The old spot is in the photo before, and the camera may have moved between
  * the two, so the service lines the photos up from the counter's own texture
  * (`GET /move-trails`) and only then is the ghost drawn. When they could not
- * be lined up the new box is still tagged, and the caption says why there is
- * no arrow. Decorative (aria-hidden): `moveCaption` says it in words.
+ * be lined up, or the trails could not be loaded, the new box is still
+ * tagged and the caption says which. Decorative (aria-hidden): `moveCaption` says it in words.
  */
 
 type Loaded =
@@ -232,9 +232,11 @@ export function moveCaption(
     const from = regionOf(move.before.position);
     const base = `the ${move.class_name} from the ${from} of photo ${move.before.photo_index + 1} (${moveShare(move.distance_long_sides)} of the photo away)`;
     if (!ready || trail?.from_box) return base;
+    if (trails === null)
+      return `${base}; where it stood could not be loaded, so it is not drawn`;
     if (trail?.lined_up === "photo_unavailable")
       return `${base}; its earlier photo is not on this machine, so where it stood is not drawn`;
-    return `${base}; the camera moved too much to draw where it stood`;
+    return `${base}; the two photos could not be lined up, so where it stood is not drawn`;
   });
   const first = arrived[0];
   return `Moved here ${formatInterval(first.before.photo.captured_at, first.after.photo.captured_at)}: ${parts.join("; ")}.`;

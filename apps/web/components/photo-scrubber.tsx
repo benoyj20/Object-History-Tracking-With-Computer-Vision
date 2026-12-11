@@ -100,8 +100,13 @@ export function PhotoScrubber({
         </span>
         <span className="hidden sm:inline">
           Keys: <kbd>←</kbd> <kbd>→</kbd> photos · <kbd>Shift</kbd> +{" "}
-          <kbd>←</kbd> <kbd>→</kbd> changes · <kbd>B</kbd> boxes · <kbd>+</kbd>{" "}
-          <kbd>−</kbd> <kbd>0</kbd> zoom
+          <kbd>←</kbd> <kbd>→</kbd> changes ·{" "}
+          {moveIndexes.length > 0 ? (
+            <>
+              <kbd>M</kbd> moves ·{" "}
+            </>
+          ) : null}
+          <kbd>B</kbd> boxes · <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> zoom
         </span>
       </div>
       <div

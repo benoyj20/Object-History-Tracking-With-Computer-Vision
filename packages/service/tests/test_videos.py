@@ -49,6 +49,8 @@ class ScriptedPipeline:
     frames_error: str | None = None
     frames_exit_code: int = 1
     write_motion: bool = True
+    moves_exit_code: int | None = None
+    """Set to make the `--moves` counting run fail with this exit code."""
     hold: threading.Event | None = None
     calls: list[list[str]] = field(default_factory=list)
 
@@ -104,6 +106,8 @@ class ScriptedPipeline:
         if module == "objhist_tracking.import_detections":
             return import_detections.main(rest), ""
         if module == "objhist_tracking.count_session":
+            if "--moves" in rest and self.moves_exit_code is not None:
+                return self.moves_exit_code, "error: photo cannot be read"
             return count_session.main(rest), ""
         raise AssertionError(f"unexpected step {module}")
 
@@ -412,3 +416,15 @@ def test_a_name_that_cannot_be_saved_does_not_fail_the_job(
     assert "name was not saved" in str(done["name_error"])
     assert "Rename it" in str(done["name_error"])
     assert names_file.read_text(encoding="utf-8") == "not json"
+
+
+def test_a_failed_moves_run_keeps_the_upload(videos: VideoService) -> None:
+    """The counts are saved first; the page then says moves were not recorded."""
+    videos.pipeline.moves_exit_code = 1
+
+    done = videos.finish(str(videos.upload(started_at=STARTED.isoformat())["job_id"]))
+
+    assert done["stage"] == "done"
+    assert done["error"] is None
+    moves = videos.client.get(f"/sessions/{SESSION_ID}/moves").json()
+    assert moves["status"] == "not_recorded"

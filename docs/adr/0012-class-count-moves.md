@@ -79,5 +79,6 @@ fits a shift, rotation and zoom to the detected boxes. On these sessions that fa
   and the arrows on a photo). The service reads the newest `class-count-v2` run that matches
   the preset's counting run, so the preset and the assistant still read `class-count-v1`.
   Video uploads now also write a `class-count-v2` run beside their `class-count-v1` run, which
-  applies migration `0005` to the history on the first upload. The assistant does not read
+  applies migration `0005` to the history on the first upload; if that run fails, the upload is
+  kept and its moves show as not recorded. The assistant does not read
   moves yet.

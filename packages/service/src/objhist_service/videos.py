@@ -11,7 +11,8 @@ exits (docs/adr/0010-video-sessions-written-by-the-service.md):
 3. A backup of the history, then `objhist_tracking.import_detections` and
    `objhist_tracking.count_session` for the served detector: once for the counts the
    assistant reads (`class-count-v1`), and once with `--moves` for where objects moved
-   (`class-count-v2`, ADR 0012).
+   (`class-count-v2`, ADR 0012). A failure of the moves run does not fail the upload: the
+   session is kept, and the page says its moves were not recorded.
 4. The service reloads the history so the session appears without a restart, and gives the
    session the name sent with the upload, if any (session_names.py).
 
@@ -285,7 +286,13 @@ class VideoJobs:
                 # counts, so the session's history is unchanged; the page reads the moves.
                 moves_args = [*count_args, "--moves", "--sequences-dir"]
                 moves_args.append(str(self._settings.resolved_video_sessions_dir))
-                self._history_step("Finding what moved", moves_args, log)
+                try:
+                    self._history_step("Finding what moved", moves_args, log)
+                except _StepFailed:
+                    # The counts are saved; without this run the page says moves were not
+                    # recorded for the session, so a failure here must not fail the upload.
+                    log.write("moves were not recorded; the session is kept without them\n")
+                    _log.warning("video job %s: moves were not recorded", job_id)
             self._on_history_changed()
             self._save_name(job_id, session_id)
             self._finish(job_id, stage="done")

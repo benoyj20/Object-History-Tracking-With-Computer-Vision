@@ -44,7 +44,8 @@ import { NO_ZOOM, ZOOM_STEP, zoomAt, type ZoomView } from "@/lib/zoom";
  * loaded, so it always names the photo on screen.
  *
  * Keys (ignored while typing in a field): ← → photos, Shift + ← → changes,
- * B boxes, + and − zoom, 0 resets the zoom.
+ * M and Shift + M the next and previous photo something moved into, B boxes,
+ * + and − zoom, 0 resets the zoom.
  *
  * The layout is one screen from lg: the photo and its transport (slider,
  * steps, time-lapse) on the left, and on the right one panel with a tab for
@@ -212,15 +213,15 @@ export function CounterWorkbench({
   );
 
   // The latest index and loader, for the document-wide key listener.
-  const keyState = useRef({ index, showPhoto });
+  const keyState = useRef({ index, showPhoto, moveIdx });
   useEffect(() => {
-    keyState.current = { index, showPhoto };
+    keyState.current = { index, showPhoto, moveIdx };
   });
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (keysBelongToTarget(event.target)) return;
-      const { index: at, showPhoto: show } = keyState.current;
+      const { index: at, showPhoto: show, moveIdx: moved } = keyState.current;
       let handled = true;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         const forward = event.key === "ArrowRight";
@@ -231,6 +232,11 @@ export function CounterWorkbench({
           : at + (forward ? 1 : -1);
         if (target !== null && target >= 0 && target < photos.length)
           void show(target);
+      } else if (event.key === "m" || event.key === "M") {
+        const target = event.shiftKey
+          ? previousChange(moved, at)
+          : nextChange(moved, at);
+        if (target !== null) void show(target);
       } else if (event.key === "b" || event.key === "B") {
         setShowBoxes((shown) => !shown);
       } else if (event.key === "+" || event.key === "=") {
@@ -353,7 +359,7 @@ export function CounterWorkbench({
                   label: [
                     recordedMoves ? plural(recordedMoves.length, "move") : null,
                     pickupCount > 0
-                      ? `${plural(pickupCount, "item")} lifted and set down`
+                      ? `${plural(pickupCount, "pair")} of taken away, then put down`
                       : null,
                   ]
                     .filter(Boolean)
