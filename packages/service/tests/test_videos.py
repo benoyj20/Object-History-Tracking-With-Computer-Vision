@@ -176,7 +176,7 @@ def test_the_pipeline_runs_the_served_detector_on_the_video_folder(
 ) -> None:
     videos.finish(str(videos.upload(started_at=STARTED.isoformat())["job_id"]))
 
-    frames, detect, imported, counted = videos.pipeline.calls
+    frames, detect, imported, counted, moved = videos.pipeline.calls
     assert "--started-at" in frames and STARTED.isoformat() in frames
     # Unset, the frame picker keeps its own still limit.
     assert "--still-motion-share" not in frames
@@ -184,6 +184,11 @@ def test_the_pipeline_runs_the_served_detector_on_the_video_folder(
     assert "--no-tiled" in detect
     assert detect[detect.index("--sequences-dir") + 1].endswith("video-sessions")
     assert counted[counted.index("--detector") + 1] == DEMO_DETECTOR_VERSION
+    assert "--moves" not in counted
+    # The moves run reads the same detections, and lines up the video's own frames.
+    assert moved[: len(counted) - 2] == counted[:-2]
+    assert "--moves" in moved
+    assert moved[moved.index("--sequences-dir") + 1].endswith("video-sessions")
     assert imported[-2:] == ["--history", str(videos.demo.history_path)]
 
 
@@ -354,7 +359,7 @@ def test_a_video_without_a_start_time_asks_for_one_and_can_be_sent_again(
     done = videos.finish(str(videos.upload(started_at=STARTED.isoformat())["job_id"]))
     assert done["stage"] == "done"
     assert done["failure_reason"] is None
-    frames = videos.pipeline.calls[-4]
+    frames = videos.pipeline.calls[-5]
     assert frames[frames.index("--started-at") + 1] == STARTED.isoformat()
 
 

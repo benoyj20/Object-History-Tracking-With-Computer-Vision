@@ -83,6 +83,8 @@ def build_fixtures(work_dir: Path) -> dict[str, object]:
         fixtures["problem-invalid-request"] = get("/events", start="noon")
         fixtures["problem-not-found"] = get("/snapshot", photo_id=f"{MORNING}/999999.jpg")
         fixtures["spot"] = get("/spot", photo_id=f"{MORNING}/000007.jpg", box="0")
+        fixtures["session-moves"] = get(f"/sessions/{MORNING}/moves")
+        fixtures["move-trails"] = get("/move-trails", photo_id=f"{MORNING}/000006.jpg")
 
         history = app.state.service.history
         assert isinstance(history, LoadedHistory)

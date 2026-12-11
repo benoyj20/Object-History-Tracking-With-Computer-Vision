@@ -1,0 +1,55 @@
+{
+  "photo": {
+    "photo_id": "2026-12-01-0900/000006.jpg",
+    "session_id": "2026-12-01-0900",
+    "captured_at": "2026-12-01T09:30:00-05:00"
+  },
+  "method": "keypoint homography (objhist_tracking.keypoint_alignment), chained if needed",
+  "trails": [
+    {
+      "move": {
+        "class_name": "glass",
+        "before": {
+          "photo": {
+            "photo_id": "2026-12-01-0900/000005.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:24:00-05:00"
+          },
+          "photo_index": 4,
+          "box": 4,
+          "label": "glass 1",
+          "position": {
+            "left": 0.777,
+            "top": 0.195,
+            "right": 0.871,
+            "bottom": 0.417
+          }
+        },
+        "after": {
+          "photo": {
+            "photo_id": "2026-12-01-0900/000006.jpg",
+            "session_id": "2026-12-01-0900",
+            "captured_at": "2026-12-01T09:30:00-05:00"
+          },
+          "photo_index": 5,
+          "box": 0,
+          "label": "glass 1",
+          "position": {
+            "left": 0.094,
+            "top": 0.551,
+            "right": 0.188,
+            "bottom": 0.775
+          }
+        },
+        "distance_long_sides": 0.734
+      },
+      "lined_up": "lined_up",
+      "from_box": {
+        "left": 0.778,
+        "top": 0.195,
+        "right": 0.871,
+        "bottom": 0.417
+      }
+    }
+  ]
+}

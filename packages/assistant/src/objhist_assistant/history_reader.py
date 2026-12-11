@@ -15,6 +15,8 @@ at the confidence threshold of the counting run that covers its session.
 
 import copy
 import dataclasses
+import json
+import math
 import sqlite3
 import threading
 from collections import defaultdict
@@ -23,7 +25,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 
-from objhist_assistant.presets import ResolvedPreset
+from objhist_assistant.presets import CONFIDENCE_MATCH_TOLERANCE, ResolvedPreset
 from objhist_assistant.spatial import Box
 
 REQUIRED_SCHEMA_VERSION = 4
@@ -111,6 +113,52 @@ class EventPage:
     events: tuple[CountChange, ...]
     truncated: bool
     """More events matched than were returned."""
+
+
+MOVES_TRACKER_VERSION = "class-count-v2"
+"""The counting tracker version that also records moves (ADR 0012, `class_move_events`)."""
+MOVES_SCHEMA_VERSION = 5
+"""Migration `0005_class_move_events` added the moves table."""
+
+
+@dataclass(frozen=True)
+class MovedBox:
+    photo: Photo
+    photo_index: int
+    """Zero-based position of `photo` among its session's photos."""
+    box_index: int
+    """The box's position among the photo's boxes at the counting run's confidence threshold,
+    in the detector's order: the same list `photo_detections_of` returns."""
+
+
+@dataclass(frozen=True)
+class ClassMove:
+    """Some box of the class left one spot and a box of the class is at another; no identity
+    is claimed. Sparse photos, so it happened between `before.photo` (the last with a box at
+    the old spot) and `after.photo` (the first with one at the new spot)."""
+
+    class_name: str
+    before: MovedBox
+    after: MovedBox
+    distance_long_sides: float
+    """Between where the two boxes stand, after lining the photos up, in units of the photo's
+    long side."""
+
+
+MovesStatus = Literal["recorded", "not_recorded"]
+
+
+@dataclass(frozen=True)
+class SessionMoves:
+    status: MovesStatus
+    """`not_recorded`: the history has no moves run for this session that matches its
+    counting run (same detector and confidence threshold), so nothing is known about moves;
+    it does not mean nothing moved."""
+    tracker_run_id: int | None
+    settings: dict[str, str | float | int]
+    """The moves run's `settings_json` (thresholds and alignment); empty when not recorded."""
+    moves: tuple[ClassMove, ...]
+    """Oldest first, by the photo the new spot was first seen in."""
 
 
 def open_history_readonly(path: Path, *, check_same_thread: bool = True) -> sqlite3.Connection:
@@ -266,6 +314,97 @@ class HistoryReader:
             for photo in photos
         )
 
+    def class_moves(self, session_id: str) -> SessionMoves:
+        """The moves recorded for one covered session, read on request from the newest
+        `class-count-v2` run that was made from the same detections as the session's counting
+        run (same detector version and confidence threshold). Raises KeyError for a session the
+        preset does not cover, and HistoryReaderError when a move names a photo or box the
+        counting run does not show."""
+        run = self._run_by_session[session_id]
+        if not self._has_moves_table():
+            return SessionMoves("not_recorded", None, {}, ())
+        candidates = self._rows(
+            "SELECT tracker_run_id, confidence_threshold, settings_json FROM tracker_runs "
+            "WHERE session_id = ? AND tracker_version = ? AND detector_version = ? "
+            "ORDER BY created_at DESC, tracker_run_id DESC",
+            (session_id, MOVES_TRACKER_VERSION, self.resolved.preset.detector_version),
+        )
+        chosen = next(
+            (
+                (run_id, settings_json)
+                for run_id, threshold, settings_json in candidates
+                if isinstance(threshold, float)
+                and abs(threshold - run.confidence_threshold) <= CONFIDENCE_MATCH_TOLERANCE
+            ),
+            None,
+        )
+        if chosen is None:
+            return SessionMoves("not_recorded", None, {}, ())
+        moves_run_id, settings_json = chosen
+        settings = _run_settings(settings_json, moves_run_id)
+        boxes = self._box_indexes(session_id, run.confidence_threshold)
+        positions = {photo.frame_id: index for index, photo in enumerate(self.photos(session_id))}
+        rows = self._rows(
+            "SELECT class_name, frame_before_id, frame_after_id, detection_before_id, "
+            "detection_after_id, distance_long_sides FROM class_move_events "
+            "WHERE tracker_run_id = ? ORDER BY event_id",
+            (moves_run_id,),
+        )
+        moves = [
+            ClassMove(
+                str(class_name),
+                self._moved_box(boxes, positions, str(before_frame), before_detection),
+                self._moved_box(boxes, positions, str(after_frame), after_detection),
+                _distance(distance),
+            )
+            for class_name, before_frame, after_frame, before_detection, after_detection, distance in rows
+        ]
+        moves.sort(key=lambda m: (m.after.photo.captured_at, m.before.photo.captured_at))
+        return SessionMoves("recorded", int(str(moves_run_id)), settings, tuple(moves))
+
+    def _has_moves_table(self) -> bool:
+        return bool(
+            self._rows(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'class_move_events'",
+                (),
+            )
+        )
+
+    def _box_indexes(
+        self, session_id: str, confidence_threshold: float
+    ) -> dict[object, tuple[str, int]]:
+        """Each counted detection of the session: its photo and its index in that photo's
+        boxes, numbered as `photo_detections_of` lists them."""
+        rows = self._rows(
+            "SELECT d.detection_id, d.frame_id FROM detections d "
+            "JOIN frames f ON f.frame_id = d.frame_id "
+            "WHERE f.session_id = ? AND d.detector_version = ? AND d.confidence >= ? "
+            "ORDER BY d.frame_id, d.detection_index",
+            (session_id, self.resolved.preset.detector_version, confidence_threshold),
+        )
+        indexes: dict[object, tuple[str, int]] = {}
+        seen: dict[str, int] = defaultdict(int)
+        for detection_id, frame_id in rows:
+            frame = str(frame_id)
+            indexes[detection_id] = (frame, seen[frame])
+            seen[frame] += 1
+        return indexes
+
+    def _moved_box(
+        self,
+        boxes: dict[object, tuple[str, int]],
+        positions: dict[str, int],
+        frame_id: str,
+        detection_id: object,
+    ) -> MovedBox:
+        found = boxes.get(detection_id)
+        if found is None or found[0] != frame_id or frame_id not in positions:
+            raise HistoryReaderError(
+                f"a move refers to detection {detection_id} in photo {frame_id}, which the "
+                "counting run does not show"
+            )
+        return MovedBox(self._known_photo(frame_id), positions[frame_id], found[1])
+
     def _detections(
         self, status: CountsStatus, photo: Photo, next_photo: Photo | None
     ) -> PhotoDetections:
@@ -387,6 +526,28 @@ def _photo(frame_id: str, session_id: str, captured_at_utc: str, offset_seconds:
     captured_utc = datetime.fromisoformat(captured_at_utc).astimezone(UTC)
     local = captured_utc.astimezone(timezone(timedelta(seconds=offset_seconds)))
     return Photo(frame_id, session_id, local)
+
+
+def _run_settings(settings_json: object, tracker_run_id: object) -> dict[str, str | float | int]:
+    """A tracker run's recorded settings: a JSON object of plain values."""
+    try:
+        settings = json.loads(str(settings_json))
+    except json.JSONDecodeError as error:
+        raise HistoryReaderError(
+            f"tracker run {tracker_run_id} has unreadable settings: {error}"
+        ) from error
+    if not isinstance(settings, dict) or not all(
+        isinstance(key, str) and isinstance(value, str | float | int)
+        for key, value in settings.items()
+    ):
+        raise HistoryReaderError(f"tracker run {tracker_run_id} has settings that are not flat")
+    return settings
+
+
+def _distance(value: object) -> float:
+    if not isinstance(value, float | int) or not math.isfinite(value) or value <= 0:
+        raise HistoryReaderError(f"a move has distance {value!r}, which is not above 0")
+    return float(value)
 
 
 def _interval_start(change: CountChange) -> datetime:

@@ -28,6 +28,7 @@ from .history import (
 from .routes import router, session_reader
 from .routes_boxes import router as boxes_router
 from .routes_confidence import router as confidence_router
+from .routes_moves import router as moves_router
 from .routes_spot import router as spot_router
 from .routes_videos import router as videos_router
 from .session_names import SessionNames
@@ -126,5 +127,6 @@ def create_app(
     app.include_router(confidence_router)
     app.include_router(boxes_router)
     app.include_router(spot_router)
+    app.include_router(moves_router)
     app.include_router(videos_router)
     return app

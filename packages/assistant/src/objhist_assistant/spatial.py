@@ -66,6 +66,22 @@ class PlacedObject:
     """Labels of objects whose boxes overlap this one."""
 
 
+def placement_order(boxes: list[Box], image_width_px: int, image_height_px: int) -> list[int]:
+    """Where each box (in the given order) ends up in `place_objects`' list."""
+    if image_width_px <= 0 or image_height_px <= 0:
+        raise ValueError("image size must be positive")
+    clipped = [_clip(box, image_width_px, image_height_px) for box in boxes]
+    position = [0] * len(clipped)
+    for placed_index, box_index in enumerate(_left_to_right(clipped)):
+        position[box_index] = placed_index
+    return position
+
+
+def _left_to_right(boxes: list[Box]) -> list[int]:
+    """Box indexes by centre, left to right, then top to bottom, then given order."""
+    return sorted(range(len(boxes)), key=lambda i: (_centre_x(boxes[i]), _centre_y(boxes[i]), i))
+
+
 def place_objects(
     boxes: list[Box], image_width_px: int, image_height_px: int
 ) -> tuple[PlacedObject, ...]:
@@ -73,11 +89,7 @@ def place_objects(
     if image_width_px <= 0 or image_height_px <= 0:
         raise ValueError("image size must be positive")
     clipped = [_clip(box, image_width_px, image_height_px) for box in boxes]
-    order = sorted(
-        range(len(clipped)),
-        key=lambda i: (_centre_x(clipped[i]), _centre_y(clipped[i]), i),
-    )
-    ordered = [clipped[i] for i in order]
+    ordered = [clipped[i] for i in _left_to_right(clipped)]
     labels = _labels(ordered)
 
     placed = []

@@ -9,7 +9,9 @@ exits (docs/adr/0010-video-sessions-written-by-the-service.md):
 2. `objhist_detection.detect --no-tiled` with `OBJHIST_VIDEO_WEIGHTS`, checked to give the
    served preset's detector version.
 3. A backup of the history, then `objhist_tracking.import_detections` and
-   `objhist_tracking.count_session` for the served detector.
+   `objhist_tracking.count_session` for the served detector: once for the counts the
+   assistant reads (`class-count-v1`), and once with `--moves` for where objects moved
+   (`class-count-v2`, ADR 0012).
 4. The service reloads the history so the session appears without a restart, and gives the
    session the name sent with the upload, if any (session_names.py).
 
@@ -278,6 +280,12 @@ class VideoJobs:
                 if served.min_confidence is not None:
                     count_args += ["--min-confidence", str(served.min_confidence)]
                 self._history_step("Counting the objects", count_args, log)
+                # A second run beside the first records moves (`class-count-v2`, ADR 0012),
+                # lining the frames up from the counter. The preset still reads the first run's
+                # counts, so the session's history is unchanged; the page reads the moves.
+                moves_args = [*count_args, "--moves", "--sequences-dir"]
+                moves_args.append(str(self._settings.resolved_video_sessions_dir))
+                self._history_step("Finding what moved", moves_args, log)
             self._on_history_changed()
             self._save_name(job_id, session_id)
             self._finish(job_id, stage="done")

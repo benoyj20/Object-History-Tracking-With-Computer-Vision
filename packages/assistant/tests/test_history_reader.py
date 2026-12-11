@@ -6,7 +6,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pytest
+from PIL import Image, ImageFilter
 
 from objhist_assistant.history_reader import (
     REQUIRED_SCHEMA_VERSION,
@@ -14,7 +16,8 @@ from objhist_assistant.history_reader import (
     HistoryReaderError,
     open_history_readonly,
 )
-from objhist_tracking.history_store import apply_migrations, load_migrations
+from objhist_tracking.count_session import run_counter
+from objhist_tracking.history_store import apply_migrations, load_migrations, open_history_store
 
 if TYPE_CHECKING:
     # Test modules cannot import conftest at run time (importlib mode); type checkers can.
@@ -352,3 +355,76 @@ def test_a_session_reader_leaves_the_full_reader_unchanged(
 def test_a_session_reader_for_an_unknown_session_is_refused(reader: HistoryReader) -> None:
     with pytest.raises(KeyError, match="no-such-session"):
         reader.for_session("no-such-session")
+
+
+# Moves ----------------------------------------------------------------------------------------
+
+SWAP_PHOTOS = [
+    "cup knife plate fork",
+    "cup knife plate fork",
+    "fork knife plate cup",
+    "fork knife plate cup",
+]
+"""The cup and the fork trade ends of the row after photo 2: 180 px of a 1000 px photo, past
+the 0.08 move threshold."""
+
+
+def _still_counter(_frame_id: str) -> Image.Image:
+    """The same textured counter in every photo, so the camera never moves."""
+    noise = np.random.default_rng(0).integers(0, 256, (1000, 1000), dtype=np.uint8)
+    return Image.fromarray(noise).filter(ImageFilter.GaussianBlur(1.5)).convert("RGB")
+
+
+def _add_swap_session(
+    scenario: "Scenario", min_confidence: float | None = None, moves: bool = True
+) -> str:
+    session_id = "2026-10-19-0900"
+    start = datetime(2026, 10, 19, 9, 0, tzinfo=scenario.morning_start.tzinfo)
+    scenario.add_session(session_id, start, SWAP_PHOTOS)
+    if moves:
+        with closing(open_history_store(scenario.path)) as connection:
+            run_counter(connection, session_id, None, min_confidence, _still_counter)
+    return session_id
+
+
+def test_moves_are_read_with_their_photos_and_boxes(scenario: "Scenario") -> None:
+    session_id = _add_swap_session(scenario)
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection)
+        found = reader.class_moves(session_id)
+        photos = reader.photos(session_id)
+
+        assert found.status == "recorded"
+        assert found.settings["min_move_distance"] == 0.08
+        assert sorted(move.class_name for move in found.moves) == ["cup", "fork"]
+        for move in found.moves:
+            assert (move.before.photo, move.after.photo) == (photos[1], photos[2])
+            assert (move.before.photo_index, move.after.photo_index) == (1, 2)
+            assert move.distance_long_sides == pytest.approx(0.18)
+            for end in (move.before, move.after):
+                boxes = reader.photo_detections_of(end.photo.frame_id)
+                assert boxes is not None
+                assert boxes.boxes[end.box_index].class_name == move.class_name
+
+
+def test_a_session_counted_without_moves_has_none_recorded(scenario: "Scenario") -> None:
+    session_id = _add_swap_session(scenario, moves=False)
+    with closing(open_history_readonly(scenario.path)) as connection:
+        found = scenario.reader(connection).class_moves(session_id)
+
+    assert (found.status, found.tracker_run_id, found.moves) == ("not_recorded", None, ())
+
+
+def test_moves_from_other_detections_are_not_used(scenario: "Scenario") -> None:
+    """A moves run at another confidence threshold counted other boxes than the run the
+    preset chose, so its box numbers would point at the wrong boxes."""
+    session_id = _add_swap_session(scenario, min_confidence=0.5)
+    with closing(open_history_readonly(scenario.path)) as connection:
+        found = scenario.reader(connection).class_moves(session_id)
+
+    assert found.status == "not_recorded"
+
+
+def test_moves_of_an_uncovered_session_raise_key_error(reader: HistoryReader) -> None:
+    with pytest.raises(KeyError):
+        reader.class_moves("2026-01-01-0000")
