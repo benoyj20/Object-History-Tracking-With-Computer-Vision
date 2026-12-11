@@ -603,10 +603,11 @@ const AROUND_THE_PHOTO: Instrument[] = [
     ch: 3,
     zone: "Transport",
     title: "One transport",
-    body: `One slider for the whole session, ticked at every change. Step photo by photo or change by change, or play it as a time-lapse at ${speedText(TIMELAPSE_SPEEDS[0])} to ${speedText(TIMELAPSE_SPEEDS[TIMELAPSE_SPEEDS.length - 1])}.`,
+    body: `One slider for the whole session, ticked at every change and move. Step photo by photo, change by change or move by move, or play it as a time-lapse at ${speedText(TIMELAPSE_SPEEDS[0])} to ${speedText(TIMELAPSE_SPEEDS[TIMELAPSE_SPEEDS.length - 1])}.`,
     keys: [
       [["←", "→"], "photos"],
       [["Shift", "←", "→"], "changes"],
+      [["M"], "moves"],
     ],
     wide: true,
     art: <TransportArt />,
