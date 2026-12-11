@@ -1472,6 +1472,10 @@ export function Questions() {
       "Because that is all the photos can prove. If the spoon is missing at 9:30 and there at 9:36, it was put down somewhere in between, so that is what the console says.",
     ],
     [
+      "Does it notice when something is moved but stays on the counter?",
+      "Yes, when the two photos can be lined up. If a glass stands somewhere else in the next photo, the console says a glass moved and draws an arrow from where it stood. Like the counts, it says “a glass”, never which one, and across photos it could not line up it does not guess.",
+    ],
+    [
       "What if the detector makes a mistake?",
       "A count only changes when the new number shows up in two frames in a row, so one bad frame never becomes a change. The app lists every frame where the detector slipped, and estimates how likely each change is to be real.",
     ],
