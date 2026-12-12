@@ -187,7 +187,9 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    /* Safe: if a frame is ever taller than the room, it runs down, never up
+       over the toolbar. */
+    justify-content: safe center;
   }
   .stage-fit .stage-frame {
     flex-shrink: 0;
@@ -207,7 +209,7 @@
   .stage-fit .stage-frame-3d .stage-3d-box,
   .stage-fit .stage-frame-3d .stage-3d-dock {
     justify-self: center;
-    width: min(100%, calc((100cqh - var(--stage-reserve)) * 1.6));
+    width: min(100%, max(0px, calc((100cqh - var(--stage-reserve)) * 1.6)));
   }
   /* In a column 40rem wide the controls take one row and the note fewer
      lines (about 108px measured at 1280 and 1440 px). */
