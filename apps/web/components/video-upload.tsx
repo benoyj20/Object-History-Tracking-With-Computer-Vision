@@ -265,14 +265,17 @@ export function VideoUpload({
   const note = job ? startTimeNote(job) : null;
   // Announced once per step, not on every progress tick.
   const active = steps.find((step) => step.state === "active");
+  // Nothing while no upload runs: the first step only reads as active then.
   const liveText =
-    phase.kind === "done"
-      ? "The video was added as a new session."
-      : phase.kind === "failed"
-        ? ""
-        : active
-          ? `${active.label}…`
-          : "";
+    phase.kind === "idle"
+      ? ""
+      : phase.kind === "done"
+        ? "The video was added as a new session."
+        : phase.kind === "failed"
+          ? ""
+          : active
+            ? `${active.label}…`
+            : "";
 
   const panelBody = (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
