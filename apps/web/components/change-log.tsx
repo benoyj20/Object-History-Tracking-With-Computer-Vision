@@ -51,7 +51,7 @@ function Thumb({ photo, label }: { photo: PhotoRef; label: string }) {
   const [failed, setFailed] = useState(false);
   const src = photoUrl(photo.photo_id, 640);
   return (
-    <span className="flex w-28 flex-col gap-1 @xl:w-32">
+    <span className="flex w-24 flex-col gap-1 @sm:w-28 @xl:w-32">
       <span className="block aspect-[4/3] overflow-hidden rounded-[2px] border border-rule bg-rule/40">
         {src && !failed ? (
           // eslint-disable-next-line @next/next/no-img-element -- served by our own relay, already resized
@@ -65,8 +65,13 @@ function Thumb({ photo, label }: { photo: PhotoRef; label: string }) {
           />
         ) : null}
       </span>
-      <span className="font-readout text-[0.68rem] whitespace-nowrap text-graphite tabular">
-        {label} · {formatClock(photo.captured_at)}
+      {/* The label over the time, always two lines, so thumbnails side by
+          side stay level and a narrow one never runs past its edge. */}
+      <span className="font-readout flex flex-col text-[0.68rem] text-graphite tabular">
+        <span>{label}</span>
+        <span className="whitespace-nowrap">
+          {formatClock(photo.captured_at)}
+        </span>
       </span>
     </span>
   );
@@ -98,6 +103,23 @@ function MarginMark({ kind }: { kind: "seen" | "between" }) {
  * entry's text says the same in words, so this column is hidden from screen
  * readers.
  */
+/**
+ * A clock time in the margin. With seconds ("10:57:36 am") it can be wider
+ * than a narrow margin, so "am" or "pm" may drop to a line of its own rather
+ * than run past the margin's edge.
+ */
+function MarginClock({ text }: { text: string }) {
+  // formatClock joins the time and "am" with a no-break space.
+  const parts = /^(.*)[ \u00a0](\S+)$/.exec(text);
+  if (!parts) return <span>{text}</span>;
+  return (
+    <span className="flex flex-wrap justify-end gap-x-[0.5ch]">
+      <span>{parts[1]}</span>
+      <span>{parts[2]}</span>
+    </span>
+  );
+}
+
 export function MarginTime({
   after,
   by,
@@ -127,19 +149,19 @@ export function MarginTime({
       {seen ? (
         <>
           <MarginMark kind="seen" />
-          <span>{end}</span>
+          <MarginClock text={end} />
         </>
       ) : startText === null ? (
         <>
           <span>before</span>
           <MarginMark kind="between" />
-          <span>{end}</span>
+          <MarginClock text={end} />
         </>
       ) : (
         <>
-          <span>{startText}</span>
+          <MarginClock text={startText} />
           <MarginMark kind="between" />
-          <span>{end}</span>
+          <MarginClock text={end} />
         </>
       )}
     </span>

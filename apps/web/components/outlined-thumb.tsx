@@ -33,7 +33,7 @@ export function OutlinedThumb({
   const [failed, setFailed] = useState(false);
   const src = photoUrl(photoId, 640);
   return (
-    <span className="flex w-28 flex-col gap-1 @xl:w-32">
+    <span className="flex w-24 flex-col gap-1 @sm:w-28 @xl:w-32">
       <span className="relative block overflow-hidden rounded-[2px] border border-rule bg-rule/40">
         {src && !failed ? (
           // eslint-disable-next-line @next/next/no-img-element -- served by our own relay, already resized
@@ -70,8 +70,11 @@ export function OutlinedThumb({
           ))}
         </svg>
       </span>
-      <span className="font-readout text-[0.68rem] whitespace-nowrap text-graphite tabular">
-        {label} · {formatClock(capturedAt)}
+      {/* The label over the time, always two lines, so thumbnails side by
+          side stay level and a narrow one never runs past its edge. */}
+      <span className="font-readout flex flex-col text-[0.68rem] text-graphite tabular">
+        <span>{label}</span>
+        <span className="whitespace-nowrap">{formatClock(capturedAt)}</span>
       </span>
     </span>
   );
