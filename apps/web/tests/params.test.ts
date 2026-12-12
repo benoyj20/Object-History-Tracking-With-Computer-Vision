@@ -5,6 +5,7 @@ import {
   isSameOriginRequest,
   addressSession,
   addressWithView,
+  clampCompare,
   sameView,
   savedView,
   viewState,
@@ -313,4 +314,17 @@ test("only this machine's host names are local", () => {
     null,
   ])
     assert.equal(isLocalHost(host), false, String(host));
+});
+
+test("Compare photos past the session's end become its last photo", () => {
+  assert.deepEqual(clampCompare({ from: 49, to: null }, 20), {
+    from: 19,
+    to: null,
+  });
+  assert.deepEqual(clampCompare({ from: 2, to: 99 }, 20), { from: 2, to: 19 });
+  assert.deepEqual(clampCompare({ from: 2, to: 5 }, 20), { from: 2, to: 5 });
+  // Only one photo: both ends are photo 1, which is the default.
+  assert.equal(clampCompare({ from: 5, to: null }, 1), null);
+  assert.equal(clampCompare(null, 20), null);
+  assert.equal(clampCompare({ from: 3, to: 4 }, 0), null);
 });

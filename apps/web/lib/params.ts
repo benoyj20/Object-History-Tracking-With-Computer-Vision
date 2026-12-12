@@ -91,6 +91,22 @@ export interface CompareChoice {
   to: number | null;
 }
 
+/**
+ * The choice within a session of `photoCount` photos: an index past the end
+ * becomes the last photo, and the defaults (photo 1, "To" following) become
+ * null, so the address never names a photo the session does not have.
+ */
+export function clampCompare(
+  choice: CompareChoice | null,
+  photoCount: number,
+): CompareChoice | null {
+  if (choice === null || photoCount < 1) return null;
+  const last = photoCount - 1;
+  const from = Math.min(choice.from, last);
+  const to = choice.to === null ? null : Math.min(choice.to, last);
+  return from === 0 && to === null ? null : { from, to };
+}
+
 /** Photo numbers in an address: 1 to 99999, no sign, no leading zero. */
 const PHOTO_NUMBER = /^[1-9][0-9]{0,4}$/;
 

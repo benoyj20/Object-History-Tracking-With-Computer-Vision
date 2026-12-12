@@ -288,6 +288,12 @@ function HeatmapView({
   const [showMoves, setShowMoves] = useState(true);
   // The move a pointer or focus is on in the list or on the map.
   const [hovered, setHovered] = useState<string | null>(null);
+  // A new photo drops it: a focused row that the step unmounts fires no blur.
+  const [hoveredAt, setHoveredAt] = useState(index);
+  if (hoveredAt !== index) {
+    setHoveredAt(index);
+    setHovered(null);
+  }
   const recorded = moves?.status === "recorded" ? moves.moves : null;
   // Arrows only in the first photo's frame: without camera correction each
   // end would be where its own photo saw it, and a camera that moved between
@@ -542,6 +548,9 @@ function HeatmapView({
                       type="button"
                       tabIndex={-1}
                       className={cn(numberClass, "cursor-pointer")}
+                      // A click opens the photo without moving focus into
+                      // this aria-hidden drawing.
+                      onMouseDown={(event) => event.preventDefault()}
                       onPointerEnter={() => setHovered(path.key)}
                       onPointerLeave={() => setHovered(null)}
                       onClick={() => onSelect(path.move.after.photo_index)}

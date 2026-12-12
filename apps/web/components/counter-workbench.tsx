@@ -24,7 +24,7 @@ import { changeLog, startingCounts } from "@/lib/change-log";
 import { countStrip, photoSlipNotes } from "@/lib/count-strip";
 import { photoValueText, plural } from "@/lib/format";
 import { moveIndexes, type SessionMoves } from "@/lib/moves";
-import { selectionHref, type CompareChoice } from "@/lib/params";
+import { clampCompare, selectionHref, type CompareChoice } from "@/lib/params";
 import {
   problemSchema,
   snapshotSchema,
@@ -150,8 +150,12 @@ export function CounterWorkbench({
   } | null>(() =>
     initialCompare === null ? null : { sessionId, choice: initialCompare },
   );
-  const compare =
-    compareChoice?.sessionId === sessionId ? compareChoice.choice : null;
+  // Within this session's photos, so the address never keeps a photo
+  // number past its end (a hand-edited or stale link).
+  const compare = clampCompare(
+    compareChoice?.sessionId === sessionId ? compareChoice.choice : null,
+    photos.length,
+  );
   const chooseCompare = useCallback(
     (choice: CompareChoice | null) =>
       setCompareChoice(choice === null ? null : { sessionId, choice }),
@@ -182,8 +186,11 @@ export function CounterWorkbench({
   const [highlight, setHighlight] = useState<number | null>(null);
   // The photo a step opened, spoken when the step came from somewhere other
   // than the slider (which speaks its own value) or the time-lapse (which
-  // keeps its own status).
-  const [announced, setAnnounced] = useState<number | null>(null);
+  // keeps its own status). Its words are fixed when the step happens, so a
+  // later change of tab or class does not say it again.
+  const [announced, setAnnounced] = useState("");
+  // Words for a photo as things stand; set after each render (below).
+  const describePhoto = useRef<(index: number) => string>(() => "");
   const [tab, setTab] = useState<PanelTab>(initialTab ?? "ask");
   // While Moves shows a chosen class, or Where maps one (the chosen class or
   // else its commonest, which it reports), stepping by move follows that
@@ -231,7 +238,7 @@ export function CounterWorkbench({
     setShowBoxes(true);
     setView(NO_ZOOM);
     setHighlight(null);
-    setAnnounced(null);
+    setAnnounced("");
   }
   // Leaving a session or photo (or the page) cancels its pending photo request.
   useEffect(() => () => request.current?.abort(), [resetKey]);
@@ -306,8 +313,8 @@ export function CounterWorkbench({
           setAnnounced(
             announce &&
               document.activeElement?.closest('[role="slider"]') === null
-              ? nextIndex
-              : null,
+              ? describePhoto.current(nextIndex)
+              : "",
           );
           writeAddress(
             selectionHref({ session: sessionId, photo: photo.photo_id }),
@@ -413,6 +420,19 @@ export function CounterWorkbench({
         move.after.photo_index === i &&
         (steppedClass === null || move.class_name === steppedClass),
     ).length ?? 0;
+  useEffect(() => {
+    describePhoto.current = (i) =>
+      photos[i]
+        ? photoValueText(
+            i,
+            photos.length,
+            photos[i].captured_at,
+            changesAt(lanes, i).length,
+            movesAt(i),
+            steppedClass,
+          )
+        : "";
+  });
   // From a list in the panel. On a phone the panel is under the photo, so a
   // choice there would change a photo far off screen: bring the photo into
   // view. Where the photo is already in view (from lg, always) nothing moves.
@@ -509,16 +529,7 @@ export function CounterWorkbench({
             />
           </PhotoScrubber>
           <p className="sr-only" aria-live="polite">
-            {announced !== null && photos[announced]
-              ? photoValueText(
-                  announced,
-                  photos.length,
-                  photos[announced].captured_at,
-                  changesAt(lanes, announced).length,
-                  movesAt(announced),
-                  steppedClass,
-                )
-              : ""}
+            {announced}
           </p>
         </div>
       </div>
