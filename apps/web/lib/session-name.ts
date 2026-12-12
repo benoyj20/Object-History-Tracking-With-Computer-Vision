@@ -104,6 +104,60 @@ export function sessionMatches(
     .every((typed) => words.some((word) => word.startsWith(typed)));
 }
 
+const MONTH_ABBREVIATIONS = [
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "may",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "oct",
+  "nov",
+  "dec",
+];
+const MONTH_NAMES = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+
+/**
+ * Dates typed the way they are written elsewhere ("2026-10-24", as in the
+ * address and the CSV; "10/24"; "October 24") rewritten the way the menu
+ * shows them ("oct 24"), so they find the same sessions.
+ */
+function datesAsShown(query: string): string {
+  const monthDay = (month: number, day: number, whole: string) =>
+    month >= 1 && month <= 12 && day >= 1 && day <= 31
+      ? `${MONTH_ABBREVIATIONS[month - 1]} ${day}`
+      : whole;
+  return query
+    .toLowerCase()
+    .replace(/\b\d{4}-(\d{1,2})-(\d{1,2})\b/g, (whole, m: string, d: string) =>
+      monthDay(Number(m), Number(d), whole),
+    )
+    .replace(/\b(\d{1,2})\/(\d{1,2})\b/g, (whole, m: string, d: string) =>
+      monthDay(Number(m), Number(d), whole),
+    )
+    .replace(/\b[a-z]+\b/g, (word) => {
+      const month = MONTH_NAMES.indexOf(word);
+      if (month >= 0) return MONTH_ABBREVIATIONS[month];
+      return word === "sept" ? "sep" : word;
+    });
+}
+
 type Findable = { name: string | null; day: string; time: string };
 
 /** Whether the typed text, as one phrase, starts a word of the name, day or time. */
@@ -124,6 +178,7 @@ export function findSessions<T extends Findable>(
   sessions: readonly T[],
   query: string,
 ): T[] {
+  query = datesAsShown(query);
   const phrase = query.toLowerCase().replace(WORD_BREAKS, " ").trim();
   if (phrase === "") return [...sessions];
   const exact = sessions.filter((session) => phraseMatches(session, phrase));

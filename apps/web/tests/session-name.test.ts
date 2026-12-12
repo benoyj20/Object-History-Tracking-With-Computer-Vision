@@ -134,3 +134,25 @@ test("a phrase is found after any word break, not only a space", () => {
     ["Cleanup", "Lunch-cleanup"],
   );
 });
+
+test("a session is found by its date written in other common ways", () => {
+  const sessions = [
+    { name: null, day: "Oct 24 (UTC−4)", time: "12:07\u00a0am" },
+    { name: null, day: "Oct 18 (UTC−4)", time: "10:55\u00a0am" },
+    { name: null, day: "Sep 4 (UTC−4)", time: "9:00\u00a0am" },
+  ];
+  const days = (query: string) =>
+    findSessions(sessions, query).map((s) => s.day.slice(0, 6));
+  for (const query of [
+    "2026-10-24",
+    "October 24",
+    "october 24",
+    "10/24",
+    "Oct 24",
+  ])
+    assert.deepEqual(days(query), ["Oct 24"], query);
+  assert.deepEqual(days("2026-09-04"), ["Sep 4 "]);
+  assert.deepEqual(days("September"), ["Sep 4 "]);
+  assert.deepEqual(days("9/4"), ["Sep 4 "]);
+  assert.deepEqual(days("13/40"), []);
+});

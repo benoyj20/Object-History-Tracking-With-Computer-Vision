@@ -153,6 +153,25 @@ export function SessionBar({
           id="session-menu"
           popover="auto"
           className="session-menu console-frame bg-surface p-1.5 text-ink"
+          // Up and Down move between the search box and the sessions, as
+          // in a list of search results; Tab still works too.
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            const items = [
+              findBox.current,
+              ...(menu.current?.querySelectorAll<HTMLElement>("a[href]") ?? []),
+            ].filter((item): item is HTMLElement => item !== null);
+            const at = items.findIndex(
+              (item) => item === document.activeElement,
+            );
+            if (at < 0) return;
+            event.preventDefault();
+            const next =
+              event.key === "ArrowDown"
+                ? Math.min(at + 1, items.length - 1)
+                : Math.max(at - 1, 0);
+            items[next].focus();
+          }}
           // Choosing a session closes the menu; the page then shows it.
           onClick={(event) => {
             const target = event.target;
@@ -173,7 +192,7 @@ export function SessionBar({
               id={findId}
               type="search"
               autoComplete="off"
-              placeholder="Find a session…"
+              placeholder="Find by name, day or time…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
