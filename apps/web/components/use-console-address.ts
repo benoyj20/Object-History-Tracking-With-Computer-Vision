@@ -1,0 +1,142 @@
+"use client";
+
+import { useCallback, useEffect, useRef } from "react";
+import {
+  addressSession,
+  addressWithView,
+  savedView,
+  viewState,
+  type ConsoleView,
+} from "@/lib/params";
+
+/*
+ * Keeps the console's view (open tab, chosen class) in the address bar and in
+ * the history entry, so a reload or a shared link opens the same view and
+ * Back or Forward brings back the view that entry had.
+ *
+ * Writes use `history.replaceState`, which Next's router treats as a
+ * navigation of its own: one made while a link is still loading would cancel
+ * that link. So while a link the user followed is loading, nothing is
+ * written; the write happens once the new page arrives.
+ */
+
+/** How long a followed link may load before writes resume anyway. */
+const LINK_LOAD_LIMIT_MS = 15_000;
+
+function currentHref(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+/** Whether a click follows a link to another address on this site, in this tab. */
+function followsLink(event: MouseEvent): boolean {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    !(event.target instanceof Element)
+  )
+    return false;
+  const link = event.target.closest("a[href]");
+  if (!(link instanceof HTMLAnchorElement)) return false;
+  if ((link.target && link.target !== "_self") || link.hasAttribute("download"))
+    return false;
+  const url = new URL(link.href, window.location.href);
+  return (
+    url.origin === window.location.origin &&
+    `${url.pathname}${url.search}` !== currentHref()
+  );
+}
+
+export function useConsoleAddress({
+  sessionId,
+  page,
+  view,
+  linked,
+  adopt,
+}: {
+  sessionId: string;
+  /**
+   * Any value that is new with each server render of the page (a link, Back
+   * or Forward, a refresh): the sign that the view may need to change.
+   */
+  page: unknown;
+  /** What the console shows now. */
+  view: ConsoleView;
+  /** The tab and class the page's address named when it was rendered. */
+  linked: { tab: ConsoleView["tab"] | null; moveClass: string | null };
+  /** Shows a view the address or history entry asks for. */
+  adopt: (next: ConsoleView) => void;
+}) {
+  const latest = useRef({ sessionId, view, linked, adopt });
+  useEffect(() => {
+    latest.current = { sessionId, view, linked, adopt };
+  });
+
+  const linkLoadingSince = useRef<number | null>(null);
+  useEffect(() => {
+    function onClick(event: MouseEvent) {
+      if (followsLink(event)) linkLoadingSince.current = Date.now();
+    }
+    // Capture, so the time is noted before the router starts the navigation.
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+
+  // A view taken on a new page, written by the effect below in the same
+  // commit, before the state that shows it has rendered.
+  const adopted = useRef<ConsoleView | null>(null);
+  const seenPage = useRef(page);
+  useEffect(() => {
+    if (seenPage.current === page) return;
+    seenPage.current = page;
+    linkLoadingSince.current = null;
+    const { sessionId: id, view: shown, linked: asked } = latest.current;
+    // Back or Forward: the entry's own view. Otherwise a link: what it names,
+    // keeping the open tab when it names none; a class belongs to its session.
+    const saved =
+      addressSession(currentHref()) === id
+        ? savedView(window.history.state)
+        : null;
+    const next: ConsoleView = saved ?? {
+      tab: asked.tab ?? shown.tab,
+      moveClass: asked.moveClass ?? shown.moveClass,
+    };
+    adopted.current = next;
+    latest.current.adopt(next);
+  }, [page]);
+
+  /**
+   * Writes `base` (a path and query; the current address when null) with the
+   * view, unless a followed link is loading or nothing would change.
+   */
+  const write = useCallback((base: string | null, wanted?: ConsoleView) => {
+    const since = linkLoadingSince.current;
+    if (since !== null && Date.now() - since < LINK_LOAD_LIMIT_MS) return;
+    const { sessionId: id, view: shown } = latest.current;
+    const show = wanted ?? shown;
+    const href = currentHref();
+    const next = addressWithView(base ?? href, id, show);
+    if (next === null) return;
+    const saved = savedView(window.history.state);
+    if (
+      next === href &&
+      saved?.tab === show.tab &&
+      saved.moveClass === show.moveClass
+    )
+      return;
+    window.history.replaceState(viewState(show), "", next);
+  }, []);
+
+  // After every render: write the view if the address or entry does not say
+  // it (a tab or class chosen, a new page, an address that dropped them).
+  useEffect(() => {
+    const wanted = adopted.current ?? view;
+    adopted.current = null;
+    write(null, wanted);
+  });
+
+  return write;
+}

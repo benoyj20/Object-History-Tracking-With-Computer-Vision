@@ -128,27 +128,79 @@ export function selectionHref(selection: Partial<PageSelection>): string {
   return text ? `${APP_PATH}?${text}` : APP_PATH;
 }
 
+/** What the console shows that its address keeps: the open tab and chosen class. */
+export interface ConsoleView {
+  tab: PanelTab;
+  moveClass: string | null;
+}
+
+/** The session an address is about, from `session` or else `photo`; null for the bare console. */
+export function addressSession(href: string): string | null {
+  const params = new URL(href, "http://localhost").searchParams;
+  const session = params.get("session");
+  if (session !== null) return isSessionId(session) ? session : null;
+  const photo = params.get("photo");
+  return photo === null ? null : (splitPhotoId(photo)?.session ?? null);
+}
+
 /**
- * `href` (a path and query) with the console's view, the open tab and chosen
- * class, written in, leaving its other parameters as they are; null when it
- * already says so. Ask and no class are the defaults and are left out.
+ * `href` (a path and query) with the console's view written in, its other
+ * parameters kept, and the session named so the address says whose tab and
+ * class these are. Ask and no class are the defaults and are left out. Null
+ * when the address is another session's (a link to it is still loading), which
+ * must not be rewritten.
  */
 export function addressWithView(
   href: string,
-  view: { tab: PanelTab; moveClass: string | null },
+  sessionId: string,
+  view: ConsoleView,
 ): string | null {
+  const named = addressSession(href);
+  if (named !== null && named !== sessionId) return null;
   const url = new URL(href, "http://localhost");
+  if (!url.searchParams.has("session"))
+    url.searchParams.set("session", sessionId);
   const wanted: [string, string | null][] = [
     ["tab", view.tab === "ask" ? null : view.tab],
     ["class", view.moveClass],
   ];
-  if (wanted.every(([key, value]) => url.searchParams.get(key) === value))
-    return null;
   for (const [key, value] of wanted) {
     if (value === null) url.searchParams.delete(key);
     else url.searchParams.set(key, value);
   }
   return `${url.pathname}${url.search}`;
+}
+
+/**
+ * History-entry state holding the console's view, so Back and Forward can
+ * bring that view back. Only this field: Next's router copies its own fields
+ * in, and passing them would tell it the write was its own, leaving its idea
+ * of the URL behind.
+ */
+export function viewState(view: ConsoleView): { consoleView: ConsoleView } {
+  return { consoleView: { tab: view.tab, moveClass: view.moveClass } };
+}
+
+/** The view `viewState` stored in a history entry's state, if it is well formed. */
+export function savedView(state: unknown): ConsoleView | null {
+  if (typeof state !== "object" || state === null || !("consoleView" in state))
+    return null;
+  const view = state.consoleView;
+  if (
+    typeof view !== "object" ||
+    view === null ||
+    !("tab" in view) ||
+    !("moveClass" in view)
+  )
+    return null;
+  const { tab, moveClass } = view;
+  if (typeof tab !== "string" || !isPanelTab(tab)) return null;
+  if (
+    moveClass !== null &&
+    (typeof moveClass !== "string" || !isClassName(moveClass))
+  )
+    return null;
+  return { tab, moveClass };
 }
 
 /**

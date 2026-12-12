@@ -3,7 +3,10 @@ import test from "node:test";
 import {
   isLocalHost,
   isSameOriginRequest,
+  addressSession,
   addressWithView,
+  savedView,
+  viewState,
   photoUrl,
   readSelection,
   selectionHref,
@@ -122,29 +125,73 @@ test("a chosen class survives the URL as `class`", () => {
 test("the open tab and chosen class are written into the address in place", () => {
   const photo = "/app?session=s1&photo=s1%2F000001.jpg";
   assert.equal(
-    addressWithView(photo, { tab: "moves", moveClass: "cup" }),
+    addressWithView(photo, "s1", { tab: "moves", moveClass: "cup" }),
     "/app?session=s1&photo=s1%2F000001.jpg&tab=moves&class=cup",
-  );
-  // Already right: nothing to replace.
-  assert.equal(
-    addressWithView(`${photo}&tab=moves&class=cup`, {
-      tab: "moves",
-      moveClass: "cup",
-    }),
-    null,
   );
   // Ask and no class are the defaults, so they leave the address.
   assert.equal(
-    addressWithView(`${photo}&tab=moves&class=cup`, {
+    addressWithView(`${photo}&tab=moves&class=cup`, "s1", {
       tab: "ask",
       moveClass: null,
     }),
     photo,
   );
+  // Other parameters stay; a class with a space is encoded.
   assert.equal(
-    addressWithView("/app?tab=where", { tab: "ask", moveClass: null }),
-    "/app",
+    addressWithView(
+      "/app?session=s1&at=2026-12-01T09%3A20%3A00-05%3A00&focus=cup",
+      "s1",
+      { tab: "where", moveClass: "wine glass" },
+    ),
+    "/app?session=s1&at=2026-12-01T09%3A20%3A00-05%3A00&focus=cup&tab=where&class=wine+glass",
   );
+});
+
+test("the address always names its session, and is never rewritten for another", () => {
+  // The bare console opens the latest session: name it, so the address says
+  // which session its tab and class belong to.
+  assert.equal(
+    addressWithView("/app?tab=where", "s2", { tab: "ask", moveClass: null }),
+    "/app?session=s2",
+  );
+  // Still showing s1 while a link to s2 loads: leave s2's address alone.
+  assert.equal(
+    addressWithView("/app?session=s2", "s1", { tab: "moves", moveClass: null }),
+    null,
+  );
+  assert.equal(
+    addressWithView("/app?photo=s2%2F000001.jpg", "s1", {
+      tab: "moves",
+      moveClass: null,
+    }),
+    null,
+  );
+  assert.equal(addressSession("/app?photo=s2%2F000001.jpg"), "s2");
+  assert.equal(addressSession("/app?session=s3&photo=s2%2F000001.jpg"), "s3");
+  assert.equal(addressSession("/app"), null);
+});
+
+test("a view saved in a history entry is read back only when well formed", () => {
+  const saved = viewState({ tab: "where", moveClass: "cup" });
+  assert.deepEqual(Object.keys(saved), ["consoleView"]);
+  // As the router leaves it: its own fields beside ours.
+  assert.deepEqual(savedView({ __NA: true, ...saved }), {
+    tab: "where",
+    moveClass: "cup",
+  });
+  assert.deepEqual(savedView(viewState({ tab: "ask", moveClass: null })), {
+    tab: "ask",
+    moveClass: null,
+  });
+  for (const bad of [
+    null,
+    "x",
+    {},
+    { consoleView: { tab: "settings", moveClass: null } },
+    { consoleView: { tab: "moves", moveClass: "Cup" } },
+    { consoleView: { tab: "moves" } },
+  ])
+    assert.equal(savedView(bad), null);
 });
 
 test("only same-site browser requests may ask questions", () => {

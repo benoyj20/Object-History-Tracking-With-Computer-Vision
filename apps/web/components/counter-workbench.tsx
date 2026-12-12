@@ -11,6 +11,7 @@ import { PhotoScrubber } from "@/components/photo-scrubber";
 import { PlacementHeatmap } from "@/components/placement-heatmap";
 import { SnapshotStage, type StageMode } from "@/components/snapshot-stage";
 import { TimelapsePlayer } from "@/components/timelapse-player";
+import { useConsoleAddress } from "@/components/use-console-address";
 import type { ChangeConfidenceEntry } from "@/lib/change-confidence";
 import {
   keyBelongsToTarget,
@@ -23,7 +24,7 @@ import { countStrip } from "@/lib/count-strip";
 import { plural } from "@/lib/format";
 import { moveIndexes, type SessionMoves } from "@/lib/moves";
 import { pickups } from "@/lib/pickups";
-import { addressWithView, selectionHref } from "@/lib/params";
+import { selectionHref } from "@/lib/params";
 import {
   problemSchema,
   snapshotSchema,
@@ -221,6 +222,23 @@ export function CounterWorkbench({
   // The scrubber moves at once; the photo follows when it arrives.
   const index = targetIndex ?? shownIndex;
 
+  // The open tab and chosen class live in the address and history entry.
+  const writeAddress = useConsoleAddress({
+    sessionId,
+    // A new object with every server render of the page.
+    page: initialSnapshot,
+    view: { tab, moveClass },
+    linked: { tab: initialTab, moveClass: initialMoveClass },
+    adopt: (next) => {
+      setTab(next.tab);
+      setMoveFilter(
+        next.moveClass === null
+          ? null
+          : { sessionId, className: next.moveClass },
+      );
+    },
+  });
+
   const showPhoto = useCallback(
     async (nextIndex: number) => {
       const photo = photos[nextIndex];
@@ -246,9 +264,7 @@ export function CounterWorkbench({
           setSnapshot(parsed.data);
           setHighlight(null);
           setLoadError(null);
-          window.history.replaceState(
-            null,
-            "",
+          writeAddress(
             selectionHref({ session: sessionId, photo: photo.photo_id }),
           );
         } else {
@@ -273,20 +289,8 @@ export function CounterWorkbench({
         }
       }
     },
-    [photos, sessionId],
+    [photos, sessionId, writeAddress],
   );
-
-  // Keep the open tab and chosen class in the address, so a reload or a
-  // shared link opens the same view. It runs again after the address is
-  // rewritten for another photo, or a link opens another session or photo.
-  const shownPhotoId = snapshot.photo?.photo_id ?? null;
-  useEffect(() => {
-    const next = addressWithView(
-      `${window.location.pathname}${window.location.search}`,
-      { tab, moveClass },
-    );
-    if (next !== null) window.history.replaceState(null, "", next);
-  }, [tab, moveClass, resetKey, shownPhotoId]);
 
   // The latest index and loader, for the document-wide key listener.
   const keyState = useRef({ index, showPhoto, moveIdx });
