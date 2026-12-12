@@ -124,6 +124,7 @@ export function CounterWorkbench({
   const [highlight, setHighlight] = useState<number | null>(null);
   const [tab, setTab] = useState<PanelTab>("ask");
   const panelScroll = useRef<HTMLDivElement>(null);
+  const stageColumn = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
 
   // A new session or photo from the server (a link, "Show this photo") starts
@@ -282,13 +283,31 @@ export function CounterWorkbench({
   }, [index, tab]);
 
   const select = (i: number) => void showPhoto(i);
+  // From a list in the panel. On a phone the panel is under the photo, so a
+  // choice there would change a photo far off screen: bring the photo into
+  // view. Where the photo is already in view (from lg, always) nothing moves.
+  const selectFromPanel = (i: number) => {
+    select(i);
+    const column = stageColumn.current;
+    if (!column) return;
+    const top = column.getBoundingClientRect().top;
+    if (top >= 0 && top <= window.innerHeight / 2) return;
+    // A jump, not a glide: the new photo's render cuts a glide short, and
+    // "instant" rather than "auto", which would follow the page's
+    // scroll-behavior: smooth.
+    requestAnimationFrame(() =>
+      column.scrollIntoView({ behavior: "instant", block: "start" }),
+    );
+  };
   const boxCount = snapshot.objects.length;
 
   return (
     <div className="grid min-w-0 gap-x-6 gap-y-6 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] xl:grid-cols-[minmax(0,1fr)_28rem]">
       <div
         key={`top-${resetKey}`}
-        className="flex min-w-0 flex-col gap-3 lg:min-h-0"
+        ref={stageColumn}
+        // Clear of the sticky site header when scrolled into view.
+        className="flex min-w-0 scroll-mt-28 flex-col gap-3 lg:min-h-0"
       >
         <SnapshotStage
           key={snapshot.photo?.photo_id ?? "none"}
@@ -386,7 +405,7 @@ export function CounterWorkbench({
               snapshot={snapshot}
               moves={moves}
               onHighlight={setHighlight}
-              onSelectPhoto={select}
+              onSelectPhoto={selectFromPanel}
             />
           ),
           changes: (
@@ -396,7 +415,7 @@ export function CounterWorkbench({
               start={photos[0]}
               startCounts={startingCounts(lanes)}
               index={index}
-              onSelect={select}
+              onSelect={selectFromPanel}
               confidence={confidence}
             />
           ),
@@ -408,7 +427,7 @@ export function CounterWorkbench({
               changes={changes}
               photos={photos}
               index={index}
-              onSelect={select}
+              onSelect={selectFromPanel}
             />
           ),
           compare: (
@@ -417,7 +436,7 @@ export function CounterWorkbench({
               photos={photos}
               lanes={lanes}
               index={index}
-              onSelect={select}
+              onSelect={selectFromPanel}
               moves={moves}
             />
           ),
@@ -428,7 +447,7 @@ export function CounterWorkbench({
               photoCount={photos.length}
               index={index}
               available={detected !== null}
-              onSelect={select}
+              onSelect={selectFromPanel}
             />
           ),
           where: (
