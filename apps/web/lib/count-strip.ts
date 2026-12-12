@@ -132,6 +132,25 @@ export function slipText(slip: Slip): string {
   return `${slipPhotos(slip)}: the detector saw ${seen.join(", then ")}; the history kept ${slip.kept}. ${why}`;
 }
 
+/**
+ * One sentence per slip the photo at `index` is part of, for a note on the
+ * photo itself: what the detector saw there and what the history kept.
+ */
+export function photoSlipNotes(rows: StripRow[], index: number): string[] {
+  return rows.flatMap((row) =>
+    stripSlips(row)
+      .filter((slip) => slip.first <= index && index <= slip.last)
+      .map((slip) => {
+        const seen = countOf(slip.seen[index - slip.first], slip.className);
+        const why =
+          slip.outcome === "unconfirmed"
+            ? "no later photo could confirm the new number"
+            : `the new number did not hold for ${CONFIRMATION_PHOTOS} photos in a row`;
+        return `The detector saw ${seen} in this photo; the history kept ${slip.kept}, because ${why}.`;
+      }),
+  );
+}
+
 /** The one-line answer the panel leads with. */
 export function stripVerdict(
   rows: StripRow[],

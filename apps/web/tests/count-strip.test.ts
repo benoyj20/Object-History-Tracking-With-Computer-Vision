@@ -6,6 +6,7 @@ import {
   countChanges,
   countStrip,
   photoList,
+  photoSlipNotes,
   slipText,
   stripSlips,
   stripVerdict,
@@ -134,4 +135,23 @@ test("count changes mark where the history's count moved", () => {
     countChanges(row([2, 2, 1, 1], [2, 2, 1, 1])),
     [0, 0, -1, 0],
   );
+});
+
+test("the photo on screen says which slips it is part of", () => {
+  const fork = row([1, 0, 0, 1, 2], [1, 1, 1, 1, 1]);
+  const cup: StripRow = {
+    ...row([1, 1, 1, 1, 1], [1, 1, 1, 1, 1]),
+    className: "cup",
+  };
+  // Photo 3 is the second photo of a two-photo miss.
+  assert.deepEqual(photoSlipNotes([cup, fork], 2), [
+    "The detector saw 0 forks in this photo; the history kept 1, because the new number did not hold for 2 photos in a row.",
+  ]);
+  // The last photo's slip has had no photo to confirm it.
+  assert.deepEqual(photoSlipNotes([fork], 4), [
+    "The detector saw 2 forks in this photo; the history kept 1, because no later photo could confirm the new number.",
+  ]);
+  assert.deepEqual(photoSlipNotes([cup, fork], 0), []);
+  // No detector counts for a photo: nothing to say, not a slip.
+  assert.deepEqual(photoSlipNotes([row([null, 1], [0, 1])], 0), []);
 });

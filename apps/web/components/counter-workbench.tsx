@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChangeLog } from "@/components/change-log";
 import { ConsolePanel } from "@/components/console-panel";
 import { CountStrip } from "@/components/count-strip";
+import { AttentionMark } from "@/components/marks";
 import { MomentDiff } from "@/components/moment-diff";
 import { MoveLog } from "@/components/move-log";
 import { PhotoObjects } from "@/components/photo-objects";
@@ -20,7 +21,7 @@ import {
   type PanelTab,
 } from "@/lib/console-panel";
 import { changeLog, startingCounts } from "@/lib/change-log";
-import { countStrip } from "@/lib/count-strip";
+import { countStrip, photoSlipNotes } from "@/lib/count-strip";
 import { photoValueText, plural } from "@/lib/format";
 import { moveIndexes, type SessionMoves } from "@/lib/moves";
 import { selectionHref } from "@/lib/params";
@@ -406,6 +407,7 @@ export function CounterWorkbench({
     );
   };
   const boxCount = snapshot.objects.length;
+  const slipNotes = photoSlipNotes(strip, shownIndex);
 
   return (
     <div className="grid min-w-0 gap-x-6 gap-y-6 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] xl:grid-cols-[minmax(0,1fr)_28rem]">
@@ -448,6 +450,19 @@ export function CounterWorkbench({
               Try photo {loadError.index + 1} again
             </button>
           </p>
+        ) : null}
+        {/* With the Detector tab open, the photo says where it is part of a
+            slip, so "Show photo 4" lands on a photo that explains itself.
+            The tab's own list says the same for screen readers. */}
+        {tab === "detector" && slipNotes.length > 0 ? (
+          <div className="flex items-start gap-2 rounded-[3px] border border-danger/60 bg-surface px-3 py-2 text-sm text-ink">
+            <AttentionMark className="mt-0.5 shrink-0 text-danger" />
+            <div className="flex min-w-0 flex-col gap-1">
+              {slipNotes.map((note) => (
+                <p key={note}>{note}</p>
+              ))}
+            </div>
+          </div>
         ) : null}
         <div className="console-frame bg-surface/80 px-3 py-2">
           <PhotoScrubber
