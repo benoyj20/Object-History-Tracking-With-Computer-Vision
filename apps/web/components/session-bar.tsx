@@ -288,7 +288,9 @@ function SessionTitle({ session }: { session: SessionChoice }) {
   }
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
+    // The rename button stays beside the title; on a narrow screen the
+    // title wraps under its label instead of pushing the button to a new row.
+    <div className="flex min-w-0 items-end gap-x-2 sm:items-center">
       <h1
         id="session-heading"
         className={cn(
