@@ -14,6 +14,7 @@ import {
   ZOOM_STEP,
   isZoomed,
   panBy,
+  swipeStep,
   zoomAt,
   type ZoomView,
 } from "@/lib/zoom";
@@ -31,13 +32,6 @@ import { cn } from "@/lib/utils";
  * (the page steps to the next or previous photo); vertical swipes still
  * scroll the page, which the browser handles (`touch-pan-y`).
  */
-
-/** A swipe must cross this many CSS px sideways... */
-const SWIPE_MIN_PX = 48;
-/** ...mostly sideways (|dx| at least this many times |dy|)... */
-const SWIPE_SIDEWAYS_RATIO = 1.5;
-/** ...and within this time, so a slow drag is not taken for one. */
-const SWIPE_MAX_MS = 800;
 
 type ViewUpdate = (update: (view: ZoomView) => ZoomView) => void;
 
@@ -167,15 +161,12 @@ export function ZoomablePhoto({
     swipe.current = null;
     // A cancelled pointer is the browser taking over (a vertical scroll).
     if (event.type !== "pointerup" || !onSwipe) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    if (
-      Math.abs(dx) >= SWIPE_MIN_PX &&
-      Math.abs(dx) >= SWIPE_SIDEWAYS_RATIO * Math.abs(dy) &&
-      event.timeStamp - start.at <= SWIPE_MAX_MS
-    )
-      // Swiping left brings the next photo in, as in a photo viewer.
-      onSwipe(dx < 0 ? 1 : -1);
+    const step = swipeStep(
+      event.clientX - start.x,
+      event.clientY - start.y,
+      event.timeStamp - start.at,
+    );
+    if (step !== null) onSwipe(step);
   }
 
   return (

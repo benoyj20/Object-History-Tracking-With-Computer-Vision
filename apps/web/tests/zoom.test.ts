@@ -3,9 +3,13 @@ import test from "node:test";
 import {
   MAX_ZOOM,
   NO_ZOOM,
+  SWIPE_MAX_MS,
+  SWIPE_MIN_PX,
+  SWIPE_SIDEWAYS_RATIO,
   clampView,
   isZoomed,
   panBy,
+  swipeStep,
   viewOfCrop,
   zoomAt,
 } from "../lib/zoom";
@@ -64,4 +68,17 @@ test("every rendered object's close-up is a crop the zoom can show exactly", () 
     const view = viewOfCrop(object.closeup);
     assert.ok(view.scale > 1.2 && view.scale <= MAX_ZOOM, object.className);
   }
+});
+
+test("a swipe left asks for the next photo, right for the previous", () => {
+  assert.equal(swipeStep(-120, 10, 200), 1);
+  assert.equal(swipeStep(120, -10, 200), -1);
+});
+
+test("a short, slow or mostly vertical swipe changes nothing", () => {
+  assert.equal(swipeStep(-(SWIPE_MIN_PX - 1), 0, 200), null);
+  assert.equal(swipeStep(-SWIPE_MIN_PX, 0, 200), 1);
+  assert.equal(swipeStep(-120, 0, SWIPE_MAX_MS + 1), null);
+  assert.equal(swipeStep(-120, 120 / SWIPE_SIDEWAYS_RATIO + 1, 200), null);
+  assert.equal(swipeStep(0, 200, 100), null);
 });
