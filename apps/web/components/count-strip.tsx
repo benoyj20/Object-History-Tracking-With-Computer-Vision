@@ -7,6 +7,7 @@ import { PanelHeading } from "@/components/panel-heading";
 import {
   CONFIRMATION_PHOTOS,
   countChanges,
+  sharedSlipReason,
   slipText,
   stripSlips,
   stripVerdict,
@@ -51,6 +52,8 @@ export function CountStrip({
       (a, b) => a.first - b.first || a.className.localeCompare(b.className),
     );
   const shown = showAll ? slips : slips.slice(0, SLIPS_SHOWN);
+  // Said once above the list when every slip shares it, not on each.
+  const sharedReason = sharedSlipReason(slips);
   const slipAt = new Set(
     slips.flatMap((slip) =>
       Array.from(
@@ -88,6 +91,9 @@ export function CountStrip({
         <span>{stripVerdict(rows, photoCount, available)}</span>
       </p>
 
+      {shown.length > 0 && sharedReason ? (
+        <p className="text-sm text-graphite">{sharedReason}</p>
+      ) : null}
       {shown.length > 0 ? (
         <ul
           className="flex flex-col gap-1"
@@ -97,6 +103,7 @@ export function CountStrip({
             <SlipItem
               key={`${slip.className}-${slip.first}`}
               slip={slip}
+              withReason={sharedReason === null}
               onSelect={onSelect}
             />
           ))}
@@ -128,16 +135,18 @@ export function CountStrip({
 
 function SlipItem({
   slip,
+  withReason,
   onSelect,
 }: {
   slip: Slip;
+  withReason: boolean;
   onSelect: (index: number) => void;
 }) {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[3px] px-1 py-1 text-sm">
       <span className="flex min-w-0 flex-1 basis-64 items-start gap-2">
         <ClassGlyph variant="pencil" name={slip.className} />
-        <span className="text-ink">{slipText(slip)}</span>
+        <span className="text-ink">{slipText(slip, withReason)}</span>
       </span>
       <button
         type="button"

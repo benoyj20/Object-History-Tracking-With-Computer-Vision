@@ -120,16 +120,34 @@ export function slipPhotos(slip: Slip): string {
     : `Photos ${slip.first + 1}–${slip.last + 1}`;
 }
 
-/** "Photo 5: the detector saw 0 forks, the history kept 1. Ignored: …" */
-export function slipText(slip: Slip): string {
+/** Why the history ignored a slip, said once when every slip shares it. */
+export const IGNORED_REASON = `Ignored: the new number did not hold for ${CONFIRMATION_PHOTOS} photos in a row.`;
+
+/**
+ * "Photo 5: the detector saw 0 forks, the history kept 1. Ignored: …". With
+ * `withReason` false the reason is left off, for a list that says it once
+ * (`sharedSlipReason`).
+ */
+export function slipText(slip: Slip, withReason = true): string {
   const seen = slip.seen.map((n, i) =>
     i === 0 ? countOf(n, slip.className) : String(n),
   );
   const why =
     slip.outcome === "unconfirmed"
       ? "Not counted yet: the session ended before a second photo could confirm it."
-      : `Ignored: the new number did not hold for ${CONFIRMATION_PHOTOS} photos in a row.`;
-  return `${slipPhotos(slip)}: the detector saw ${seen.join(", then ")}; the history kept ${slip.kept}. ${why}`;
+      : IGNORED_REASON;
+  const what = `${slipPhotos(slip)}: the detector saw ${seen.join(", then ")}; the history kept ${slip.kept}.`;
+  return withReason ? `${what} ${why}` : what;
+}
+
+/**
+ * The sentence to say once above a list of two or more slips that were all
+ * ignored for the same reason, instead of on each; null otherwise.
+ */
+export function sharedSlipReason(slips: readonly Slip[]): string | null {
+  return slips.length > 1 && slips.every((s) => s.outcome === "ignored")
+    ? `In each, the new number did not hold for ${CONFIRMATION_PHOTOS} photos in a row, so the history ignored it.`
+    : null;
 }
 
 /**
