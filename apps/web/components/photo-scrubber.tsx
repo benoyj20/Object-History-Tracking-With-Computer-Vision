@@ -64,6 +64,17 @@ export function PhotoScrubber({
   const fraction = last === 0 ? 0 : index / last;
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    // Shift + ← → step by change here too, as the key hint says; the
+    // console's own key handler leaves arrows to a focused slider.
+    if (
+      event.shiftKey &&
+      (event.key === "ArrowLeft" || event.key === "ArrowRight")
+    ) {
+      event.preventDefault();
+      const target = event.key === "ArrowRight" ? next : previous;
+      if (target !== null) go(target);
+      return;
+    }
     const moves: Record<string, number> = {
       ArrowLeft: index - 1,
       ArrowDown: index - 1,
