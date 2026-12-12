@@ -47,6 +47,7 @@ const toolChange = z.object({
 });
 const movesResult = z.object({
   moves: z.array(z.unknown()),
+  truncated: z.boolean(),
   moves_per_class: z.record(z.string(), z.number()),
   sessions_not_recorded: z.array(z.string()),
 });
@@ -208,10 +209,17 @@ export function describeEvidence(item: Evidence): EvidenceView {
         0,
       );
       const [latest] = parsedMoves(result.data.moves);
+      // Photos that could not be lined up are never compared, so no recorded
+      // move is not the same as nothing moving.
+      const listed = result.data.truncated
+        ? `; oldest ${result.data.moves.length} listed${latest ? `, the newest of them: ${describeMove(latest)}` : ""}`
+        : latest
+          ? `; latest: ${describeMove(latest)}`
+          : "";
       const found =
         total === 0
-          ? "No move found."
-          : `${plural(total, "move")} found${latest ? `; latest: ${describeMove(latest)}` : ""}.`;
+          ? "No move recorded between photos that could be lined up."
+          : `${plural(total, "move")} found${listed}.`;
       const unknown = result.data.sessions_not_recorded.length;
       return {
         title: scope ? `Moves (${scope})` : "Moves",

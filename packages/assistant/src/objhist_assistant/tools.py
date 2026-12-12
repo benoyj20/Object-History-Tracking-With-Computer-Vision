@@ -267,10 +267,12 @@ MOVES_NOTE = (
     "two moves of a class may be one item moved twice or two items moved once; say how many "
     "moves, not how many items. Shifts shorter than the session's min_move_distance (a fraction "
     "of the photo's long side) are not moves. An item lifted out of view and put down elsewhere "
-    "is a removal and an addition (class_events), not a move. Between photos the camera could "
-    "not be lined up for, moves are unknown. A session in sessions_not_recorded has no moves "
-    "lookup at all: whether anything moved there is unknown, not that nothing moved. Regions "
-    "are image directions in the photo, as in photo_detections."
+    "is a removal and an addition (class_events), not a move. Photos the camera could not be "
+    "lined up between are not compared, so a move there is never listed: no listed move does "
+    "not show that nothing moved. A session in sessions_not_recorded has no moves lookup at "
+    "all: whether anything moved there is unknown, not that nothing moved. The distance was "
+    "measured after lining the two photos up, but from_region and to_region are each in its "
+    "own photo, as in photo_detections: comparing them assumes the camera stayed in place."
 )
 DISTANCE_DECIMALS = 2
 """Move distances are rounded like box positions: a hundredth of the photo is plenty."""
@@ -325,7 +327,12 @@ def _class_moves(reader: HistoryReader, arguments: str) -> dict[str, object]:
         if tool_input.session_id is None or s.session_id == tool_input.session_id
     ]
     recorded: list[dict[str, object]] = []
-    not_recorded: list[str] = []
+    # Sessions the selected data never counted have no moves to read either.
+    not_recorded = [
+        session_id
+        for session_id in reader.resolved.sessions_without_run
+        if tool_input.session_id is None or session_id == tool_input.session_id
+    ]
     matching: list[tuple[str, ClassMove]] = []
     for session_id in session_ids:
         found = reader.class_moves(session_id)
@@ -353,13 +360,13 @@ def _class_moves(reader: HistoryReader, arguments: str) -> dict[str, object]:
         "moves_per_class": dict(sorted(Counter(move.class_name for _, move in matching).items())),
         "all_moves_between": _moves_span([move for _, move in matching]),
         "sessions_recorded": recorded,
-        "sessions_not_recorded": not_recorded,
+        "sessions_not_recorded": sorted(not_recorded),
         "known_classes": list(known),
         "note": MOVES_NOTE,
     }
     if not matching:
         result["empty_reason"] = _no_moves_reason(
-            tool_input.session_id, session_ids, recorded, class_name, known
+            tool_input.session_id, session_ids or not_recorded, recorded, class_name, known
         )
     return result
 
@@ -376,18 +383,21 @@ def _moves_span(moves: list[ClassMove]) -> dict[str, str | None] | None:
 
 def _no_moves_reason(
     session_id: str | None,
-    session_ids: list[str],
+    sessions: list[str],
     recorded: list[dict[str, object]],
     class_name: str | None,
     known: tuple[str, ...],
 ) -> str:
-    if session_id is not None and not session_ids:
+    if session_id is not None and not sessions:
         return f"no session {session_id} in the history"
     if class_name is not None and class_name not in known:
         return f"no class named {class_name!r} was ever counted"
     if not recorded:
         return "moves were not recorded for these sessions, so whether anything moved is unknown"
-    return "no move matches these filters in the sessions where moves were recorded"
+    return (
+        "no recorded move matches these filters; photos that could not be lined up are not "
+        "compared, so this does not show that nothing moved"
+    )
 
 
 @dataclass(frozen=True)

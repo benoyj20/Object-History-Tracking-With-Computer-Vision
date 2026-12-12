@@ -156,6 +156,7 @@ function movesLookup(
   moves: object[],
   notRecorded: string[] = [],
   perClass: Record<string, number> = {},
+  truncated = false,
 ): Evidence {
   return {
     tool: "class_moves",
@@ -167,8 +168,8 @@ function movesLookup(
     },
     result: {
       moves,
-      truncated: false,
       moves_per_class: perClass,
+      truncated,
       sessions_recorded: [],
       sessions_not_recorded: notRecorded,
     },
@@ -235,7 +236,7 @@ test("a moves lookup with sessions not recorded says moves there are unknown", (
   const view = describeEvidence(movesLookup([], [SESSION]));
   assert.equal(
     view.detail,
-    "No move found. Moves were not recorded for 1 session, so whether anything moved there is unknown.",
+    "No move recorded between photos that could be lined up. Moves were not recorded for 1 session, so whether anything moved there is unknown.",
   );
   assert.equal(view.jump, null);
 });
@@ -255,4 +256,20 @@ test("every class a lookup found gets a photo, even when it shares one", () => {
       ["glass", "2026-12-01T09:18:00-05:00"],
     ],
   );
+});
+
+test("a cut-off moves lookup does not call its newest listed move the latest", () => {
+  const view = describeEvidence(
+    movesLookup(
+      [move("2026-12-01T09:12:00-05:00", "2026-12-01T09:18:00-05:00")],
+      [],
+      { glass: 150 },
+      true,
+    ),
+  );
+  assert.match(
+    view.detail ?? "",
+    /^150 moves found; oldest 1 listed, the newest of them: glass, top left/,
+  );
+  assert.doesNotMatch(view.detail ?? "", /latest/);
 });

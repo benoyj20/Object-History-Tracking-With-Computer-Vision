@@ -328,6 +328,17 @@ def _moves(
     return result.content
 
 
+def _moves_again(scenario: "Scenario", arguments: dict[str, object]) -> dict[str, object]:
+    """Look moves up again without adding the swap session a second time."""
+    connection = open_history_readonly(scenario.path)
+    try:
+        result = run_tool(scenario.reader(connection), "class_moves", arguments)
+    finally:
+        connection.close()
+    assert not result.is_error, result.content
+    return result.content
+
+
 def test_class_moves_lists_each_move_with_its_interval_and_regions(scenario: "Scenario") -> None:
     content = _moves(scenario, NO_FILTERS)
 
@@ -357,6 +368,8 @@ def test_class_moves_lists_each_move_with_its_interval_and_regions(scenario: "Sc
     # The other two sessions were counted without moves: unknown, not "nothing moved".
     assert content["sessions_not_recorded"] == ["2026-10-18-0930", "2026-10-18-1330"]
     assert "not that nothing moved" in str(content["note"])
+    # Only the distance was measured after lining the photos up; each region is its own photo's.
+    assert "each in its own photo" in str(content["note"])
 
 
 def test_class_moves_filter_by_class_and_time(scenario: "Scenario") -> None:
@@ -381,7 +394,10 @@ def test_class_moves_filter_by_class_and_time(scenario: "Scenario") -> None:
         ),
         (
             {"start": "2026-10-19T09:31:00-04:00"},
-            "no move matches these filters in the sessions where moves were recorded",
+            (
+                "no recorded move matches these filters; photos that could not be lined up "
+                "are not compared, so this does not show that nothing moved"
+            ),
         ),
         ({"session_id": "2026-01-01-0000"}, "no session 2026-01-01-0000 in the history"),
     ],
@@ -394,6 +410,23 @@ def test_class_moves_say_why_none_are_listed(
     assert content["moves"] == []
     assert content["all_moves_between"] is None
     assert content["empty_reason"] == reason
+
+
+def test_class_moves_of_an_uncounted_session_are_unknown(scenario: "Scenario") -> None:
+    """A session in the history that the selected data never counted is not "no such
+    session": whether anything moved there is unknown."""
+    uncounted = "2026-10-20-0900"
+    start = datetime(2026, 10, 20, 9, 0, tzinfo=timezone(timedelta(hours=-4)))
+    scenario.add_session(uncounted, start, ["cup", "cup"], count=False)
+
+    only = _moves(scenario, {**NO_FILTERS, "session_id": uncounted})
+    everything = _moves_again(scenario, NO_FILTERS)
+
+    assert only["sessions_not_recorded"] == [uncounted]
+    assert only["empty_reason"] == (
+        "moves were not recorded for these sessions, so whether anything moved is unknown"
+    )
+    assert uncounted in everything["sessions_not_recorded"]
 
 
 def test_class_moves_from_other_detections_are_not_recorded(scenario: "Scenario") -> None:
