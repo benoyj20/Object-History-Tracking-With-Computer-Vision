@@ -11,7 +11,8 @@ import type { CountChange, PhotoRef } from "./schemas";
  * already there at the first photo have no "after" time. Moves are per class
  * and each region is in its own photo. When the history has no moves for the
  * session (or the page could not load them) a marker row says so, so an
- * absence of "moved" rows never reads as "nothing moved".
+ * absence of "moved" rows never reads as "nothing moved"; another marks a
+ * list of changes the service cut short.
  */
 
 export const HISTORY_CSV_COLUMNS = [
@@ -49,6 +50,7 @@ export function historyCsv(
   /** Null when the page could not load the moves. */
   moves: SessionMoves | null,
   photos: readonly PhotoRef[],
+  { changesTruncated = false }: { changesTruncated?: boolean } = {},
 ): string {
   const number = new Map(photos.map((p, i) => [p.photo_id, i + 1]));
   const numberOf = (photo: PhotoRef | null) =>
@@ -94,6 +96,7 @@ export function historyCsv(
   if (moves === null) rows.push({ kind: "moves_not_loaded" });
   else if (moves.status === "not_recorded")
     rows.push({ kind: "moves_not_recorded" });
+  if (changesTruncated) rows.push({ kind: "changes_truncated" });
 
   const line = (cells: Cell[]) => `${cells.map(csvCell).join(",")}\r\n`;
   return (

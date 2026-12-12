@@ -148,3 +148,10 @@ test("cells are quoted when needed and cannot start a spreadsheet formula", () =
   assert.equal(csvCell("=HYPERLINK(1)"), "'=HYPERLINK(1)");
   assert.equal(csvCell("@sum"), "'@sum");
 });
+
+test("a cut-off list of changes is marked, so the file never looks complete", () => {
+  const body = rows(
+    historyCsv(CHANGES, recorded([]), PHOTOS, { changesTruncated: true }),
+  ).slice(1);
+  assert.equal(body.at(-1)?.[0], "changes_truncated");
+});

@@ -171,8 +171,9 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   which photo pairs could not be lined up, so where none is listed the assistant says no move
   was recorded, never that nothing moved. Tested with synthetic
   histories and stubbed tool calls only; no live answers about moves have been evaluated.
-  The session summary downloads the session as CSV (`apps/web/lib/history-csv.ts`): one row
-  per change and move with both photo times, and a marker row when moves were not recorded.
+  A Download CSV button in the session bar saves the session (`apps/web/lib/history-csv.ts`):
+  one row per change and move with both photo times, and marker rows when moves were not
+  recorded or the changes were cut short.
   Uploaded videos record moves too. Browser
   check on the synthetic demo at 1440x900 and 390x844, and on the real history by reading the
   page (no screenshots of real photos).

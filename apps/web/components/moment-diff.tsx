@@ -7,7 +7,6 @@ import { DisclosureMark } from "@/components/marks";
 import { PanelHeading, PanelSubheading } from "@/components/panel-heading";
 import { movesSentence, sessionDigest } from "@/lib/digest";
 import { formatInterval } from "@/lib/format";
-import { historyCsv } from "@/lib/history-csv";
 import {
   movePath,
   moveShare,
@@ -26,7 +25,7 @@ import {
   unchangedText,
   type MomentDiff as Diff,
 } from "@/lib/moment-diff";
-import type { CountChange, PhotoRef } from "@/lib/schemas";
+import type { PhotoRef } from "@/lib/schemas";
 import type { Lane } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
 
@@ -70,19 +69,6 @@ export interface MomentDiffProps {
   onSelect: (index: number) => void;
   /** The session's recorded moves; null when they could not be loaded. */
   moves: SessionMoves | null;
-  /** The session's count changes, for the download. */
-  changes: CountChange[];
-}
-
-/** Saves text as a file through a temporary link. */
-function saveFile(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // The download has started from the link; the URL is no longer needed.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export function MomentDiff({
@@ -91,7 +77,6 @@ export function MomentDiff({
   index,
   onSelect,
   moves,
-  changes,
 }: MomentDiffProps) {
   const digest = useMemo(() => {
     const moved = photos.length > 1 ? movesSentence(moves) : null;
@@ -111,24 +96,6 @@ export function MomentDiff({
       <p className="break-words text-sm leading-relaxed text-ink">
         {digest.join(" ")}
       </p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <button
-          type="button"
-          className={pill}
-          onClick={() =>
-            saveFile(
-              `${photos[0].session_id}-history.csv`,
-              historyCsv(changes, moves, photos),
-              "text/csv;charset=utf-8",
-            )
-          }
-        >
-          Download this session as CSV
-        </button>
-        <p className="text-xs text-graphite">
-          Every change and move, with the two photos it happened between.
-        </p>
-      </div>
       <PanelSubheading id="moments-heading">
         Compare two moments
       </PanelSubheading>
@@ -149,7 +116,7 @@ function MomentComparison({
   index,
   onSelect,
   moves,
-}: Omit<MomentDiffProps, "changes">) {
+}: MomentDiffProps) {
   const id = useId();
   const [fromChoice, setFromChoice] = useState(0);
   // null: follow the photo shown on the page.

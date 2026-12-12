@@ -169,10 +169,11 @@ export function SessionBar({
           ) : null}
         </div>
       </nav>
-      {/* One line from lg, so the photo keeps its height; the whole text is
-          in the title. */}
+      {/* At most two lines from lg, which fit beside the 44 px buttons, so
+          the photo keeps its height; the whole text is in the title. Below
+          15rem of room it takes a line of its own rather than a sliver. */}
       <p
-        className="min-w-0 text-sm text-graphite lg:flex-1 lg:truncate"
+        className="min-w-0 text-sm text-graphite lg:line-clamp-2 lg:flex-1 lg:basis-60"
         title={summary}
       >
         {summary}

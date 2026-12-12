@@ -5,6 +5,7 @@ import { CounterWorkbench } from "@/components/counter-workbench";
 import { EmptyCounter } from "@/components/empty-counter";
 import { NoticePanel } from "@/components/notice-panel";
 import { SessionBar } from "@/components/session-bar";
+import { HistoryDownload } from "@/components/history-download";
 import { VideoUpload } from "@/components/video-upload";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { getSessionChangeConfidence } from "@/lib/change-confidence-api";
@@ -282,7 +283,18 @@ export default async function AppPage(props: PageProps<"/app">) {
         currentId={current.session_id}
         summary={summary}
         notCounted={sessions.data.sessions_without_run}
-        actions={<VideoUpload variant="dialog" />}
+        actions={
+          <div className="flex flex-wrap justify-end gap-2">
+            <HistoryDownload
+              sessionId={sessionId}
+              photos={sessionPhotos}
+              changes={events.data.events}
+              changesTruncated={events.data.truncated}
+              moves={moves.kind === "ok" ? moves.data : null}
+            />
+            <VideoUpload variant="dialog" />
+          </div>
+        }
       />
 
       {notice ? (
