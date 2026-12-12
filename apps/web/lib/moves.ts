@@ -208,6 +208,16 @@ export interface MoveStep {
   moves: Move[];
 }
 
+/** The busiest steps first (most moves); steps with as many keep time order. */
+export function mostMovesFirst(steps: readonly MoveStep[]): MoveStep[] {
+  return steps
+    .map((step, order) => ({ step, order }))
+    .sort(
+      (a, b) => b.step.moves.length - a.step.moves.length || a.order - b.order,
+    )
+    .map(({ step }) => step);
+}
+
 /** The session's moves as steps between photos, oldest first. */
 export function moveSteps(moves: readonly Move[]): MoveStep[] {
   const steps = new Map<string, MoveStep>();

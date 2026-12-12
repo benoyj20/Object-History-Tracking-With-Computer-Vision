@@ -15,6 +15,7 @@ import {
   isShiftWithinPlace,
   movePath,
   moveShare,
+  mostMovesFirst,
   moveSteps,
   movesPerClass,
   type Move,
@@ -85,6 +86,9 @@ export function MoveLog({
   onOnlyChange: (className: string | null) => void;
 }) {
   const [newestFirst, setNewestFirst] = useState(false);
+  // Where the most moved at once: finds the busiest photo without reading
+  // the whole list.
+  const [mostFirst, setMostFirst] = useState(false);
   const recorded = useMemo(
     () => (moves?.status === "recorded" ? moves.moves : []),
     [moves],
@@ -107,7 +111,12 @@ export function MoveLog({
       ),
     [recorded, only],
   );
-  const listed = newestFirst ? [...steps].reverse() : steps;
+  const busiest = mostFirst && steps.some((step) => step.moves.length > 1);
+  const listed = busiest
+    ? mostMovesFirst(steps)
+    : newestFirst
+      ? [...steps].reverse()
+      : steps;
   // A long list folds after the first few steps, always keeping the step
   // for the photo on screen (with a line saying how many it skipped).
   const [showAll, setShowAll] = useState(false);
@@ -226,7 +235,19 @@ export function MoveLog({
               {steps.length > 1 ? (
                 <OrderToggle
                   newestFirst={newestFirst}
-                  onChange={setNewestFirst}
+                  onChange={(newest) => {
+                    setNewestFirst(newest);
+                    setMostFirst(false);
+                  }}
+                  extra={
+                    steps.some((step) => step.moves.length > 1)
+                      ? {
+                          label: "Most moves first",
+                          pressed: busiest,
+                          onPress: () => setMostFirst(true),
+                        }
+                      : undefined
+                  }
                 />
               ) : null}
             </div>

@@ -10,6 +10,7 @@ import {
   movePath,
   moveShare,
   moveSteps,
+  mostMovesFirst,
   moveTrailsSchema,
   movesInto,
   movesPerClass,
@@ -523,4 +524,22 @@ test("tags keep a little space between them", () => {
     a.rect.bottom + 0.01 <= b.rect.top ||
     b.rect.bottom + 0.01 <= a.rect.top;
   assert.ok(apart);
+});
+
+test("most moves first puts the busiest step first, ties in time order", () => {
+  const steps = moveSteps([
+    moved("cup", 0, 1),
+    moved("cup", 1, 2),
+    moved("fork", 1, 2),
+    moved("cup", 2, 3),
+    moved("fork", 2, 3),
+  ]);
+  assert.deepEqual(
+    mostMovesFirst(steps).map((step) => [step.afterIndex, step.moves.length]),
+    [
+      [2, 2],
+      [3, 2],
+      [1, 1],
+    ],
+  );
 });
