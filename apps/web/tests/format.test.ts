@@ -89,4 +89,9 @@ test("an interval's day and zone names both zones across a clock change", () => 
     dayAndZone("2026-11-01T01:58:00-04:00", "2026-11-01T01:04:00-05:00"),
     `Nov${NBSP}1 (UTC−4) – Nov${NBSP}1 (UTC−5)`,
   );
+  // Both the day and the zone change between the two photos.
+  assert.equal(
+    dayAndZone("2026-10-31T23:50:00-04:00", "2026-11-01T01:10:00-05:00"),
+    `Oct${NBSP}31 (UTC−4) – Nov${NBSP}1 (UTC−5)`,
+  );
 });
