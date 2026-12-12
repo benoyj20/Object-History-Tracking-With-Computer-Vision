@@ -6,6 +6,7 @@ import {
   boxMoveNotes,
   moveIndexes,
   movesBetween,
+  isShiftWithinPlace,
   movePath,
   moveShare,
   moveSteps,
@@ -162,6 +163,8 @@ test("the demo glass goes from the top right to the middle left", () => {
     after: { ...glass.after },
   });
   assert.equal(movePath(sameRegion), "shifted within the middle left");
+  assert.equal(isShiftWithinPlace(sameRegion), true);
+  assert.equal(isShiftWithinPlace(glass), false);
   // The middle square reads as the centre; the data keeps "middle centre".
   const centre = { left: 0.4, top: 0.4, right: 0.6, bottom: 0.6 };
   const inCentre = moved("cup", 1, 2, {

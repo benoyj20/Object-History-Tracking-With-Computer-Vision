@@ -390,9 +390,19 @@ export function layoutTags(
 
 /** "back right → front left" style path in words, each end in its own photo. */
 export function movePath(move: Move): string {
-  const from = regionLabel(regionOf(move.before.position));
   const to = regionLabel(regionOf(move.after.position));
-  return from === to ? `shifted within the ${to}` : `${from} → ${to}`;
+  return isShiftWithinPlace(move)
+    ? `shifted within the ${to}`
+    : `${regionLabel(regionOf(move.before.position))} → ${to}`;
+}
+
+/**
+ * Whether both ends of a move fall in the same third of the photo across
+ * and down. Such a shift, a little over the threshold, may be the detector's
+ * box wobbling rather than the object moving; the Moves tab counts them.
+ */
+export function isShiftWithinPlace(move: Move): boolean {
+  return regionOf(move.before.position) === regionOf(move.after.position);
 }
 
 /**

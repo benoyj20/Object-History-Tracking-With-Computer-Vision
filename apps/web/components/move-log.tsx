@@ -11,6 +11,7 @@ import { PanelHeading } from "@/components/panel-heading";
 import { PickupLog } from "@/components/pickup-log";
 import { capitalise, dayAndZone, formatInterval, plural } from "@/lib/format";
 import {
+  isShiftWithinPlace,
   movePath,
   moveShare,
   moveSteps,
@@ -117,6 +118,10 @@ export function MoveLog({
   const list = useRef<HTMLOListElement>(null);
   const hasCurrent = steps.some((step) => step.afterIndex === index);
   const listedMoves = steps.reduce((sum, step) => sum + step.moves.length, 0);
+  const withinPlace = steps.reduce(
+    (sum, step) => sum + step.moves.filter(isShiftWithinPlace).length,
+    0,
+  );
   const threshold =
     moves?.min_move_distance != null
       ? moveShare(moves.min_move_distance)
@@ -137,7 +142,7 @@ export function MoveLog({
         id="moves-heading"
         context={
           moves?.status === "recorded" && steps.length > 0
-            ? `${plural(listedMoves, only === null ? "move" : `${only} move`)} between ${plural(steps.length, "pair")} of photos`
+            ? `${plural(listedMoves, only === null ? "move" : `${only} move`)} between ${plural(steps.length, "pair")} of photos${withinPlace > 0 ? `, ${withinPlace} within one place` : ""}`
             : "Moves"
         }
         title="What moved"
@@ -197,6 +202,11 @@ export function MoveLog({
                 <li>
                   The distance threshold is provisional: it has not yet been
                   checked against labelled moves.
+                </li>
+                <li>
+                  A small shift within one place may be the detector&apos;s box
+                  wobbling rather than the object moving; its Compare button
+                  shows the two photos.
                 </li>
               </ul>
             </details>
