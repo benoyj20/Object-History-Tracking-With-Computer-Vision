@@ -79,7 +79,9 @@ export function ConsolePanel({
               {badge ? (
                 <span className="console-tab-badge tabular">
                   <span aria-hidden="true">{badge.text}</span>
-                  <span className="sr-only">, {badge.label}</span>
+                  {/* Its own box, so names read "In photo (7 boxes)": a
+                      comma here came out as "In photo , 7 boxes". */}
+                  <span className="sr-only">({badge.label})</span>
                 </span>
               ) : null}
             </button>
