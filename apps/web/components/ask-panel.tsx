@@ -46,12 +46,6 @@ import { cn } from "@/lib/utils";
  * and the conversation would otherwise hold a turn the reader never saw.
  */
 
-const SUGGESTIONS = [
-  "What is on the counter right now?",
-  "When was the last cup taken away?",
-  "What moved on the counter?",
-];
-
 async function sendQuestion(
   question: string,
   conversationId: string | null,
@@ -319,6 +313,7 @@ function FailureView({
 
 export function AskPanel({
   sessionId,
+  suggestions,
   configured,
   unconfiguredDetail,
   onJump,
@@ -326,6 +321,12 @@ export function AskPanel({
 }: {
   /** Questions are about this session alone; the service sees nothing else. */
   sessionId: string;
+  /**
+   * Questions to start from. Choosing one puts it in the box rather than
+   * sending it: each question is a paid call, and the reader may want
+   * another class or time.
+   */
+  suggestions: readonly string[];
   configured: boolean;
   unconfiguredDetail: string | null;
   onJump: (session: string, at: string, className: string | null) => void;
@@ -339,6 +340,7 @@ export function AskPanel({
   const [draft, setDraft] = useState("");
   const controller = useRef<AbortController | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const questionRef = useRef<HTMLTextAreaElement>(null);
   const pending = state.pendingId !== null;
 
   useEffect(() => () => controller.current?.abort(), []);
@@ -497,14 +499,18 @@ export function AskPanel({
             {state.turns.length === 0 ? (
               <div className="flex flex-col gap-2">
                 <p className="text-sm text-graphite">
-                  Try one of these, or ask your own:
+                  Start from one of these (it goes in the box below, to change
+                  or send), or type your own:
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {SUGGESTIONS.map((suggestion) => (
+                  {suggestions.map((suggestion) => (
                     <button
                       key={suggestion}
                       type="button"
-                      onClick={() => void ask(suggestion)}
+                      onClick={() => {
+                        setDraft(suggestion);
+                        questionRef.current?.focus();
+                      }}
                       className="min-h-11 rounded-[3px] border border-rule-strong bg-surface px-4 text-left text-sm text-ink hover:border-rule-strong"
                     >
                       {suggestion}
@@ -531,6 +537,7 @@ export function AskPanel({
               Your question
             </label>
             <textarea
+              ref={questionRef}
               id="question"
               name="question"
               rows={2}

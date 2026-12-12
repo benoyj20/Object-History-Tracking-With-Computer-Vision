@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { askResponseSchema, type AskResponse, type Problem } from "./schemas";
+import {
+  askResponseSchema,
+  type AskResponse,
+  type CountChange,
+  type Problem,
+} from "./schemas";
 
 /*
  * State of the ask panel as a pure reducer, so the rules are testable:
@@ -252,4 +257,26 @@ export function readConversation(
     // Not JSON: stored by something else under our key. Start empty.
     return null;
   }
+}
+
+/**
+ * Questions to start from, drawn from this session's own record, so none
+ * asks about something that never happened here. `changes` are in time
+ * order, as the service lists them; `moveCount` is 0 when no move was
+ * recorded or moves were not recorded at all.
+ */
+export function askSuggestions(
+  changes: readonly Pick<CountChange, "class_name" | "change">[],
+  moveCount: number,
+): string[] {
+  const latest = changes.findLast(
+    (change) => change.change === "added" || change.change === "removed",
+  );
+  return [
+    "What is on the counter in the last photo?",
+    latest === undefined
+      ? "Did anything change during this session?"
+      : `When was the last ${latest.class_name} ${latest.change === "added" ? "put down" : "taken away"}?`,
+    ...(moveCount > 0 ? ["What moved on the counter?"] : []),
+  ];
 }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   askReducer,
+  askSuggestions,
   CONVERSATION_IDLE_MS,
   conversationKey,
   failureMessage,
@@ -175,4 +176,42 @@ test("answers older than the service keeps a conversation come back without it, 
   assert.equal(restored.turns.length, 1);
   assert.equal(restored.conversationId, null);
   assert.match(restored.notice ?? "", /starts a new conversation/);
+});
+
+test("suggestions ask only about what this session recorded", () => {
+  const change = (
+    class_name: string,
+    kind: "added" | "removed" | "present_at_first_photo",
+  ) => ({ class_name, change: kind });
+  // Nothing changed or moved: no question about a removal or a move.
+  assert.deepEqual(
+    askSuggestions([change("cup", "present_at_first_photo")], 0),
+    [
+      "What is on the counter in the last photo?",
+      "Did anything change during this session?",
+    ],
+  );
+  // The latest change names its class and what happened to it.
+  assert.deepEqual(
+    askSuggestions(
+      [
+        change("cup", "present_at_first_photo"),
+        change("spoon", "removed"),
+        change("knife", "added"),
+      ],
+      3,
+    ),
+    [
+      "What is on the counter in the last photo?",
+      "When was the last knife put down?",
+      "What moved on the counter?",
+    ],
+  );
+  assert.equal(
+    askSuggestions(
+      [change("knife", "added"), change("spoon", "removed")],
+      0,
+    )[1],
+    "When was the last spoon taken away?",
+  );
 });

@@ -27,6 +27,7 @@ import {
   getSessions,
   getSnapshot,
 } from "@/lib/history-api";
+import { askSuggestions } from "@/lib/ask-state";
 import { readSelection, selectionHref } from "@/lib/params";
 import type { Health } from "@/lib/schemas";
 import type { ServiceResult } from "@/lib/service-client";
@@ -383,6 +384,12 @@ export default async function AppPage(props: PageProps<"/app">) {
           aside={
             <AskColumn
               sessionId={sessionId}
+              suggestions={askSuggestions(
+                events.data.events,
+                moves.kind === "ok" && moves.data.status === "recorded"
+                  ? moves.data.moves.length
+                  : 0,
+              )}
               configured={status.assistant.configured}
               unconfiguredDetail={status.assistant.detail ?? null}
             />

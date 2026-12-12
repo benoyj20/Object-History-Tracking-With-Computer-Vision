@@ -17,10 +17,13 @@ import { selectionHref } from "@/lib/params";
 
 export function AskColumn({
   sessionId,
+  suggestions,
   configured,
   unconfiguredDetail,
 }: {
   sessionId: string;
+  /** Questions to start from, about this session (lib/ask-state.ts). */
+  suggestions: string[];
   configured: boolean;
   unconfiguredDetail: string | null;
 }) {
@@ -45,6 +48,7 @@ export function AskColumn({
     <AskPanel
       key={sessionId}
       sessionId={sessionId}
+      suggestions={suggestions}
       configured={configured}
       unconfiguredDetail={unconfiguredDetail}
       onJump={jump}
