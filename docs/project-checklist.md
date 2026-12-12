@@ -267,10 +267,10 @@ the edge cases above.
   service stopped, and a missing history. The missing-key state is covered by recorded
   responses only.
 - [x] Latest snapshot with labeled boxes and a "What changed" list of the session's changes
-  (with more than three changes, a class filter and oldest/newest order, as the Moves tab has)
   (a sentence, the interval, and the photos before and after each), with an object list per
   photo as the text alternative, 2026-12-09. Per class rather than per object, following
-  [ADR 0007](adr/0007-class-count-history.md).
+  [ADR 0007](adr/0007-class-count-history.md). With more than three changes the list has a
+  class filter and an oldest/newest order, as the Moves tab has (2026-12-12).
 - [x] Product redesign (Counterlog, 2026-12-09): a landing page at `/`, with a drawn
   10-photo demo built into the app (no service needed), and the notebook moved to `/app`.
   The design system is in `apps/web/DESIGN.md`. Manual browser check on the synthetic demo at
