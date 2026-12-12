@@ -99,9 +99,18 @@ export function CounterWorkbench({
   const changeIdx = useMemo(() => changeIndexes(lanes), [lanes]);
   const log = useMemo(() => changeLog(lanes, photos), [lanes, photos]);
   const recordedMoves = moves?.status === "recorded" ? moves.moves : null;
-  const moveIdx = useMemo(
-    () => (recordedMoves ? moveIndexes(recordedMoves) : []),
-    [recordedMoves],
+  // The Moves tab's class filter, kept with its session so another session
+  // starts unfiltered; null shows every class.
+  const [moveFilter, setMoveFilter] = useState<{
+    sessionId: string;
+    className: string;
+  } | null>(null);
+  const moveClass =
+    moveFilter?.sessionId === sessionId ? moveFilter.className : null;
+  const chooseMoveClass = useCallback(
+    (className: string | null) =>
+      setMoveFilter(className === null ? null : { sessionId, className }),
+    [sessionId],
   );
   const pickupCount = useMemo(() => pickups(changes).length, [changes]);
   const strip = useMemo(
@@ -123,6 +132,25 @@ export function CounterWorkbench({
   // The box the "In photo" list points at, drawn highlighted on the photo.
   const [highlight, setHighlight] = useState<number | null>(null);
   const [tab, setTab] = useState<PanelTab>("ask");
+  // While the Moves tab shows one class, stepping by move follows that class;
+  // elsewhere the filter is out of sight, so stepping covers every move.
+  const steppedClass =
+    tab === "moves" &&
+    moveClass !== null &&
+    recordedMoves?.some((move) => move.class_name === moveClass)
+      ? moveClass
+      : null;
+  const moveIdx = useMemo(
+    () =>
+      recordedMoves
+        ? moveIndexes(
+            steppedClass === null
+              ? recordedMoves
+              : recordedMoves.filter((m) => m.class_name === steppedClass),
+          )
+        : [],
+    [recordedMoves, steppedClass],
+  );
   const panelScroll = useRef<HTMLDivElement>(null);
   const stageColumn = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -349,6 +377,7 @@ export function CounterWorkbench({
             changeIndexes={changeIdx}
             changesAtIndex={(i) => changesAt(lanes, i).length}
             moveIndexes={moveIdx}
+            moveClass={steppedClass}
             movesAtIndex={(i) =>
               recordedMoves?.filter((move) => move.after.photo_index === i)
                 .length ?? 0
@@ -428,6 +457,8 @@ export function CounterWorkbench({
               photos={photos}
               index={index}
               onSelect={selectFromPanel}
+              only={moveClass}
+              onOnlyChange={chooseMoveClass}
             />
           ),
           compare: (

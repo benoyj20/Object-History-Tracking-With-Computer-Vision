@@ -67,6 +67,8 @@ export function MoveLog({
   photos,
   index,
   onSelect,
+  only,
+  onOnlyChange,
 }: {
   sessionId: string;
   /** Null when the service could not give the moves. */
@@ -77,8 +79,10 @@ export function MoveLog({
   /** The photo on screen. */
   index: number;
   onSelect: (index: number) => void;
+  /** The one class shown; null shows every class. Its owner steps by it too. */
+  only: string | null;
+  onOnlyChange: (className: string | null) => void;
 }) {
-  const [only, setOnly] = useState<string | null>(null);
   const [newestFirst, setNewestFirst] = useState(false);
   const recorded = useMemo(
     () => (moves?.status === "recorded" ? moves.moves : []),
@@ -188,7 +192,7 @@ export function MoveLog({
                   <button
                     type="button"
                     aria-pressed={only === null}
-                    onClick={() => setOnly(null)}
+                    onClick={() => onOnlyChange(null)}
                     className="move-filter inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-rule px-3 text-sm font-medium"
                   >
                     All{" "}
@@ -202,9 +206,7 @@ export function MoveLog({
                       type="button"
                       aria-pressed={only === className}
                       onClick={() =>
-                        setOnly((current) =>
-                          current === className ? null : className,
-                        )
+                        onOnlyChange(only === className ? null : className)
                       }
                       className="move-filter inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-rule px-3 text-sm font-medium"
                     >

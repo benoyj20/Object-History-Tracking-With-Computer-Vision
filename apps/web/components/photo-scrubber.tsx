@@ -27,6 +27,7 @@ export function PhotoScrubber({
   changeIndexes,
   changesAtIndex,
   moveIndexes = [],
+  moveClass = null,
   movesAtIndex = () => 0,
   onSelect,
   children = null,
@@ -37,6 +38,8 @@ export function PhotoScrubber({
   changesAtIndex: (index: number) => number;
   /** Photos where an object was first seen at a new spot. */
   moveIndexes?: number[];
+  /** The one class `moveIndexes` follows; null when it covers every class. */
+  moveClass?: string | null;
   /** How many moves arrived at a photo, for the slider's spoken value. */
   movesAtIndex?: (index: number) => number;
   onSelect: (index: number) => void;
@@ -53,6 +56,7 @@ export function PhotoScrubber({
   const previous = previousChange(changeIndexes, index);
   const next = nextChange(changeIndexes, index);
   const previousMove = previousChange(moveIndexes, index);
+  const moveKind = moveClass === null ? "move" : `${moveClass} move`;
   const nextMove = nextChange(moveIndexes, index);
   const fraction = last === 0 ? 0 : index / last;
 
@@ -235,8 +239,8 @@ export function PhotoScrubber({
                 className={buttonClass}
                 onClick={() => previousMove !== null && go(previousMove)}
                 disabled={previousMove === null}
-                aria-label="Previous move"
-                title="Previous move (Shift + M)"
+                aria-label={`Previous ${moveKind}`}
+                title={`Previous ${moveKind} (Shift + M)`}
               >
                 <span aria-hidden="true">«</span> Move
               </button>
@@ -245,8 +249,8 @@ export function PhotoScrubber({
                 className={buttonClass}
                 onClick={() => nextMove !== null && go(nextMove)}
                 disabled={nextMove === null}
-                aria-label="Next move"
-                title="Next move (M)"
+                aria-label={`Next ${moveKind}`}
+                title={`Next ${moveKind} (M)`}
               >
                 Move <span aria-hidden="true">»</span>
               </button>
