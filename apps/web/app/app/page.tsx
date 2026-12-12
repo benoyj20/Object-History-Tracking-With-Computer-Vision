@@ -86,6 +86,17 @@ function Shell({
         >
           Skip to content
         </a>
+        {fitScreen ? (
+          // The tabs come after the photo, its controls and the slider
+          // (24 Tab presses at 1440 px); following the link starts the next
+          // Tab from the panel, at its open tab.
+          <a
+            href="#console-panel"
+            className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-[3px] focus:bg-ink focus:px-4 focus:py-3 focus:text-stone"
+          >
+            Skip to the console tabs
+          </a>
+        ) : null}
         <SiteHeader health={health} />
         <main
           id="main"
