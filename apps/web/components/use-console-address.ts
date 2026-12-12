@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import {
   addressSession,
   addressWithView,
+  sameView,
   savedView,
   viewState,
   type ConsoleView,
@@ -67,15 +68,15 @@ export function announceNavigation() {
 
 /*
  * The view on screen, for links outside the console (the session bar's steps
- * and menu) that should open another session in the same tab and class.
+ * and menu) that should open another session in the same tab and class
+ * (not the Compare tab's photos, which are this session's).
  * Null while no console is mounted.
  */
 let shownView: ConsoleView | null = null;
 const viewListeners = new Set<() => void>();
 
 function publishView(view: ConsoleView | null) {
-  if (shownView?.tab === view?.tab && shownView?.moveClass === view?.moveClass)
-    return;
+  if (sameView(shownView, view)) return;
   shownView = view;
   for (const listener of viewListeners) listener();
 }
@@ -114,8 +115,12 @@ export function useConsoleAddress({
   page: unknown;
   /** What the console shows now. */
   view: ConsoleView;
-  /** The tab and class the page's address named when it was rendered. */
-  linked: { tab: ConsoleView["tab"] | null; moveClass: string | null };
+  /** What the page's address named when it was rendered; null where it named nothing. */
+  linked: {
+    tab: ConsoleView["tab"] | null;
+    moveClass: string | null;
+    compare: ConsoleView["compare"];
+  };
   /** Shows a view the address or history entry asks for. */
   adopt: (next: ConsoleView) => void;
 }) {
@@ -151,7 +156,8 @@ export function useConsoleAddress({
     linkLoadingSince.current = null;
     const { sessionId: id, view: shown, linked: asked } = latest.current;
     // Back or Forward: the entry's own view. Otherwise a link: what it names,
-    // keeping the open tab when it names none; a class belongs to its session.
+    // keeping the open tab when it names none; a class and the Compare
+    // photos belong to their session (the view has none after a new one).
     const saved =
       addressSession(currentHref()) === id
         ? savedView(window.history.state)
@@ -159,6 +165,7 @@ export function useConsoleAddress({
     const next: ConsoleView = saved ?? {
       tab: asked.tab ?? shown.tab,
       moveClass: asked.moveClass ?? shown.moveClass,
+      compare: asked.compare ?? shown.compare,
     };
     adopted.current = next;
     latest.current.adopt(next);
@@ -184,21 +191,24 @@ export function useConsoleAddress({
       const next = addressWithView(base ?? href, id, show);
       if (next === null) return true;
       const saved = savedView(window.history.state);
-      if (
-        next === href &&
-        saved?.tab === show.tab &&
-        saved.moveClass === show.moveClass
-      )
-        return true;
+      if (next === href && sameView(saved, show)) return true;
       window.history.replaceState(viewState(show), "", next);
       return true;
     },
     [],
   );
 
+  const { tab, moveClass } = view;
+  const compareFrom = view.compare?.from ?? null;
+  const compareTo = view.compare?.to ?? null;
   useEffect(() => {
-    publishView({ tab: view.tab, moveClass: view.moveClass });
-  }, [view.tab, view.moveClass]);
+    publishView({
+      tab,
+      moveClass,
+      compare:
+        compareFrom === null ? null : { from: compareFrom, to: compareTo },
+    });
+  }, [tab, moveClass, compareFrom, compareTo]);
   useEffect(() => () => publishView(null), []);
 
   // After every render: write the view if the address or entry does not say

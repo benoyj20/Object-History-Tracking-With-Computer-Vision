@@ -24,7 +24,7 @@ import { changeLog, startingCounts } from "@/lib/change-log";
 import { countStrip, photoSlipNotes } from "@/lib/count-strip";
 import { photoValueText, plural } from "@/lib/format";
 import { moveIndexes, type SessionMoves } from "@/lib/moves";
-import { selectionHref } from "@/lib/params";
+import { selectionHref, type CompareChoice } from "@/lib/params";
 import {
   problemSchema,
   snapshotSchema,
@@ -90,6 +90,7 @@ export function CounterWorkbench({
   focusClass = null,
   initialTab = null,
   initialMoveClass = null,
+  initialCompare = null,
   aside = null,
   moves = null,
 }: {
@@ -107,6 +108,8 @@ export function CounterWorkbench({
   initialTab?: PanelTab | null;
   /** The class the URL chose for Moves and Where; null chooses none. */
   initialMoveClass?: string | null;
+  /** The Compare tab's photos the URL chose; null for its defaults. */
+  initialCompare?: CompareChoice | null;
   /**
    * The question panel, owned by the page so the conversation outlives a
    * change of photo or session. It is the side panel's Ask tab.
@@ -140,6 +143,20 @@ export function CounterWorkbench({
     recordedMoves?.some((move) => move.class_name === moveClass)
       ? moveClass
       : null;
+  // The Compare tab's two photos, kept with their session like the class.
+  const [compareChoice, setCompareChoice] = useState<{
+    sessionId: string;
+    choice: CompareChoice;
+  } | null>(() =>
+    initialCompare === null ? null : { sessionId, choice: initialCompare },
+  );
+  const compare =
+    compareChoice?.sessionId === sessionId ? compareChoice.choice : null;
+  const chooseCompare = useCallback(
+    (choice: CompareChoice | null) =>
+      setCompareChoice(choice === null ? null : { sessionId, choice }),
+    [sessionId],
+  );
   const chooseMoveClass = useCallback(
     (className: string | null) =>
       setMoveFilter(className === null ? null : { sessionId, className }),
@@ -238,15 +255,21 @@ export function CounterWorkbench({
       ?.scrollIntoView({ block: "start" });
   }, []);
 
-  // The open tab and chosen class live in the address and history entry.
+  // The open tab, chosen class and compared photos live in the address and
+  // history entry.
   const writeAddress = useConsoleAddress({
     sessionId,
     // A new object with every server render of the page.
     page: initialSnapshot,
-    view: { tab, moveClass },
-    linked: { tab: initialTab, moveClass: initialMoveClass },
+    view: { tab, moveClass, compare },
+    linked: {
+      tab: initialTab,
+      moveClass: initialMoveClass,
+      compare: initialCompare,
+    },
     adopt: (next) => {
       setTab(next.tab);
+      chooseCompare(next.compare);
       setMoveFilter(
         next.moveClass === null
           ? null
@@ -567,6 +590,8 @@ export function CounterWorkbench({
               index={index}
               onSelect={selectFromPanel}
               moves={moves}
+              choice={compare}
+              onChoice={chooseCompare}
             />
           ),
           detector: (

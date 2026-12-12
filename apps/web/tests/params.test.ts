@@ -5,6 +5,7 @@ import {
   isSameOriginRequest,
   addressSession,
   addressWithView,
+  sameView,
   savedView,
   viewState,
   photoUrl,
@@ -67,6 +68,7 @@ test("malformed URL state is dropped, not forwarded", () => {
       focus: null,
       tab: null,
       moveClass: null,
+      compare: null,
     },
   );
   const good = readSelection({
@@ -125,7 +127,11 @@ test("a chosen class survives the URL as `class`", () => {
 test("the open tab and chosen class are written into the address in place", () => {
   const photo = "/app?session=s1&photo=s1%2F000001.jpg";
   assert.equal(
-    addressWithView(photo, "s1", { tab: "moves", moveClass: "cup" }),
+    addressWithView(photo, "s1", {
+      tab: "moves",
+      moveClass: "cup",
+      compare: null,
+    }),
     "/app?session=s1&photo=s1%2F000001.jpg&tab=moves&class=cup",
   );
   // Ask and no class are the defaults, so they leave the address.
@@ -133,6 +139,7 @@ test("the open tab and chosen class are written into the address in place", () =
     addressWithView(`${photo}&tab=moves&class=cup`, "s1", {
       tab: "ask",
       moveClass: null,
+      compare: null,
     }),
     photo,
   );
@@ -141,7 +148,7 @@ test("the open tab and chosen class are written into the address in place", () =
     addressWithView(
       "/app?session=s1&at=2026-12-01T09%3A20%3A00-05%3A00&focus=cup",
       "s1",
-      { tab: "where", moveClass: "wine glass" },
+      { tab: "where", moveClass: "wine glass", compare: null },
     ),
     "/app?session=s1&at=2026-12-01T09%3A20%3A00-05%3A00&focus=cup&tab=where&class=wine+glass",
   );
@@ -151,18 +158,27 @@ test("the address always names its session, and is never rewritten for another",
   // The bare console opens the latest session: name it, so the address says
   // which session its tab and class belong to.
   assert.equal(
-    addressWithView("/app?tab=where", "s2", { tab: "ask", moveClass: null }),
+    addressWithView("/app?tab=where", "s2", {
+      tab: "ask",
+      moveClass: null,
+      compare: null,
+    }),
     "/app?session=s2",
   );
   // Still showing s1 while a link to s2 loads: leave s2's address alone.
   assert.equal(
-    addressWithView("/app?session=s2", "s1", { tab: "moves", moveClass: null }),
+    addressWithView("/app?session=s2", "s1", {
+      tab: "moves",
+      moveClass: null,
+      compare: null,
+    }),
     null,
   );
   assert.equal(
     addressWithView("/app?photo=s2%2F000001.jpg", "s1", {
       tab: "moves",
       moveClass: null,
+      compare: null,
     }),
     null,
   );
@@ -172,26 +188,92 @@ test("the address always names its session, and is never rewritten for another",
 });
 
 test("a view saved in a history entry is read back only when well formed", () => {
-  const saved = viewState({ tab: "where", moveClass: "cup" });
+  const saved = viewState({ tab: "where", moveClass: "cup", compare: null });
   assert.deepEqual(Object.keys(saved), ["consoleView"]);
   // As the router leaves it: its own fields beside ours.
   assert.deepEqual(savedView({ __NA: true, ...saved }), {
     tab: "where",
     moveClass: "cup",
+    compare: null,
   });
-  assert.deepEqual(savedView(viewState({ tab: "ask", moveClass: null })), {
-    tab: "ask",
-    moveClass: null,
-  });
+  assert.deepEqual(
+    savedView(viewState({ tab: "ask", moveClass: null, compare: null })),
+    {
+      tab: "ask",
+      moveClass: null,
+      compare: null,
+    },
+  );
   for (const bad of [
     null,
     "x",
     {},
-    { consoleView: { tab: "settings", moveClass: null } },
-    { consoleView: { tab: "moves", moveClass: "Cup" } },
+    { consoleView: { tab: "settings", moveClass: null, compare: null } },
+    { consoleView: { tab: "moves", moveClass: "Cup", compare: null } },
     { consoleView: { tab: "moves" } },
   ])
     assert.equal(savedView(bad), null);
+});
+
+test("the Compare tab's photos survive the URL as 1-based `from` and `to`", () => {
+  const both = readSelection({
+    session: "s1",
+    tab: "compare",
+    from: "3",
+    to: "60",
+  });
+  assert.deepEqual(both.compare, { from: 2, to: 59 });
+  assert.equal(selectionHref(both), "/app?session=s1&tab=compare&from=3&to=60");
+  // `to` left out follows the photo on screen.
+  const fromOnly = readSelection({ from: "5" });
+  assert.deepEqual(fromOnly.compare, { from: 4, to: null });
+  assert.equal(selectionHref(fromOnly), "/app?from=5");
+  // `from` left out is the first photo.
+  assert.deepEqual(readSelection({ to: "2" }).compare, { from: 0, to: 1 });
+  assert.equal(readSelection({}).compare, null);
+  for (const bad of ["0", "-1", "1.5", "01", "x", "123456"])
+    assert.equal(readSelection({ from: bad, to: bad }).compare, null);
+});
+
+test("the Compare tab's photos are written into the address and history entry", () => {
+  const view = {
+    tab: "compare" as const,
+    moveClass: null,
+    compare: { from: 0, to: 9 },
+  };
+  assert.equal(
+    addressWithView("/app?session=s1", "s1", view),
+    "/app?session=s1&tab=compare&from=1&to=10",
+  );
+  assert.equal(
+    addressWithView("/app?session=s1&tab=compare&from=1&to=10", "s1", {
+      ...view,
+      compare: null,
+    }),
+    "/app?session=s1&tab=compare",
+  );
+  assert.deepEqual(savedView(viewState(view)), view);
+  // An entry saved before the photos were kept still reads, with none.
+  assert.deepEqual(
+    savedView({ consoleView: { tab: "moves", moveClass: null } }),
+    { tab: "moves", moveClass: null, compare: null },
+  );
+  for (const compare of [
+    { from: -1, to: null },
+    { from: 1.5, to: 2 },
+    { from: 0 },
+  ])
+    assert.equal(
+      savedView({ consoleView: { tab: "compare", moveClass: null, compare } }),
+      null,
+    );
+  assert.equal(sameView(view, { ...view, compare: { from: 0, to: 9 } }), true);
+  assert.equal(
+    sameView(view, { ...view, compare: { from: 0, to: null } }),
+    false,
+  );
+  assert.equal(sameView(view, null), false);
+  assert.equal(sameView(null, null), true);
 });
 
 test("only same-site browser requests may ask questions", () => {

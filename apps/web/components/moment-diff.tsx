@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import { ClassGlyph } from "@/components/class-glyph";
 import { ComparePhotosDialog } from "@/components/compare-dialog";
 import { DisclosureMark } from "@/components/marks";
@@ -25,6 +25,7 @@ import {
   unchangedText,
   type MomentDiff as Diff,
 } from "@/lib/moment-diff";
+import type { CompareChoice } from "@/lib/params";
 import type { PhotoRef } from "@/lib/schemas";
 import type { Lane } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
@@ -70,6 +71,9 @@ export interface MomentDiffProps {
   onSelect: (index: number) => void;
   /** The session's recorded moves; null when they could not be loaded. */
   moves: SessionMoves | null;
+  /** The two photos chosen (kept in the address); null for the defaults. */
+  choice: CompareChoice | null;
+  onChoice: (choice: CompareChoice | null) => void;
 }
 
 export function MomentDiff({
@@ -78,6 +82,8 @@ export function MomentDiff({
   index,
   onSelect,
   moves,
+  choice,
+  onChoice,
 }: MomentDiffProps) {
   const digest = useMemo(() => {
     const moved = photos.length > 1 ? movesSentence(moves) : null;
@@ -106,6 +112,8 @@ export function MomentDiff({
         index={index}
         onSelect={onSelect}
         moves={moves}
+        choice={choice}
+        onChoice={onChoice}
       />
     </section>
   );
@@ -117,11 +125,18 @@ function MomentComparison({
   index,
   onSelect,
   moves,
+  choice,
+  onChoice,
 }: MomentDiffProps) {
   const id = useId();
-  const [fromChoice, setFromChoice] = useState(0);
+  const fromChoice = choice?.from ?? 0;
   // null: follow the photo shown on the page.
-  const [toChoice, setToChoice] = useState<number | null>(null);
+  const toChoice = choice?.to ?? null;
+  // The defaults (photo 1, "To" following) leave the address.
+  const choose = (next: CompareChoice) =>
+    onChoice(next.from === 0 && next.to === null ? null : next);
+  const setFromChoice = (from: number) => choose({ from, to: toChoice });
+  const setToChoice = (to: number | null) => choose({ from: fromChoice, to });
   const from = clampIndex(fromChoice, photos.length);
   const to = clampIndex(toChoice ?? index, photos.length);
   const diff = useMemo(
@@ -194,7 +209,15 @@ function MomentComparison({
         <p id={`${id}-to-hint`} className="-mt-2 text-xs text-graphite">
           “To” follows the photo shown until you choose one.
         </p>
-      ) : null}
+      ) : (
+        <button
+          type="button"
+          className="-mt-2 min-h-11 self-start text-xs font-medium text-ink underline underline-offset-4"
+          onClick={() => setToChoice(null)}
+        >
+          Let “To” follow the photo shown again
+        </button>
+      )}
 
       <div role="status" className="text-sm text-ink">
         {diff.same ? (

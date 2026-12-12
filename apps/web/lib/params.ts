@@ -78,6 +78,45 @@ export interface PageSelection {
   tab: PanelTab | null;
   /** The class chosen in the Moves and Where tabs (`class` in the URL). */
   moveClass: string | null;
+  /** The Compare tab's two photos (`from` and `to`); null for its defaults. */
+  compare: CompareChoice | null;
+}
+
+/**
+ * The two photos the Compare tab compares, as indexes into the session's
+ * photos (the address counts from 1). `to` null follows the photo on screen.
+ */
+export interface CompareChoice {
+  from: number;
+  to: number | null;
+}
+
+/** Photo numbers in an address: 1 to 99999, no sign, no leading zero. */
+const PHOTO_NUMBER = /^[1-9][0-9]{0,4}$/;
+
+function photoIndex(value: string | undefined): number | null {
+  return value !== undefined && PHOTO_NUMBER.test(value)
+    ? Number(value) - 1
+    : null;
+}
+
+/** The choice from `from` and `to`; null when neither is given or both are malformed. */
+function readCompare(
+  from: string | undefined,
+  to: string | undefined,
+): CompareChoice | null {
+  const fromIndex = photoIndex(from);
+  const toIndex = photoIndex(to);
+  if (fromIndex === null && toIndex === null) return null;
+  return { from: fromIndex ?? 0, to: toIndex };
+}
+
+function isCompareChoice(value: unknown): value is CompareChoice {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("from" in value) || !("to" in value)) return false;
+  const index = (n: unknown) =>
+    typeof n === "number" && Number.isInteger(n) && n >= 0 && n < 99_999;
+  return index(value.from) && (value.to === null || index(value.to));
 }
 
 /** Class names are short lowercase words ("cup", "wine glass"). */
@@ -101,6 +140,7 @@ export function readSelection(params: SearchParams): PageSelection {
   const focus = first(params.focus);
   const tab = first(params.tab);
   const moveClass = first(params.class);
+  const compare = readCompare(first(params.from), first(params.to));
   return {
     session: isSessionId(session) ? session : null,
     photo: isPhotoId(photo) ? photo : null,
@@ -108,6 +148,7 @@ export function readSelection(params: SearchParams): PageSelection {
     focus: isClassName(focus) ? focus : null,
     tab: tab !== undefined && isPanelTab(tab) ? tab : null,
     moveClass: isClassName(moveClass) ? moveClass : null,
+    compare,
   };
 }
 
@@ -124,14 +165,44 @@ export function selectionHref(selection: Partial<PageSelection>): string {
   if (selection.tab && selection.tab !== "ask")
     search.set("tab", selection.tab);
   if (selection.moveClass) search.set("class", selection.moveClass);
+  for (const [key, value] of compareParams(selection.compare ?? null))
+    if (value !== null) search.set(key, value);
   const text = search.toString();
   return text ? `${APP_PATH}?${text}` : APP_PATH;
 }
 
-/** What the console shows that its address keeps: the open tab and chosen class. */
+/** `from` and `to` for an address, 1-based; null where left out. */
+function compareParams(
+  compare: CompareChoice | null,
+): [string, string | null][] {
+  return [
+    ["from", compare == null ? null : String(compare.from + 1)],
+    ["to", compare?.to == null ? null : String(compare.to + 1)],
+  ];
+}
+
+/**
+ * What the console shows that its address keeps: the open tab, the chosen
+ * class, and the Compare tab's photos.
+ */
 export interface ConsoleView {
   tab: PanelTab;
   moveClass: string | null;
+  compare: CompareChoice | null;
+}
+
+/** Whether two views show the same thing. */
+export function sameView(
+  a: ConsoleView | null,
+  b: ConsoleView | null,
+): boolean {
+  if (a === null || b === null) return a === b;
+  return (
+    a.tab === b.tab &&
+    a.moveClass === b.moveClass &&
+    a.compare?.from === b.compare?.from &&
+    a.compare?.to === b.compare?.to
+  );
 }
 
 /** The session an address is about, from `session` or else `photo`; null for the bare console. */
@@ -163,6 +234,7 @@ export function addressWithView(
   const wanted: [string, string | null][] = [
     ["tab", view.tab === "ask" ? null : view.tab],
     ["class", view.moveClass],
+    ...compareParams(view.compare),
   ];
   for (const [key, value] of wanted) {
     if (value === null) url.searchParams.delete(key);
@@ -178,7 +250,13 @@ export function addressWithView(
  * of the URL behind.
  */
 export function viewState(view: ConsoleView): { consoleView: ConsoleView } {
-  return { consoleView: { tab: view.tab, moveClass: view.moveClass } };
+  return {
+    consoleView: {
+      tab: view.tab,
+      moveClass: view.moveClass,
+      compare: view.compare,
+    },
+  };
 }
 
 /** The view `viewState` stored in a history entry's state, if it is well formed. */
@@ -200,7 +278,18 @@ export function savedView(state: unknown): ConsoleView | null {
     (typeof moveClass !== "string" || !isClassName(moveClass))
   )
     return null;
-  return { tab, moveClass };
+  // Entries saved before the Compare tab kept its photos have none.
+  const compare = "compare" in view ? view.compare : null;
+  if (compare !== null && compare !== undefined && !isCompareChoice(compare))
+    return null;
+  return {
+    tab,
+    moveClass,
+    compare:
+      compare === null || compare === undefined
+        ? null
+        : { from: compare.from, to: compare.to },
+  };
 }
 
 /**
