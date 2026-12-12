@@ -316,7 +316,7 @@ export function moveCaption(
   const parts = arrived.map((move) => {
     const trail = byMove.get(moveKey(move));
     const from = regionLabel(regionOf(move.before.position));
-    const base = `the ${move.class_name} from the ${from} of photo ${move.before.photo_index + 1} (${moveShare(move.distance_long_sides)} of the photo away)`;
+    const base = `the ${move.class_name} from the ${from} of photo ${move.before.photo_index + 1} (${moveShare(move.distance_long_sides)} of the photo’s long side away)`;
     if (!ready) return base;
     if (trail?.from_box) {
       if (counter === null || trailOnCounter(trail, counter) !== null)

@@ -175,7 +175,10 @@ export function MoveLog({
             <p>
               Moves are by class, like the counts: &ldquo;glass moved&rdquo;
               means a glass left one spot and a glass stands at another
-              {threshold ? `, at least ${threshold} of the photo away` : ""}.
+              {threshold
+                ? `, at least ${threshold} of the photo’s long side away`
+                : ""}
+              .
             </p>
             <details className="group">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 font-medium text-ink [&::-webkit-details-marker]:hidden">
@@ -331,7 +334,7 @@ export function MoveLog({
                                     {moveShare(move.distance_long_sides)}
                                     <span className="sr-only">
                                       {" "}
-                                      of the photo&apos;s long side
+                                      of the photo’s long side
                                     </span>
                                   </span>
                                 </span>
@@ -393,7 +396,7 @@ export function MoveLog({
             <p className="text-sm text-graphite">
               No move was recorded between photos that could be lined up
               {threshold
-                ? ` (shifts of ${threshold} of the photo or more)`
+                ? ` (shifts of ${threshold} of the photo’s long side or more)`
                 : ""}
               . Moves across photos that could not be lined up are unknown.
             </p>
@@ -438,7 +441,7 @@ function CompareMoveStep({
       detail={` · ${step.moves
         .map(
           (move) =>
-            `${classes.size === 1 ? "" : `${move.class_name} `}${movePath(move)}, ${moveShare(move.distance_long_sides)} of the long side`,
+            `${classes.size === 1 ? "" : `${move.class_name} `}${movePath(move)}, ${moveShare(move.distance_long_sides)} of the photo’s long side`,
         )
         .join("; ")}`}
       focusClass={classes.size === 1 ? step.moves[0].class_name : null}

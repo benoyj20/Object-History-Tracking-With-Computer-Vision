@@ -563,7 +563,7 @@ function RangeMoves({
                               {moveShare(move.distance_long_sides)}
                               <span className="sr-only">
                                 {" "}
-                                of the photo&apos;s long side
+                                of the photo’s long side
                               </span>
                             </span>
                           </li>

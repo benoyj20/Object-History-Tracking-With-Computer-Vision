@@ -110,10 +110,10 @@ export function PhotoObjects({
                       <span style={{ width: `${percent}%` }} />
                     </span>
                   </span>
-                  {/* "sure" keeps the detector's score apart from the
-                      move distances, also given in percent. */}
+                  {/* "confidence", the detector's own word for its score;
+                      "sure" is kept for how likely a change is real. */}
                   <span className="shrink-0 text-xs text-graphite tabular">
-                    {percent}% sure
+                    {percent}% confidence
                   </span>
                 </button>
                 <SpotHistory
