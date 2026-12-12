@@ -40,7 +40,8 @@ export function PhotoScrubber({
   moveIndexes?: number[];
   /** The one class `moveIndexes` follows; null when it covers every class. */
   moveClass?: string | null;
-  /** How many moves arrived at a photo, for the slider's spoken value. */
+  /** How many moves (of `moveClass`, when set) arrived at a photo, for the
+   * slider's spoken value. */
   movesAtIndex?: (index: number) => number;
   onSelect: (index: number) => void;
   /** More controls for the button row, between the photo and change steps. */
@@ -167,6 +168,7 @@ export function PhotoScrubber({
             photos[index].captured_at,
             changesAtIndex(index),
             movesAtIndex(index),
+            moveClass,
           )}
           onKeyDown={onKeyDown}
           className="absolute top-1/2 size-7 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border-2 border-surface bg-ink active:cursor-grabbing"

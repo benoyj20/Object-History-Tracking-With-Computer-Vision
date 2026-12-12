@@ -140,9 +140,14 @@ export function photoValueText(
   changes: number,
   /** Moves that arrived at this photo; left unsaid when there are none. */
   moves = 0,
+  /** The one class `moves` counts, when the moves are filtered to it. */
+  moveClass: string | null = null,
 ): string {
   const changeText = changes === 0 ? "no changes" : plural(changes, "change");
-  const moveText = moves === 0 ? "" : `, ${plural(moves, "move")}`;
+  const moveText =
+    moves === 0
+      ? ""
+      : `, ${plural(moves, moveClass === null ? "move" : `${moveClass} move`)}`;
   return `Photo ${index + 1} of ${total}, ${formatMoment(iso, true)}, ${changeText}${moveText}`;
 }
 

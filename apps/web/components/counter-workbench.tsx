@@ -379,8 +379,11 @@ export function CounterWorkbench({
             moveIndexes={moveIdx}
             moveClass={steppedClass}
             movesAtIndex={(i) =>
-              recordedMoves?.filter((move) => move.after.photo_index === i)
-                .length ?? 0
+              recordedMoves?.filter(
+                (move) =>
+                  move.after.photo_index === i &&
+                  (steppedClass === null || move.class_name === steppedClass),
+              ).length ?? 0
             }
             onSelect={select}
           >

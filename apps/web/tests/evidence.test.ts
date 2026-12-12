@@ -289,6 +289,8 @@ test("a photo where several things happened names them all", () => {
   ]);
   assert.equal(photos.length, 1);
   assert.equal(photos[0].title, "glass and spoon moved");
+  // It names two classes, so opening it singles out neither.
+  assert.equal(photos[0].className, null);
 
   // A change at the same photo keeps its own verb.
   const mixed = evidencePhotos([

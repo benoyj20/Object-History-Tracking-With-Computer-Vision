@@ -64,4 +64,9 @@ test("plurals and slider text", () => {
     photoValueText(6, 10, "2026-12-01T09:36:00-05:00", 0, 2),
     `Photo 7 of 10, 9:36${NBSP}am, Dec${NBSP}1 (UTC−5), no changes, 2 moves`,
   );
+  // Filtered to one class, the count says which.
+  assert.equal(
+    photoValueText(6, 10, "2026-12-01T09:36:00-05:00", 0, 1, "cup"),
+    `Photo 7 of 10, 9:36${NBSP}am, Dec${NBSP}1 (UTC−5), no changes, 1 cup move`,
+  );
 });

@@ -433,28 +433,39 @@ function HeatmapView({
           : null}
       </div>
 
-      <div className="flex flex-col gap-1 text-sm text-ink" aria-live="polite">
-        {shown !== undefined ? (
-          <p>{describePlacement(placementSummary(framing, shown))}</p>
-        ) : (
-          <p>
-            {framing.photos.length === 0
-              ? "No photo could be placed in the first photo's frame."
-              : "The detector found no objects in these photos."}
-          </p>
-        )}
-        {shown !== undefined ? (
-          <MovesNote
-            moves={moves}
-            count={classMoves}
-            traced={traced}
-            shown={showMoves}
-            className={shown}
-            onAlign={onAlign}
+      <div className="flex flex-col gap-1 text-sm text-ink">
+        {/* Only the sentences are live, so switching class reads them, not
+            the list of moves and its buttons. */}
+        <div className="flex flex-col gap-1" aria-live="polite">
+          {shown !== undefined ? (
+            <p>{describePlacement(placementSummary(framing, shown))}</p>
+          ) : (
+            <p>
+              {framing.photos.length === 0
+                ? "No photo could be placed in the first photo's frame."
+                : "The detector found no objects in these photos."}
+            </p>
+          )}
+          {shown !== undefined ? (
+            <MovesNote
+              moves={moves}
+              count={classMoves}
+              traced={traced}
+              shown={showMoves}
+              className={shown}
+              onAlign={onAlign}
+            />
+          ) : null}
+        </div>
+        {/* Kept when the arrows are switched off: it is the moves in words.
+            Keyed by class, so "Show all" starts closed for each. */}
+        {traced !== null && traced.paths.length > 0 ? (
+          <MoveKey
+            key={shown}
+            paths={traced.paths}
+            index={index}
+            onSelect={onSelect}
           />
-        ) : null}
-        {drawable ? (
-          <MoveKey paths={traced.paths} index={index} onSelect={onSelect} />
         ) : null}
         {leftOut.map((note) => (
           <p key={note} className="text-graphite">
@@ -555,8 +566,12 @@ function MoveKey({
       path.move.before.photo.captured_at,
       path.move.after.photo.captured_at,
     ] as const;
-  // Said once when every move shares a day and time zone; else per line.
-  const days = new Set(paths.map((path) => dayAndZone(...ends(path))));
+  // Said once when both ends of every move share one day and UTC offset;
+  // otherwise (a clock change, a session past midnight) each line says its
+  // own, so no time is shown in another time's zone.
+  const days = new Set(
+    paths.flatMap((path) => ends(path).map((end) => dayAndZone(end, end))),
+  );
   const sharedDay = days.size === 1 ? [...days][0] : null;
   return (
     <div className="flex flex-col gap-1">

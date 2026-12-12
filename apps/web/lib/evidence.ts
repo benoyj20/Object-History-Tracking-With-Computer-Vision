@@ -287,22 +287,34 @@ export function evidencePhotos(
   limit: number = MAX_EVIDENCE_PHOTOS,
 ): { photos: EvidencePhoto[]; more: number } {
   const seen = new Map<string, number>();
-  const cards: { photo: EvidencePhoto; titles: string[] }[] = [];
+  const cards: {
+    photo: EvidencePhoto;
+    titles: string[];
+    classes: Set<string | null>;
+  }[] = [];
   for (const photo of lookupPhotos(evidence)) {
     const key = `${photo.session}|${Date.parse(photo.at)}`;
     const at = seen.get(key);
     if (at === undefined) {
       seen.set(key, cards.length);
-      cards.push({ photo, titles: [photo.title] });
-    } else if (!cards[at].titles.includes(photo.title)) {
-      cards[at].titles.push(photo.title);
+      cards.push({
+        photo,
+        titles: [photo.title],
+        classes: new Set([photo.className]),
+      });
+    } else {
+      if (!cards[at].titles.includes(photo.title))
+        cards[at].titles.push(photo.title);
+      cards[at].classes.add(photo.className);
     }
   }
   // One card per photo, naming everything the lookups found there, not only
   // the first ("glass and spoon moved").
-  const photos = cards.map(({ photo, titles }) => ({
+  // A card about several classes opens its photo without singling one out.
+  const photos = cards.map(({ photo, titles, classes }) => ({
     ...photo,
     title: mergeTitles(titles),
+    className: classes.size === 1 ? photo.className : null,
   }));
   return {
     photos: photos.slice(0, Math.max(0, limit)),

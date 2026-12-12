@@ -296,6 +296,8 @@ export interface TagSpot {
   alignRight: boolean;
   /** No free spot: draw only the arrow mark; the caption names the move. */
   compact: boolean;
+  /** Not even the mark fits: no tag (the box's glow and the caption stay). */
+  hidden: boolean;
   /** Where the full tag sits, as shares of the photo. */
   rect: Box;
 }
@@ -334,9 +336,14 @@ export function layoutTags(
   boxes: readonly Box[],
   sizes: readonly { width: number; height: number }[],
   gaps: { gapY: number; insideY: number },
+  /** The arrow mark a tag shrinks to when it has no free spot. */
+  compactSize: { width: number; height: number } = { width: 0, height: 0 },
 ): TagSpot[] {
   const placed: Box[] = [];
-  return boxes.map((box, i) => {
+  const freeSpot = (
+    box: Box,
+    size: { width: number; height: number },
+  ): Omit<TagSpot, "compact" | "hidden"> | null => {
     const usual = tagPlacement(box);
     const verticals: TagVertical[] = [
       usual.vertical,
@@ -346,22 +353,37 @@ export function layoutTags(
     ];
     for (const vertical of verticals) {
       for (const alignRight of [usual.alignRight, !usual.alignRight]) {
-        const rect = tagRect(box, sizes[i], vertical, alignRight, gaps);
+        const rect = tagRect(box, size, vertical, alignRight, gaps);
         const inside =
           rect.left >= 0 &&
           rect.right <= 1 &&
           rect.top >= 0 &&
           rect.bottom <= 1;
-        if (inside && !placed.some((other) => overlaps(rect, other))) {
-          placed.push(rect);
-          return { vertical, alignRight, compact: false, rect };
-        }
+        if (inside && !placed.some((other) => overlaps(rect, other)))
+          return { vertical, alignRight, rect };
       }
     }
+    return null;
+  };
+  return boxes.map((box, i) => {
+    const full = freeSpot(box, sizes[i]);
+    if (full !== null) {
+      placed.push(full.rect);
+      return { ...full, compact: false, hidden: false };
+    }
+    // The mark looks for a free spot too; with none it is left out rather
+    // than drawn over another tag (the box's glow and the caption remain).
+    const mark = freeSpot(box, compactSize);
+    if (mark !== null) {
+      placed.push(mark.rect);
+      return { ...mark, compact: true, hidden: false };
+    }
+    const usual = tagPlacement(box);
     return {
       ...usual,
       compact: true,
-      rect: tagRect(box, sizes[i], usual.vertical, usual.alignRight, gaps),
+      hidden: true,
+      rect: tagRect(box, compactSize, usual.vertical, usual.alignRight, gaps),
     };
   });
 }

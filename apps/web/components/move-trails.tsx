@@ -148,6 +148,10 @@ export function MoveTrailsOverlay({
               gapY: TAG_GAP_PX / stage.height,
               insideY: TAG_INSIDE_PX / stage.height,
             },
+            {
+              width: ((TAG_CHAR_PX + TAG_EDGES_PX) * badgeScale) / stage.width,
+              height: (TAG_HEIGHT_PX * badgeScale) / stage.height,
+            },
           ),
     [arrived, stage, badgeScale],
   );
@@ -249,6 +253,7 @@ export function MoveTrailsOverlay({
         const place = spots?.[index] ?? {
           ...tagPlacement(move.after.position),
           compact: false,
+          hidden: false,
         };
         return (
           <div
@@ -263,27 +268,29 @@ export function MoveTrailsOverlay({
               "--order": index,
             }}
           >
-            <span
-              className={cn(
-                "move-mark-tag console-label absolute whitespace-nowrap",
-                {
-                  above: "bottom-full mb-4",
-                  below: "top-full mt-4",
-                  inside: "top-1",
-                }[place.vertical],
-                // Whole class names, so Tailwind finds them in the source.
-                place.vertical === "above"
-                  ? place.alignRight
-                    ? "right-0 origin-bottom-right"
-                    : "left-0 origin-bottom-left"
-                  : place.alignRight
-                    ? "right-0 origin-top-right"
-                    : "left-0 origin-top-left",
-              )}
-              style={{ scale: badgeScale }}
-            >
-              {place.compact ? "↝" : tagText(move)}
-            </span>
+            {place.hidden ? null : (
+              <span
+                className={cn(
+                  "move-mark-tag console-label absolute whitespace-nowrap",
+                  {
+                    above: "bottom-full mb-4",
+                    below: "top-full mt-4",
+                    inside: "top-1",
+                  }[place.vertical],
+                  // Whole class names, so Tailwind finds them in the source.
+                  place.vertical === "above"
+                    ? place.alignRight
+                      ? "right-0 origin-bottom-right"
+                      : "left-0 origin-bottom-left"
+                    : place.alignRight
+                      ? "right-0 origin-top-right"
+                      : "left-0 origin-top-left",
+                )}
+                style={{ scale: badgeScale }}
+              >
+                {place.compact ? "↝" : tagText(move)}
+              </span>
+            )}
           </div>
         );
       })}

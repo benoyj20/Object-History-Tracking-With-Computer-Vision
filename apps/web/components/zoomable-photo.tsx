@@ -6,6 +6,7 @@ import {
   useState,
   type PointerEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import {
   FULL_SIZE_FROM_SCALE,
@@ -63,6 +64,16 @@ export function ZoomablePhoto({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [fullLoaded, setFullLoaded] = useState<string | null>(null);
   const zoomed = isZoomed(view);
+  // Back at 1×, "Zoom out" and "Reset" go away; if one of them had focus,
+  // it moves to "Zoom in" rather than falling to the page. (A removed button
+  // fires no blur, so `focusInPanel` still says where focus was.)
+  const zoomIn = useRef<HTMLButtonElement>(null);
+  const focusInPanel = useRef(false);
+  useEffect(() => {
+    if (zoomed || !focusInPanel.current) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) zoomIn.current?.focus();
+  }, [zoomed]);
   const wantFull = fullSrc !== null && view.scale >= FULL_SIZE_FROM_SCALE;
   const shown = src !== null && failedSrc !== src;
 
@@ -213,9 +224,17 @@ export function ZoomablePhoto({
         )}
         onPointerDown={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
+        onFocus={() => {
+          focusInPanel.current = true;
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            focusInPanel.current = false;
+        }}
       >
         {/* At 1× only "+" shows, so the panel hides as little of the photo
-            as it can; each control keeps its slot, so focus stays on "+". */}
+            as it can; each control keeps its slot, so zooming in keeps focus
+            on "+". */}
         {zoomed ? (
           <ZoomButton
             label="Zoom out"
@@ -232,9 +251,10 @@ export function ZoomablePhoto({
           )}
           aria-live="polite"
         >
-          {zoomed ? `${view.scale.toFixed(1)}×` : ""}
+          {`${view.scale.toFixed(1)}×`}
         </span>
         <ZoomButton
+          ref={zoomIn}
           label="Zoom in"
           disabled={view.scale >= 5.999}
           onClick={() => onView((current) => zoomAt(current, ZOOM_STEP))}
@@ -261,11 +281,13 @@ export function ZoomablePhoto({
 }
 
 function ZoomButton({
+  ref,
   label,
   disabled,
   onClick,
   children,
 }: {
+  ref?: Ref<HTMLButtonElement>;
   label: string;
   disabled: boolean;
   onClick: () => void;
@@ -273,6 +295,7 @@ function ZoomButton({
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-label={label}
       title={label}

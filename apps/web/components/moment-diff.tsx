@@ -286,7 +286,7 @@ function summaryText(
   if (rangeMoves !== null) {
     const within = rangeMoves.filter((m) => m.fit === "within").length;
     const partly = rangeMoves.length - within;
-    moved = `, ${within === 1 ? "1 move" : `${within} moves`}${partly > 0 ? ` (and ${partly} that may have happened just outside them)` : ""}`;
+    moved = `, ${within === 1 ? "1 move" : `${within} moves`}${partly > 0 ? ` (and ${partly} that may have happened outside them)` : ""}`;
   }
   return `${counts}, ${listed}${moved}.`;
 }
@@ -485,7 +485,7 @@ function RangeMoves({
                   .join(", ")}.`
               : "No move happened entirely between these photos."}
             {partly > 0
-              ? ` ${partly === 1 ? "1 more move" : `${partly} more moves`} may have happened just before photo ${diff.earlier + 1} or just after photo ${diff.later + 1}; the list below says which.`
+              ? ` ${partly === 1 ? "1 more move" : `${partly} more moves`} may have happened before photo ${diff.earlier + 1} or after photo ${diff.later + 1}; the list below says which.`
               : ""}
           </p>
           <details className="group rounded-[3px] border border-rule bg-surface">

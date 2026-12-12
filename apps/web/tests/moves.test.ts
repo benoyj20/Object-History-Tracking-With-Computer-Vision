@@ -344,3 +344,46 @@ test("tags of moves into one photo never overlap; one with no room shrinks", () 
   });
   assert.equal(wide.compact, true);
 });
+
+test("a shrunk tag also finds a free spot, clear of the full tags", () => {
+  const box = { left: 0.3, top: 0.4, right: 0.4, bottom: 0.5 };
+  const gaps = { gapY: 0.02, insideY: 0.01 };
+  const compact = { width: 0.05, height: 0.05 };
+  // The first tag takes the spot above the box; the second, too wide to fit
+  // anywhere, shrinks and must not sit on the first.
+  const spots = layoutTags(
+    [box, box],
+    [
+      { width: 0.2, height: 0.05 },
+      { width: 1.5, height: 0.05 },
+    ],
+    gaps,
+    compact,
+  );
+  assert.equal(spots[0].compact, false);
+  assert.equal(spots[1].compact, true);
+  const [a, b] = [spots[0].rect, spots[1].rect];
+  assert.ok(
+    a.right <= b.left ||
+      b.right <= a.left ||
+      a.bottom <= b.top ||
+      b.bottom <= a.top,
+  );
+  assert.ok(b.right - b.left <= compact.width + 1e-9);
+});
+
+test("a mark with no free spot is left out, never drawn over a tag", () => {
+  // A box filling the photo: the only spots are inside it, along its top.
+  const whole = { left: 0, top: 0, right: 1, bottom: 1 };
+  const spots = layoutTags(
+    [whole, whole],
+    [
+      { width: 0.5, height: 0.05 },
+      { width: 1.5, height: 0.05 },
+    ],
+    { gapY: 0.02, insideY: 0.01 },
+    { width: 0.6, height: 0.05 },
+  );
+  assert.equal(spots[0].hidden, false);
+  assert.equal(spots[1].hidden, true);
+});
