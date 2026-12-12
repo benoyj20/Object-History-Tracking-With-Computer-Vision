@@ -173,7 +173,8 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   (`?tab=moves&class=cup`, `?tab=compare&from=3&to=60`) and in each history entry, so reloads,
   links, Back and Forward keep the view; stepping to another session keeps the tab and class;
   the landing page links to each tab. The Where map picks out the move for the photo shown (or
-  the list row pointed at), and its numbers open their photos. Each
+  the list row pointed at), its numbers open their photos, and "Enlarge map" shows it as
+  large as the window allows. Each
   move, and each pair of taken away then put down, has a Compare button that opens its two photos
   large with the path in words.
   The assistant has a read-only `class_moves` tool (prompt v6): it answers per class with each

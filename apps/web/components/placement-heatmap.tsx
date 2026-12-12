@@ -1,15 +1,12 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ClassGlyph, classColor } from "@/components/class-glyph";
+import { ClassGlyph } from "@/components/class-glyph";
 import { PanelHeading } from "@/components/panel-heading";
+import { EnlargedMap, WhereMap } from "@/components/where-map";
 import {
   classDensity,
   classesIn,
-  clusterLabels,
-  LABEL_NUMBER_PX,
-  LABEL_RING_PX,
-  LABELS_PER_ROW,
   describeLeftOut,
   describePlacement,
   framePhotos,
@@ -26,7 +23,7 @@ import {
   formatClock,
   formatInterval,
 } from "@/lib/format";
-import { arcPath, movePath, type SessionMoves } from "@/lib/moves";
+import { movePath, type SessionMoves } from "@/lib/moves";
 import { photoUrl } from "@/lib/params";
 import { problemSchema, type PhotoRef } from "@/lib/schemas";
 import {
@@ -50,17 +47,6 @@ import { cn } from "@/lib/utils";
 
 type Loaded =
   { kind: "ok"; data: SessionBoxes } | { kind: "error"; message: string };
-
-/** Cells fainter than this are not drawn, so the photo shows through. */
-const MIN_DRAWN_DENSITY = 0.03;
-/** Arrows after this many draw together, so a busy class does not take long. */
-const MAX_STAGGERED_MOVES = 6;
-/** The densest cell's opacity; below 1 so the photo stays readable under it. */
-const MAX_FILL_OPACITY = 0.8;
-/** Arrows other than the picked-out ones stay visible, but faint. */
-const DIMMED_MOVE_OPACITY = 0.25;
-/** Number badges without a picked-out move: still readable, see-through. */
-const DIMMED_LABEL_OPACITY = 0.45;
 
 const toggleClass =
   "inline-flex min-h-11 items-center gap-2 rounded-[3px] border border-rule bg-surface px-3 text-sm font-medium text-ink hover:border-rule-strong";
@@ -288,6 +274,7 @@ function HeatmapView({
   const [showMoves, setShowMoves] = useState(true);
   // The move a pointer or focus is on in the list or on the map.
   const [hovered, setHovered] = useState<string | null>(null);
+  const [enlarged, setEnlarged] = useState(false);
   // A new photo drops it: a focused row that the step unmounts fires no blur.
   const [hoveredAt, setHoveredAt] = useState(index);
   if (hoveredAt !== index) {
@@ -309,7 +296,6 @@ function HeatmapView({
     recorded === null || shown === undefined
       ? null
       : recorded.filter((move) => move.class_name === shown).length;
-  const drawable = showMoves && traced !== null && traced.paths.length > 0;
   // The moves to pick out: the one under the pointer or focus, otherwise
   // those that arrived in the photo on screen. The rest are dimmed.
   const active = useMemo(() => {
@@ -322,41 +308,8 @@ function HeatmapView({
         .map((path) => path.key),
     );
   }, [traced, hovered, index]);
-  // The map's size on screen, so numbers are merged only where their
-  // badges would really cover each other.
-  const mapRef = useRef<HTMLDivElement>(null);
-  const [mapSize, setMapSize] = useState<{
-    width: number;
-    height: number;
-  } | null>(null);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setMapSize({
-        width: entry.contentRect.width,
-        height: entry.contentRect.height,
-      }),
-    );
-    observer.observe(map);
-    return () => observer.disconnect();
-  }, []);
-  const labels = useMemo(
-    () =>
-      traced === null || mapSize === null
-        ? []
-        : clusterLabels(
-            traced.paths.map((path) => path.from),
-            mapSize,
-          ),
-    [traced, mapSize],
-  );
   const leftOut = describeLeftOut(framing);
-  const filterId = `${idPrefix}-blur`;
   const pickerLabel = `${idPrefix}-classes`;
-  const markerId = `${idPrefix}-move-head`;
-  // Arrows are drawn in a frame of the photo's shape, so they keep their angles.
-  const frameWidth = 100 * aspect;
 
   return (
     <div className="flex flex-col gap-3">
@@ -399,174 +352,50 @@ function HeatmapView({
         </label>
       ) : null}
 
-      <div
-        ref={mapRef}
-        aria-hidden="true"
-        className="relative w-full overflow-hidden rounded-[3px] border border-rule bg-sunken"
-        style={{ aspectRatio: `${aspect}` }}
-      >
-        {imageSrc !== null ? (
-          // eslint-disable-next-line @next/next/no-img-element -- served by our own relay, already resized
-          <img
-            src={imageSrc}
-            alt=""
-            className="absolute inset-0 size-full object-cover opacity-55 grayscale"
-            onError={onImageError}
+      {density !== null && shown !== undefined ? (
+        <div className="flex flex-col gap-1.5">
+          <WhereMap
+            idPrefix={idPrefix}
+            aspect={aspect}
+            imageSrc={imageSrc}
+            onImageError={onImageError}
+            density={density}
+            grid={grid}
+            shown={shown}
+            traced={showMoves ? traced : null}
+            active={active}
+            onHover={setHovered}
+            onSelect={onSelect}
           />
-        ) : null}
-        {density !== null && shown !== undefined ? (
-          <svg
-            className="absolute inset-0 size-full"
-            viewBox={`0 0 ${grid.columns} ${grid.rows}`}
-            preserveAspectRatio="none"
+          <EnlargedMap
+            title={`Where ${classPlural(shown)} sat`}
+            aspect={aspect}
+            open={enlarged}
+            onOpenChange={setEnlarged}
           >
-            <defs>
-              <filter id={filterId} x="-5%" y="-5%" width="110%" height="110%">
-                <feGaussianBlur stdDeviation="0.5" />
-              </filter>
-            </defs>
-            <g filter={`url(#${filterId})`} fill={classColor(shown)}>
-              {density.values.map((value, cell) =>
-                value < MIN_DRAWN_DENSITY ? null : (
-                  <rect
-                    key={cell}
-                    x={cell % grid.columns}
-                    y={Math.floor(cell / grid.columns)}
-                    width={1.02}
-                    height={1.02}
-                    fillOpacity={value * MAX_FILL_OPACITY}
-                  />
-                ),
-              )}
-            </g>
-          </svg>
-        ) : null}
-        {drawable && shown ? (
-          <svg
-            className="absolute inset-0 size-full"
-            viewBox={`0 0 ${frameWidth} 100`}
-            preserveAspectRatio="none"
-          >
-            <defs>
-              <marker
-                id={markerId}
-                viewBox="0 0 10 10"
-                refX="7"
-                refY="5"
-                markerWidth="5"
-                markerHeight="5"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 0 L 10 5 L 0 10 z" fill={classColor(shown)} />
-              </marker>
-            </defs>
-            {traced.paths.map((path, order) => {
-              const d = arcPath(
-                { x: path.from.x * frameWidth, y: path.from.y * 100 },
-                { x: path.to.x * frameWidth, y: path.to.y * 100 },
-              );
-              return (
-                <g
-                  key={path.key}
-                  className="move-trail"
-                  // Staggered like the photo's trails, but never for long.
-                  style={{
-                    "--order": Math.min(order, MAX_STAGGERED_MOVES),
-                    opacity:
-                      active.size > 0 && !active.has(path.key)
-                        ? DIMMED_MOVE_OPACITY
-                        : undefined,
-                  }}
-                >
-                  <path
-                    d={d}
-                    className="move-arrow-halo"
-                    fill="none"
-                    strokeWidth={5}
-                    vectorEffect="non-scaling-stroke"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d={d}
-                    className="move-arrow"
-                    pathLength={1}
-                    fill="none"
-                    stroke={classColor(shown)}
-                    strokeWidth={2.5}
-                    vectorEffect="non-scaling-stroke"
-                    strokeLinecap="round"
-                    markerEnd={`url(#${markerId})`}
-                  />
-                  <circle
-                    className="move-origin"
-                    cx={path.from.x * frameWidth}
-                    cy={path.from.y * 100}
-                    r={1}
-                    fill={classColor(shown)}
-                  />
-                </g>
-              );
-            })}
-          </svg>
-        ) : null}
-        {/* Each arrow's number on the spot it left, matching the list below;
-            numbers that would cover each other share one badge. A click
-            opens the photo the move arrived in; keyboards and screen
-            readers use the list, which says the same. */}
-        {drawable && shown
-          ? labels.map((label) => (
-              <span
-                key={`number-${traced.paths[label.members[0]].key}`}
-                className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-wrap items-center justify-center rounded-[10px] border-2 bg-stone text-[11px] font-semibold text-ink tabular"
-                style={{
-                  maxWidth: LABELS_PER_ROW * LABEL_NUMBER_PX + LABEL_RING_PX,
-                  left: `${label.x * 100}%`,
-                  top: `${label.y * 100}%`,
-                  // Theme colours keep the number readable; the ring is the class.
-                  borderColor: classColor(shown),
-                  // Faded like the arrows, so the picked one shows through.
-                  opacity:
-                    active.size > 0 &&
-                    !label.members.some((member) =>
-                      active.has(traced.paths[member].key),
-                    )
-                      ? DIMMED_LABEL_OPACITY
-                      : undefined,
-                }}
-              >
-                {label.members.map((member) => {
-                  const path = traced.paths[member];
-                  const numberClass = cn(
-                    "flex h-4 items-center justify-center rounded-full",
-                    active.has(path.key) && "bg-ink text-surface",
-                  );
-                  const width = { width: LABEL_NUMBER_PX };
-                  return onSelect ? (
-                    <button
-                      key={path.key}
-                      style={width}
-                      type="button"
-                      tabIndex={-1}
-                      className={cn(numberClass, "cursor-pointer")}
-                      // A click opens the photo without moving focus into
-                      // this aria-hidden drawing.
-                      onMouseDown={(event) => event.preventDefault()}
-                      onPointerEnter={() => setHovered(path.key)}
-                      onPointerLeave={() => setHovered(null)}
-                      onClick={() => onSelect(path.move.after.photo_index)}
-                    >
-                      {member + 1}
-                    </button>
-                  ) : (
-                    <span key={path.key} className={numberClass} style={width}>
-                      {member + 1}
-                    </span>
-                  );
-                })}
-              </span>
-            ))
-          : null}
-      </div>
+            <WhereMap
+              idPrefix={`${idPrefix}-large`}
+              aspect={aspect}
+              imageSrc={imageSrc}
+              onImageError={onImageError}
+              density={density}
+              grid={grid}
+              shown={shown}
+              traced={showMoves ? traced : null}
+              active={active}
+              onHover={setHovered}
+              onSelect={
+                onSelect
+                  ? (photoIndex) => {
+                      onSelect(photoIndex);
+                      setEnlarged(false);
+                    }
+                  : undefined
+              }
+            />
+          </EnlargedMap>
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-1 text-sm text-ink">
         {/* Only the sentences are live, so switching class reads them, not

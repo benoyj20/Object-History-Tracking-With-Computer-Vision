@@ -675,7 +675,7 @@ const SIDE_PANEL: Instrument[] = [
     zone: "Tab · Where",
     tab: "where",
     title: "Where",
-    body: "Where each kind of thing sat across the session, as a heat map over the first photo, with numbered arrows for where it moved. Point at a move in the list to pick out its arrow; a number opens its photo.",
+    body: "Where each kind of thing sat across the session, as a heat map over the first photo, with numbered arrows for where it moved. Point at a move in the list to pick out its arrow, open a number’s photo, or enlarge the map.",
     art: <HeatArt />,
   },
 ];
