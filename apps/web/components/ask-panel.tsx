@@ -150,7 +150,9 @@ function TurnView({
   onRetry: () => void;
 }) {
   const [pendingSince] = useState(() => Date.now());
-  const photos = turn.answer ? evidencePhotos(turn.answer.evidence) : null;
+  const photos = turn.answer
+    ? evidencePhotos(turn.answer.evidence, Number.MAX_SAFE_INTEGER)
+    : null;
   // A word in the answer naming a class the lookups found a change or move
   // of points at the first photo that shows one.
   const pointers = turn.answer
@@ -212,7 +214,6 @@ function TurnView({
           {photos ? (
             <EvidencePhotos
               photos={photos.photos}
-              more={photos.more}
               onJump={onJump}
               className="mt-3"
             />

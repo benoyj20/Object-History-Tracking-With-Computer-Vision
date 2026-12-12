@@ -279,13 +279,21 @@ export function evidencePhotos(
   evidence: readonly Evidence[],
   limit: number = MAX_EVIDENCE_PHOTOS,
 ): { photos: EvidencePhoto[]; more: number } {
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   const photos: EvidencePhoto[] = [];
   for (const photo of lookupPhotos(evidence)) {
     const key = `${photo.session}|${Date.parse(photo.at)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    photos.push(photo);
+    const at = seen.get(key);
+    if (at === undefined) {
+      seen.set(key, photos.length);
+      photos.push(photo);
+      continue;
+    }
+    // One card per photo, naming everything the lookups found there
+    // ("glass moved; spoon moved"), not only the first.
+    const card = photos[at];
+    if (!card.title.split("; ").includes(photo.title))
+      photos[at] = { ...card, title: `${card.title}; ${photo.title}` };
   }
   return {
     photos: photos.slice(0, Math.max(0, limit)),

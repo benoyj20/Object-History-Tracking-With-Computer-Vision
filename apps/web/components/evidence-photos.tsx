@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useId, useState, useSyncExternalStore } from "react";
-import type { EvidencePhoto } from "@/lib/evidence";
+import { MAX_EVIDENCE_PHOTOS, type EvidencePhoto } from "@/lib/evidence";
 import { formatClock, formatDay, formatMoment } from "@/lib/format";
 import { photoUrl } from "@/lib/params";
 import { snapshotSchema, type PhotoRef } from "@/lib/schemas";
@@ -174,34 +174,43 @@ function PhotoCard({
 
 export function EvidencePhotos({
   photos,
-  more,
+  limit = MAX_EVIDENCE_PHOTOS,
   onJump,
   className,
 }: {
+  /** Every photo the answer's lookups were about, in lookup order. */
   photos: EvidencePhoto[];
-  /** Photos left out of the row; they remain in the lookup list. */
-  more: number;
+  /** How many show before "Show more". */
+  limit?: number;
   onJump: (session: string, at: string, className: string | null) => void;
   className?: string;
 }) {
   const headingId = useId();
+  const [all, setAll] = useState(false);
   if (photos.length === 0) return null;
+  const shown = all ? photos : photos.slice(0, limit);
+  const more = photos.length - shown.length;
   return (
     <section aria-labelledby={headingId} className={cn("min-w-0", className)}>
       <h3 id={headingId} className="mb-1.5 text-sm font-medium text-ink">
         Based on these photos
       </h3>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2">
-        {photos.map((photo) => (
+        {shown.map((photo) => (
           <li key={`${photo.session}|${photo.at}`} className="min-w-0">
             <PhotoCard photo={photo} onJump={onJump} />
           </li>
         ))}
       </ul>
-      {more > 0 ? (
-        <p className="mt-1.5 text-xs text-graphite">
-          +{more} more in the list below
-        </p>
+      {photos.length > limit ? (
+        <button
+          type="button"
+          className="mt-1 min-h-11 text-sm font-medium text-ink underline underline-offset-4"
+          aria-expanded={all}
+          onClick={() => setAll((open) => !open)}
+        >
+          {all ? "Show fewer photos" : `Show ${more} more ${more === 1 ? "photo" : "photos"}`}
+        </button>
       ) : null}
     </section>
   );

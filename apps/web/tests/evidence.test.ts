@@ -273,3 +273,20 @@ test("a cut-off moves lookup does not call its newest listed move the latest", (
   );
   assert.doesNotMatch(view.detail ?? "", /latest/);
 });
+
+test("a photo where several things happened names them all", () => {
+  const glass = move("2026-12-01T09:12:00-05:00", "2026-12-01T09:18:00-05:00");
+  const { photos } = evidencePhotos([
+    movesLookup(
+      [
+        glass,
+        { ...glass, class_name: "spoon" },
+        { ...glass, class_name: "spoon" },
+      ],
+      [],
+      { glass: 1, spoon: 2 },
+    ),
+  ]);
+  assert.equal(photos.length, 1);
+  assert.equal(photos[0].title, "glass moved; spoon moved");
+});
