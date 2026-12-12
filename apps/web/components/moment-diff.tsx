@@ -238,21 +238,8 @@ function MomentComparison({
 
       {diff.same ? null : (
         <>
-          <CountsDiff diff={diff} headingId={`${id}-counts`} />
-          <RangeChanges
-            diff={diff}
-            headingId={`${id}-changes`}
-            index={index}
-            onShow={show}
-          />
-          <RangeMoves
-            moves={moves}
-            found={rangeMoves}
-            diff={diff}
-            headingId={`${id}-moves`}
-            index={index}
-            onShow={show}
-          />
+          {/* Right under the choice, before the lists it would otherwise
+              follow (a long range lists every change first). */}
           <div className="flex flex-wrap gap-2">
             <ComparePhotosDialog
               idPrefix={`${id}-compare`}
@@ -274,6 +261,21 @@ function MomentComparison({
               onShowAfter={() => show(diff.later)}
             />
           </div>
+          <CountsDiff diff={diff} headingId={`${id}-counts`} />
+          <RangeChanges
+            diff={diff}
+            headingId={`${id}-changes`}
+            index={index}
+            onShow={show}
+          />
+          <RangeMoves
+            moves={moves}
+            found={rangeMoves}
+            diff={diff}
+            headingId={`${id}-moves`}
+            index={index}
+            onShow={show}
+          />
         </>
       )}
     </div>
