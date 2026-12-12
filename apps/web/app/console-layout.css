@@ -180,7 +180,10 @@
   .stage-fit {
     container-type: size;
     flex: 1 1 0;
-    min-height: 14rem;
+    /* Low enough that the photo gives way before its caption can run under
+       the slider on a short, narrow screen (1024x768, wrapped text); the
+       page's 50rem floor keeps it larger on common screens. */
+    min-height: 8rem;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -193,8 +196,30 @@
       calc((100cqh - var(--stage-reserve, 0px)) * var(--stage-ratio, 1.3333))
     );
   }
+  /* The 3D view's controls and note take the column's full width (fitted
+     to the canvas they wrapped into three rows, taller than any reserve);
+     only the canvas, and the dock laid over its foot, are fitted, leaving
+     `--stage-reserve` below for the controls. */
   .stage-fit .stage-frame-3d {
-    --stage-ratio: 1.6;
-    --stage-reserve: 8rem;
+    --stage-reserve: 10rem;
+    width: 100cqw;
+  }
+  .stage-fit .stage-frame-3d .stage-3d-box,
+  .stage-fit .stage-frame-3d .stage-3d-dock {
+    justify-self: center;
+    width: min(100%, calc((100cqh - var(--stage-reserve)) * 1.6));
+  }
+  /* In a column 40rem wide the controls take one row and the note fewer
+     lines (about 108px measured at 1280 and 1440 px). */
+  @container (min-width: 40rem) {
+    .stage-fit .stage-frame-3d {
+      --stage-reserve: 7.5rem;
+    }
+  }
+  /* The 3D view needs that room on top of a canvas worth looking at, so
+     while it is shown a screen under 56rem scrolls a little further
+     (app/app/page.tsx); a 900px one still fits. */
+  .console-fit:has(.stage-frame-3d) {
+    height: max(100dvh, 56rem);
   }
 }

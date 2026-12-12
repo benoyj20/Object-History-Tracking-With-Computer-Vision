@@ -62,8 +62,11 @@ function Shell({
   health: Health | null;
   /**
    * The console: from lg the header and main fill exactly one screen (at
-   * least 44rem), so the photo and the side panel are all there is to see;
-   * the footer is below it. Notices and empty states use the ordinary page.
+   * least 50rem), so the photo and the side panel are all there is to see;
+   * the footer is below it. Below 50rem (a 1280x720 laptop) the stage's
+   * toolbar, smallest photo, caption and slider would not fit and the
+   * caption ran under the slider, so such screens scroll a little instead.
+   * Notices and empty states use the ordinary page.
    */
   fitScreen?: boolean;
   children: React.ReactNode;
@@ -74,7 +77,7 @@ function Shell({
       <div
         className={cn(
           "flex flex-1 flex-col",
-          fitScreen && "lg:h-[max(100dvh,44rem)] lg:flex-none",
+          fitScreen && "console-fit lg:h-[max(100dvh,50rem)] lg:flex-none",
         )}
       >
         <a
