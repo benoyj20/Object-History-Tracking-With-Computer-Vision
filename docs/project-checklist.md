@@ -332,6 +332,9 @@ the edge cases above.
   pieces. Browser check on the synthetic demo at 1440x900, 1280x800, 1024x768, 768x1024 and
   390x844 (no page overflow; 1440x900 went from 7,289 px tall to one screen plus the footer).
   Not checked: 200% zoom, a real touch device.
+  On a touch screen a sideways swipe across the photo (at 1×) steps to the next or previous
+  photo, so a phone need not scroll to the arrows for each one (2026-12-12; emulated touch at
+  390x844, where a vertical swipe still scrolls; not on a real phone).
 - [x] Landing page Instruments (2026-12-10): the Privacy section is gone (its points remain in
   Questions), and Instruments moves to page 04, before "How it works", redrawn as a map of the
   one-screen console and nine channel cards (sessions, the photo, transport, and the six panel

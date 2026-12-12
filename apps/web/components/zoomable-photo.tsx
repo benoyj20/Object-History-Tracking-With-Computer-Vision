@@ -27,7 +27,17 @@ import { cn } from "@/lib/utils";
  * stays on the objects. Past FULL_SIZE_FROM_SCALE the full-size photo is
  * loaded over the 1280 px one, so zooming in shows real detail. `plain` shows
  * the photo as it is, for when the boxes are removed: no fade in and no scan line.
+ * On a touch screen, a sideways swipe across the photo at 1× calls `onSwipe`
+ * (the page steps to the next or previous photo); vertical swipes still
+ * scroll the page, which the browser handles (`touch-pan-y`).
  */
+
+/** A swipe must cross this many CSS px sideways... */
+const SWIPE_MIN_PX = 48;
+/** ...mostly sideways (|dx| at least this many times |dy|)... */
+const SWIPE_SIDEWAYS_RATIO = 1.5;
+/** ...and within this time, so a slow drag is not taken for one. */
+const SWIPE_MAX_MS = 800;
 
 type ViewUpdate = (update: (view: ZoomView) => ZoomView) => void;
 
@@ -43,6 +53,7 @@ export function ZoomablePhoto({
   fallback,
   dimmed,
   plain = false,
+  onSwipe,
 }: {
   aspect: string;
   /** The 1280 px photo, or null when there is none to show. */
@@ -58,9 +69,14 @@ export function ZoomablePhoto({
   fallback: ReactNode;
   dimmed: boolean;
   plain?: boolean;
+  /** A sideways touch swipe at 1×: 1 for the next photo, -1 for the previous. */
+  onSwipe?: (step: 1 | -1) => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const swipe = useRef<{ id: number; x: number; y: number; at: number } | null>(
+    null,
+  );
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [fullLoaded, setFullLoaded] = useState<string | null>(null);
   const zoomed = isZoomed(view);
@@ -109,6 +125,15 @@ export function ZoomablePhoto({
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     pointers.current.set(event.pointerId, fraction(event));
+    swipe.current =
+      event.pointerType === "touch" && !zoomed && pointers.current.size === 1
+        ? {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            at: event.timeStamp,
+          }
+        : null;
     if (zoomed || pointers.current.size > 1) {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
@@ -137,6 +162,20 @@ export function ZoomablePhoto({
 
   function onPointerEnd(event: PointerEvent<HTMLDivElement>) {
     pointers.current.delete(event.pointerId);
+    const start = swipe.current;
+    if (start === null || start.id !== event.pointerId) return;
+    swipe.current = null;
+    // A cancelled pointer is the browser taking over (a vertical scroll).
+    if (event.type !== "pointerup" || !onSwipe) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (
+      Math.abs(dx) >= SWIPE_MIN_PX &&
+      Math.abs(dx) >= SWIPE_SIDEWAYS_RATIO * Math.abs(dy) &&
+      event.timeStamp - start.at <= SWIPE_MAX_MS
+    )
+      // Swiping left brings the next photo in, as in a photo viewer.
+      onSwipe(dx < 0 ? 1 : -1);
   }
 
   return (

@@ -1572,7 +1572,7 @@ export function Counter3D({
               trails.length > 0
                 ? ` A dashed ring is where a moved object stood before; the arc runs to where it is now.`
                 : ""
-            } Point at an object to name it (its number is the In photo tab's). Drag, or use the Turn buttons, to turn the counter.`}
+            } Point at a model for its name and its number in the In photo tab. Drag, or use Turn, to turn the counter.`}
       </figcaption>
     </figure>
   );

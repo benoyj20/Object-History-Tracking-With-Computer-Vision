@@ -153,6 +153,9 @@ export function PhotoScrubber({
           <kbd>Home</kbd> <kbd>End</kbd> first, last · <kbd>B</kbd> boxes ·{" "}
           <kbd>+</kbd> <kbd>−</kbd> zoom
         </span>
+        <span className="hidden pointer-coarse:inline">
+          Swipe the photo sideways for the next or previous one.
+        </span>
       </div>
       <div
         ref={trackRef}
