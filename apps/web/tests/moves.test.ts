@@ -221,11 +221,11 @@ test("boxMoveNotes tells a box where it came from and where it goes", () => {
 
   assert.deepEqual(
     [...boxMoveNotes(recorded.moves, after.photo.photo_id)],
-    [[after.box, ["Moved here from the top right after photo 4"]]],
+    [[after.box, ["Moved here from the top right of photo 4"]]],
   );
   assert.deepEqual(
     [...boxMoveNotes(recorded.moves, before.photo.photo_id)],
-    [[before.box, ["Moves to the middle left by photo 5"]]],
+    [[before.box, ["Moves to the middle left in photo 5"]]],
   );
   assert.equal(boxMoveNotes(recorded.moves, "elsewhere.jpg").size, 0);
 });

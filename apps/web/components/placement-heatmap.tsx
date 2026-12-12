@@ -172,7 +172,6 @@ export function PlacementHeatmap({
         ) : (
           <HeatmapView
             data={result.data}
-            firstPhoto={firstPhoto}
             imageSrc={
               showImage && !imageFailed
                 ? photoUrl(firstPhoto.photo_id, 640)
@@ -198,7 +197,6 @@ export function PlacementHeatmap({
 
 function HeatmapView({
   data,
-  firstPhoto,
   imageSrc,
   onImageError,
   mode,
@@ -209,7 +207,6 @@ function HeatmapView({
   idPrefix,
 }: {
   data: SessionBoxes;
-  firstPhoto: PhotoRef;
   imageSrc: string | null;
   onImageError: () => void;
   mode: DensityMode;
@@ -435,7 +432,7 @@ function HeatmapView({
         ))}
         <p className="text-xs text-graphite">
           {data.aligned
-            ? `Positions are in the frame of the first photo (${firstPhoto.photo_id}), after correcting each photo for camera movement estimated from its boxes.`
+            ? `Positions are in the frame of photo 1, after correcting each photo for camera movement estimated from its boxes.`
             : "Positions are where each photo saw them; if the camera moved between photos, the same spot on the counter can appear in different places."}{" "}
           Regions are thirds of the image across and down, in image directions.
         </p>

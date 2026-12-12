@@ -1571,7 +1571,11 @@ export function Counter3D({
               gone.some((entry) => entry.objects.length > 0)
                 ? " Amber: taken away earlier by a confirmed change, where last seen; what is only not detected here is not drawn."
                 : ""
-            } Point at an object to name it; numbers match the list.`}
+            }${
+              trails.length > 0
+                ? ` A dashed ring is where a moved object stood in the photo before; the arc runs to where it is now.`
+                : ""
+            } Point at an object to name it; numbers match the list. Drag, or use the slider, to turn the counter.`}
       </figcaption>
     </figure>
   );

@@ -60,15 +60,17 @@ export function PhotoObjects({
           The detector found nothing in this photo.
         </p>
       ) : (
-        <ol className="-mx-2 flex flex-col">
+        <ol className="@container -mx-2 flex flex-col">
           {snapshot.objects.map((item, index) => {
             const percent = Math.round(item.confidence * 100);
             return (
               <li
                 key={`${item.label}-${index}`}
-                // Two fixed columns: the object (label, place, score) and its
-                // "How long here?" button, so every row lines up at any width.
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 border-b border-rule/70 last:border-b-0"
+                // Two fixed columns where there is room: the object (label,
+                // place, score) and its "How long here?" button, so every row
+                // lines up. In a narrow panel the button goes under the object,
+                // so the object's words keep the width.
+                className="grid grid-cols-1 items-center gap-x-1 border-b border-rule/70 pb-1 last:border-b-0 @md:grid-cols-[minmax(0,1fr)_auto] @md:pb-0"
               >
                 <button
                   type="button"
@@ -108,8 +110,10 @@ export function PhotoObjects({
                       <span style={{ width: `${percent}%` }} />
                     </span>
                   </span>
+                  {/* "sure" keeps the detector's score apart from the
+                      move distances, also given in percent. */}
                   <span className="shrink-0 text-xs text-graphite tabular">
-                    {percent}%
+                    {percent}% sure
                   </span>
                 </button>
                 <SpotHistory

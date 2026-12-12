@@ -57,6 +57,8 @@ export function PhotoScrubber({
   const next = nextChange(changeIndexes, index);
   const previousMove = previousChange(moveIndexes, index);
   const moveKind = moveClass === null ? "move" : `${moveClass} move`;
+  // Shown on the buttons, so a class filter from the Moves tab is visible here.
+  const moveLabel = moveKind.replace(/^./, (c) => c.toUpperCase());
   const nextMove = nextChange(moveIndexes, index);
   const fraction = last === 0 ? 0 : index / last;
 
@@ -242,7 +244,7 @@ export function PhotoScrubber({
                 aria-label={`Previous ${moveKind}`}
                 title={`Previous ${moveKind} (Shift + M)`}
               >
-                <span aria-hidden="true">«</span> Move
+                <span aria-hidden="true">«</span> {moveLabel}
               </button>
               <button
                 type="button"
@@ -252,7 +254,7 @@ export function PhotoScrubber({
                 aria-label={`Next ${moveKind}`}
                 title={`Next ${moveKind} (M)`}
               >
-                Move <span aria-hidden="true">»</span>
+                {moveLabel} <span aria-hidden="true">»</span>
               </button>
             </div>
           ) : null}

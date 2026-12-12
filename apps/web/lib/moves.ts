@@ -123,12 +123,12 @@ export function boxMoveNotes(
     if (move.after.photo.photo_id === photoId)
       add(
         move.after.box,
-        `Moved here from the ${regionOf(move.before.position)} after photo ${move.before.photo_index + 1}`,
+        `Moved here from the ${regionOf(move.before.position)} of photo ${move.before.photo_index + 1}`,
       );
     if (move.before.photo.photo_id === photoId)
       add(
         move.before.box,
-        `Moves to the ${regionOf(move.after.position)} by photo ${move.after.photo_index + 1}`,
+        `Moves to the ${regionOf(move.after.position)} in photo ${move.after.photo_index + 1}`,
       );
   }
   return notes;
