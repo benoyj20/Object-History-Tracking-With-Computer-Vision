@@ -111,8 +111,9 @@ export function PhotoScrubber({
           {formatSpan(photos[0].captured_at, photos[last].captured_at)}
         </span>
         <span className="hidden sm:inline">
-          Keys: <kbd>←</kbd> <kbd>→</kbd> photos · <kbd>Shift</kbd> +{" "}
-          <kbd>←</kbd> <kbd>→</kbd> changes ·{" "}
+          Keys: <kbd>←</kbd> <kbd>→</kbd> photos · <kbd>Home</kbd>{" "}
+          <kbd>End</kbd> first, last · <kbd>Shift</kbd> + <kbd>←</kbd>{" "}
+          <kbd>→</kbd> changes ·{" "}
           {moveIndexes.length > 0 ? (
             <>
               <kbd>M</kbd> / <kbd>Shift</kbd> + <kbd>M</kbd> {moveKind}s ·{" "}

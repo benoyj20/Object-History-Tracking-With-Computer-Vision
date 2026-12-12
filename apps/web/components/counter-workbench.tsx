@@ -364,6 +364,9 @@ export function CounterWorkbench({
           : at + (forward ? 1 : -1);
         if (target !== null && target >= 0 && target < photos.length)
           void show(target);
+      } else if (event.key === "Home" || event.key === "End") {
+        const target = event.key === "Home" ? 0 : photos.length - 1;
+        if (target !== at) void show(target);
       } else if (event.key === "m" || event.key === "M") {
         const target = event.shiftKey
           ? previousChange(moved, at)
