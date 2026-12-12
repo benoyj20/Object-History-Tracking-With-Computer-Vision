@@ -86,10 +86,21 @@ export function confidenceByChange(
 }
 
 /** "about 97%", never 0% or 100%: the model is never certain. */
+/** Above this an estimate reads "over 99%". */
+const NEAR_CERTAIN_ABOVE = 0.99;
+
 export function percentText(value: number): string {
-  if (value > 0.99) return "over 99%";
+  if (value > NEAR_CERTAIN_ABOVE) return "over 99%";
   if (value < 0.01) return "under 1%";
   return `about ${Math.round(value * 100)}%`;
+}
+
+/**
+ * An estimate that reads "over 99%". The change log says that once for the
+ * list rather than on every such entry, and words only the others.
+ */
+export function isNearCertain(entry: ChangeConfidenceEntry): boolean {
+  return entry.probability_real > NEAR_CERTAIN_ABOVE;
 }
 
 export function isLikelyDetectorError(entry: ChangeConfidenceEntry): boolean {

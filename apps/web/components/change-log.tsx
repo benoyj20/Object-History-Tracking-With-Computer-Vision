@@ -13,6 +13,7 @@ import {
   confidencePhrase,
   detectorErrorLabel,
   isLikelyDetectorError,
+  isNearCertain,
   type ChangeConfidenceEntry,
 } from "@/lib/change-confidence";
 import type { LogEntry } from "@/lib/change-log";
@@ -206,6 +207,13 @@ export function ChangeLog({
       .map(([className, count]) => ({ className, count }))
       .sort((a, b) => a.className.localeCompare(b.className));
   }, [entries]);
+  // Said once in the hint for such changes, rather than on every entry.
+  const anyNearCertain =
+    estimates !== null &&
+    entries.some((entry) => {
+      const estimate = estimates.get(confidenceKey(entry.change.change));
+      return estimate !== undefined && isNearCertain(estimate);
+    });
   const filtered =
     only === null
       ? entries
@@ -264,7 +272,11 @@ export function ChangeLog({
         title="What changed"
         hint={
           entries.length > 0
-            ? "Choose one to see the first photo that shows it."
+            ? `Choose one to see the first photo that shows it.${
+                anyNearCertain
+                  ? " Unless a change says otherwise, the service estimates it is over 99% likely to have really happened."
+                  : ""
+              }`
             : undefined
         }
       />
@@ -330,7 +342,7 @@ export function ChangeLog({
                           count {change.count_before} → {change.count_after}
                         </span>
                       </span>
-                      {estimate && level ? (
+                      {estimate && level && !isNearCertain(estimate) ? (
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-graphite">
                           {isLikelyDetectorError(estimate) ? (
                             <span className="rounded-[2px] border border-warn/70 px-1.5 py-0.5 text-xs font-medium text-warn">

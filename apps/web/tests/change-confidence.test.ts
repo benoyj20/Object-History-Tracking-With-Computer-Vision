@@ -11,6 +11,7 @@ import {
   confidencePhrase,
   detectorErrorLabel,
   isLikelyDetectorError,
+  isNearCertain,
   percentText,
   type ChangeConfidenceEntry,
 } from "../lib/change-confidence";
@@ -127,4 +128,14 @@ test("the confidence bar is the estimate, amber below the error line", () => {
   // Never drawn as empty or full: the model is never certain.
   assert.equal(confidenceLevel(withProbability(entry, 0))?.share, 0.01);
   assert.equal(confidenceLevel(withProbability(entry, 1))?.share, 0.99);
+});
+
+test("near certain is exactly what reads as 'over 99%'", () => {
+  const at = (probability_real: number) =>
+    ({ probability_real }) as ChangeConfidenceEntry;
+  assert.equal(isNearCertain(at(0.9999)), true);
+  assert.equal(percentText(0.9999), "over 99%");
+  assert.equal(isNearCertain(at(0.99)), false);
+  assert.equal(percentText(0.99), "about 99%");
+  assert.equal(isNearCertain(at(0.2)), false);
 });
