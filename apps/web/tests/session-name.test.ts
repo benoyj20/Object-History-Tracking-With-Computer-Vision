@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   checkSessionName,
+  groupByDay,
   MAX_SESSION_NAME_CHARACTERS,
   sessionHeading,
   sessionLabel,
@@ -47,4 +48,20 @@ test("a named session shows its name with the time beside it", () => {
     "Breakfast (Dec 1, 9:00 am)",
   );
   assert.equal(sessionLabel({ name: null, title }), title);
+});
+
+test("sessions are grouped by day in the order given, a day only once per run", () => {
+  const groups = groupByDay([
+    { id: "c", day: "Oct 24" },
+    { id: "b", day: "Oct 24" },
+    { id: "a", day: "Oct 18" },
+  ]);
+  assert.deepEqual(
+    groups.map((group) => [group.day, group.sessions.map((s) => s.id)]),
+    [
+      ["Oct 24", ["c", "b"]],
+      ["Oct 18", ["a"]],
+    ],
+  );
+  assert.deepEqual(groupByDay([]), []);
 });

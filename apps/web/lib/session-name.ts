@@ -62,3 +62,19 @@ export function sessionLabel(session: {
 }): string {
   return session.name ? `${session.name} (${session.title})` : session.title;
 }
+
+/**
+ * Runs of sessions on the same day ("Oct 24"), in the order given, for a list
+ * with one heading per day.
+ */
+export function groupByDay<T extends { day: string }>(
+  sessions: readonly T[],
+): { day: string; sessions: T[] }[] {
+  const groups: { day: string; sessions: T[] }[] = [];
+  for (const session of sessions) {
+    const last = groups.at(-1);
+    if (last && last.day === session.day) last.sessions.push(session);
+    else groups.push({ day: session.day, sessions: [session] });
+  }
+  return groups;
+}

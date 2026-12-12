@@ -16,6 +16,7 @@ import { problemSchema, sessionSchema } from "@/lib/schemas";
 import {
   checkSessionName,
   MAX_SESSION_NAME_CHARACTERS,
+  groupByDay,
   sessionHeading,
   sessionLabel,
 } from "@/lib/session-name";
@@ -35,6 +36,9 @@ export interface SessionChoice {
   id: string;
   /** The first photo's time ("Dec 1, 9:00 am"). */
   title: string;
+  /** The first photo's day ("Dec 1") and clock time ("9:00 am"), for the menu. */
+  day: string;
+  time: string;
   /** The name people gave the session, or null. */
   name: string | null;
   photos: string;
@@ -127,40 +131,59 @@ export function SessionBar({
             Sessions, newest first
           </p>
           <ul className="flex flex-col">
-            {[...sessions].reverse().map((session) => {
-              const active = session.id === current.id;
-              const heading = sessionHeading(session);
-              return (
-                <li key={session.id}>
-                  <Link
-                    href={selectionHref({ session: session.id })}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      // Wraps the counts under the time when both do not fit on one line.
-                      "flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-[2px] px-2.5 py-1.5 text-sm",
-                      active
-                        ? "session-menu-current text-ink"
-                        : "text-ink hover:bg-sunken",
-                    )}
-                  >
-                    <span className="flex max-w-full min-w-0 flex-col">
-                      <span className="font-semibold break-words">
-                        {heading.primary}
-                      </span>
-                      {heading.secondary ? (
-                        <span className="text-xs text-graphite tabular">
-                          {heading.secondary}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="text-xs text-graphite tabular">
-                      {session.photos} · {session.changes}
-                      {session.moves === null ? "" : ` · ${session.moves}`}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
+            {groupByDay([...sessions].reverse()).map((group) => (
+              <li key={group.day} className="flex flex-col">
+                {/* A heading per day, so each row needs only its time. */}
+                <p
+                  aria-hidden="true"
+                  className="console-label sticky top-0 z-[1] border-t border-rule bg-surface px-2.5 pt-2 pb-1 text-graphite"
+                >
+                  {group.day}
+                </p>
+                <ul className="flex flex-col">
+                  {group.sessions.map((session) => {
+                    const active = session.id === current.id;
+                    const primary = session.name ?? session.time;
+                    return (
+                      <li key={session.id}>
+                        <Link
+                          href={selectionHref({ session: session.id })}
+                          aria-current={active ? "page" : undefined}
+                          className={cn(
+                            // Wraps the counts under the time when both do not fit on one line.
+                            "flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-[2px] px-2.5 py-1.5 text-sm",
+                            active
+                              ? "session-menu-current text-ink"
+                              : "text-ink hover:bg-sunken",
+                          )}
+                        >
+                          <span className="flex max-w-full min-w-0 flex-col">
+                            <span className="font-semibold break-words">
+                              {session.name ? null : (
+                                <span className="sr-only">{session.day}, </span>
+                              )}
+                              {primary}
+                            </span>
+                            {session.name ? (
+                              <span className="text-xs text-graphite tabular">
+                                <span className="sr-only">{session.day}, </span>
+                                {session.time}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="text-xs text-graphite tabular">
+                            {session.photos} · {session.changes}
+                            {session.moves === null
+                              ? ""
+                              : ` · ${session.moves}`}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
           </ul>
           {notCounted.length > 0 ? (
             <p className="border-t border-rule px-2.5 pt-2 pb-1 text-xs text-graphite">

@@ -9,7 +9,7 @@ import { HistoryDownload } from "@/components/history-download";
 import { VideoUpload } from "@/components/video-upload";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { getSessionChangeConfidence } from "@/lib/change-confidence-api";
-import { formatDay, formatInterval, formatMoment, plural } from "@/lib/format";
+import { formatClock, formatDay, formatInterval, plural } from "@/lib/format";
 import {
   getHealth,
   getSessionDetectedCounts,
@@ -96,7 +96,7 @@ function Shell({
 
 /** "Dec 1, 9:00 am": the session's first photo, as its title. */
 function sessionTitle(iso: string): string {
-  return `${formatDay(iso)}, ${formatMoment(iso).split(",")[0]}`;
+  return `${formatDay(iso)}, ${formatClock(iso)}`;
 }
 
 export default async function AppPage(props: PageProps<"/app">) {
@@ -275,6 +275,8 @@ export default async function AppPage(props: PageProps<"/app">) {
         sessions={sessionList.map((session) => ({
           id: session.session_id,
           title: sessionTitle(session.first_photo.captured_at),
+          day: formatDay(session.first_photo.captured_at),
+          time: formatClock(session.first_photo.captured_at),
           name: session.name,
           photos: plural(session.photo_count, "photo"),
           changes: plural(session.change_count, "change"),
