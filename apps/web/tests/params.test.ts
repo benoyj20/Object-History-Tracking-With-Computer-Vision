@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   isLocalHost,
   isSameOriginRequest,
+  addressWithView,
   photoUrl,
   readSelection,
   selectionHref,
@@ -54,8 +55,16 @@ test("malformed URL state is dropped, not forwarded", () => {
       at: "noon",
       focus: "<script>",
       tab: "settings",
+      class: "Robert'); DROP",
     }),
-    { session: null, photo: null, at: null, focus: null, tab: null },
+    {
+      session: null,
+      photo: null,
+      at: null,
+      focus: null,
+      tab: null,
+      moveClass: null,
+    },
   );
   const good = readSelection({
     session: "2026-12-01-0900",
@@ -95,6 +104,47 @@ test("the open side-panel tab survives the URL; Ask, the default, is left out", 
   );
   assert.equal(readSelection({ tab: "Moves" }).tab, null);
   assert.equal(readSelection({ tab: ["where", "moves"] }).tab, "where");
+});
+
+test("a chosen class survives the URL as `class`", () => {
+  const chosen = readSelection({
+    session: "2026-12-01-0900",
+    tab: "where",
+    class: "cup",
+  });
+  assert.equal(chosen.moveClass, "cup");
+  assert.equal(
+    selectionHref(chosen),
+    "/app?session=2026-12-01-0900&tab=where&class=cup",
+  );
+});
+
+test("the open tab and chosen class are written into the address in place", () => {
+  const photo = "/app?session=s1&photo=s1%2F000001.jpg";
+  assert.equal(
+    addressWithView(photo, { tab: "moves", moveClass: "cup" }),
+    "/app?session=s1&photo=s1%2F000001.jpg&tab=moves&class=cup",
+  );
+  // Already right: nothing to replace.
+  assert.equal(
+    addressWithView(`${photo}&tab=moves&class=cup`, {
+      tab: "moves",
+      moveClass: "cup",
+    }),
+    null,
+  );
+  // Ask and no class are the defaults, so they leave the address.
+  assert.equal(
+    addressWithView(`${photo}&tab=moves&class=cup`, {
+      tab: "ask",
+      moveClass: null,
+    }),
+    photo,
+  );
+  assert.equal(
+    addressWithView("/app?tab=where", { tab: "ask", moveClass: null }),
+    "/app",
+  );
 });
 
 test("only same-site browser requests may ask questions", () => {

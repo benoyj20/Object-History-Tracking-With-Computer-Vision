@@ -18,7 +18,7 @@ import { countStrip } from "@/lib/count-strip";
 import { plural } from "@/lib/format";
 import { moveIndexes, type SessionMoves } from "@/lib/moves";
 import { pickups } from "@/lib/pickups";
-import { selectionHref } from "@/lib/params";
+import { addressWithView, selectionHref } from "@/lib/params";
 import {
   problemSchema,
   snapshotSchema,
@@ -75,6 +75,7 @@ export function CounterWorkbench({
   confidence = null,
   focusClass = null,
   initialTab = null,
+  initialMoveClass = null,
   aside = null,
   moves = null,
 }: {
@@ -90,6 +91,8 @@ export function CounterWorkbench({
   focusClass?: string | null;
   /** The side-panel tab the URL asked for; null opens Ask. */
   initialTab?: PanelTab | null;
+  /** The class the URL chose for Moves and Where; null chooses none. */
+  initialMoveClass?: string | null;
   /**
    * The question panel, owned by the page so the conversation outlives a
    * change of photo or session. It is the side panel's Ask tab.
@@ -109,7 +112,11 @@ export function CounterWorkbench({
   const [moveFilter, setMoveFilter] = useState<{
     sessionId: string;
     className: string;
-  } | null>(null);
+  } | null>(() =>
+    initialMoveClass === null
+      ? null
+      : { sessionId, className: initialMoveClass },
+  );
   const moveClass =
     moveFilter?.sessionId === sessionId ? moveFilter.className : null;
   // Moves filters by the choice only when that class moved: a class picked in
@@ -221,7 +228,7 @@ export function CounterWorkbench({
           window.history.replaceState(
             null,
             "",
-            selectionHref({ session: sessionId, photo: photo.photo_id, tab }),
+            selectionHref({ session: sessionId, photo: photo.photo_id }),
           );
         } else {
           const problem = problemSchema.safeParse(body);
@@ -245,19 +252,20 @@ export function CounterWorkbench({
         }
       }
     },
-    [photos, sessionId, tab],
+    [photos, sessionId],
   );
 
-  // Keep the open tab in the address, so a reload or a shared link opens the
-  // same tab. It runs again after a link to another session or photo, whose
-  // address does not name the tab the console kept open.
+  // Keep the open tab and chosen class in the address, so a reload or a
+  // shared link opens the same view. It runs again after the address is
+  // rewritten for another photo, or a link opens another session or photo.
+  const shownPhotoId = snapshot.photo?.photo_id ?? null;
   useEffect(() => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("tab") === (tab === "ask" ? null : tab)) return;
-    if (tab === "ask") url.searchParams.delete("tab");
-    else url.searchParams.set("tab", tab);
-    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
-  }, [tab, resetKey]);
+    const next = addressWithView(
+      `${window.location.pathname}${window.location.search}`,
+      { tab, moveClass },
+    );
+    if (next !== null) window.history.replaceState(null, "", next);
+  }, [tab, moveClass, resetKey, shownPhotoId]);
 
   // The latest index and loader, for the document-wide key listener.
   const keyState = useRef({ index, showPhoto, moveIdx });

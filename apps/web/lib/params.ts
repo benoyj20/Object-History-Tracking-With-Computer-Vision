@@ -76,6 +76,8 @@ export interface PageSelection {
   focus: string | null;
   /** The side panel's open tab; null means the default, Ask. */
   tab: PanelTab | null;
+  /** The class chosen in the Moves and Where tabs (`class` in the URL). */
+  moveClass: string | null;
 }
 
 /** Class names are short lowercase words ("cup", "wine glass"). */
@@ -98,12 +100,14 @@ export function readSelection(params: SearchParams): PageSelection {
   const at = first(params.at);
   const focus = first(params.focus);
   const tab = first(params.tab);
+  const moveClass = first(params.class);
   return {
     session: isSessionId(session) ? session : null,
     photo: isPhotoId(photo) ? photo : null,
     at: isIsoWithOffset(at) ? at : null,
     focus: isClassName(focus) ? focus : null,
     tab: tab !== undefined && isPanelTab(tab) ? tab : null,
+    moveClass: isClassName(moveClass) ? moveClass : null,
   };
 }
 
@@ -119,8 +123,32 @@ export function selectionHref(selection: Partial<PageSelection>): string {
   // Ask is where the console opens anyway, so its links stay short.
   if (selection.tab && selection.tab !== "ask")
     search.set("tab", selection.tab);
+  if (selection.moveClass) search.set("class", selection.moveClass);
   const text = search.toString();
   return text ? `${APP_PATH}?${text}` : APP_PATH;
+}
+
+/**
+ * `href` (a path and query) with the console's view, the open tab and chosen
+ * class, written in, leaving its other parameters as they are; null when it
+ * already says so. Ask and no class are the defaults and are left out.
+ */
+export function addressWithView(
+  href: string,
+  view: { tab: PanelTab; moveClass: string | null },
+): string | null {
+  const url = new URL(href, "http://localhost");
+  const wanted: [string, string | null][] = [
+    ["tab", view.tab === "ask" ? null : view.tab],
+    ["class", view.moveClass],
+  ];
+  if (wanted.every(([key, value]) => url.searchParams.get(key) === value))
+    return null;
+  for (const [key, value] of wanted) {
+    if (value === null) url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
+  }
+  return `${url.pathname}${url.search}`;
 }
 
 /**

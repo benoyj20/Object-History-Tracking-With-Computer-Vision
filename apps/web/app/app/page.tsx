@@ -329,6 +329,7 @@ export default async function AppPage(props: PageProps<"/app">) {
           // From an assistant answer: the class to point at in this photo.
           focusClass={selection.focus}
           initialTab={selection.tab}
+          initialMoveClass={selection.moveClass}
           // Optional: without it the change log shows no estimates.
           confidence={confidence.kind === "ok" ? confidence.data.changes : null}
           // Optional: without it the Moves tab says the moves could not be loaded.
