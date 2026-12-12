@@ -286,9 +286,12 @@ export function SessionBar({
       {/* Shown whole: a third line costs the photo a little height, but a
           cut summary would hide history from touch and keyboard users (the
           title only shows on hover). Below 15rem of room it takes a line of
-          its own rather than a sliver. */}
+          its own rather than a sliver. From xl it always has the row under
+          the title, so it reads as one line instead of a column of three
+          or four beside the title; it stays before the actions in reading
+          order, and holds nothing focusable. */}
       <p
-        className="min-w-0 text-sm text-graphite lg:flex-1 lg:basis-60"
+        className="min-w-0 text-sm text-graphite lg:flex-1 lg:basis-60 xl:order-last xl:basis-full"
         title={summary}
       >
         {summary}
