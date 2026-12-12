@@ -14,6 +14,7 @@ import {
   detectorErrorLabel,
   isLikelyDetectorError,
   isNearCertain,
+  leastSureFirst,
   type ChangeConfidenceEntry,
 } from "@/lib/change-confidence";
 import type { LogEntry } from "@/lib/change-log";
@@ -197,6 +198,9 @@ export function ChangeLog({
   // to this tab, so a choice here never filters another tab unseen.
   const [only, setOnly] = useState<string | null>(null);
   const [newestFirst, setNewestFirst] = useState(false);
+  // A third order where some change is worded (under 99%): the doubtful
+  // ones first, so they need no scrolling to find.
+  const [leastSure, setLeastSure] = useState(false);
   const classes = useMemo(() => {
     const counts = new Map<string, number>();
     for (const entry of entries) {
@@ -218,7 +222,20 @@ export function ChangeLog({
     only === null
       ? entries
       : entries.filter((entry) => entry.change.change.class_name === only);
-  const shown = newestFirst ? [...filtered].reverse() : filtered;
+  const anyWorded =
+    estimates !== null &&
+    entries.some((entry) => {
+      const estimate = estimates.get(confidenceKey(entry.change.change));
+      return estimate !== undefined && !isNearCertain(estimate);
+    });
+  const bySureness = leastSure && anyWorded && estimates !== null;
+  const shown = bySureness
+    ? leastSureFirst(filtered, (entry) =>
+        estimates.get(confidenceKey(entry.change.change)),
+      )
+    : newestFirst
+      ? [...filtered].reverse()
+      : filtered;
   // One line of the log: the time in its readout column, the entry beside it.
   const line = (selected: boolean) =>
     cn(
@@ -267,7 +284,9 @@ export function ChangeLog({
             ? plural(entries.length, "change")
             : `${filtered.length} of ${plural(entries.length, "change")}`,
           ...(only === null ? [] : [only]),
-          `${newestFirst ? "newest" : "oldest"} first`,
+          bySureness
+            ? "least sure first"
+            : `${newestFirst ? "newest" : "oldest"} first`,
         ].join(" · ")}
         title="What changed"
         hint={
@@ -292,7 +311,22 @@ export function ChangeLog({
               onOnly={setOnly}
             />
           ) : null}
-          <OrderToggle newestFirst={newestFirst} onChange={setNewestFirst} />
+          <OrderToggle
+            newestFirst={newestFirst}
+            onChange={(newest) => {
+              setNewestFirst(newest);
+              setLeastSure(false);
+            }}
+            extra={
+              anyWorded
+                ? {
+                    label: "Least sure first",
+                    pressed: bySureness,
+                    onPress: () => setLeastSure(true),
+                  }
+                : undefined
+            }
+          />
         </div>
       ) : null}
       {/* The start is the first entry anyway. */}
@@ -302,7 +336,7 @@ export function ChangeLog({
         </JumpToCurrent>
       ) : null}
       <ol ref={list} className="-mx-1 flex flex-col border-t border-rule">
-        {newestFirst ? null : startRow}
+        {newestFirst || bySureness ? null : startRow}
         {shown.map((entry) => {
           const { change } = entry.change;
           const selected = entry.change.byIndex === index;
@@ -383,7 +417,7 @@ export function ChangeLog({
             </li>
           );
         })}
-        {newestFirst ? startRow : null}
+        {newestFirst && !bySureness ? startRow : null}
       </ol>
       {entries.length === 0 ? (
         <p className="text-sm text-graphite">

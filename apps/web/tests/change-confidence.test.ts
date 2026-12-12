@@ -12,6 +12,7 @@ import {
   detectorErrorLabel,
   isLikelyDetectorError,
   isNearCertain,
+  leastSureFirst,
   percentText,
   type ChangeConfidenceEntry,
 } from "../lib/change-confidence";
@@ -141,4 +142,19 @@ test("near certain is what reads as 99% or more, so worded ones read 98% or less
   assert.equal(isNearCertain(at(0.984)), false);
   assert.equal(percentText(0.984), "about 98%");
   assert.equal(isNearCertain(at(0.2)), false);
+});
+
+test("least sure first: lowest estimate first, ties by time, unknown last", () => {
+  const at = (probability_real: number) =>
+    ({ probability_real }) as ChangeConfidenceEntry;
+  const estimates = new Map([
+    ["a", at(0.9)],
+    ["b", at(0.02)],
+    ["d", at(0.9)],
+    ["e", at(0.4)],
+  ]);
+  assert.deepEqual(
+    leastSureFirst(["a", "b", "c", "d", "e"], (id) => estimates.get(id)),
+    ["b", "e", "a", "d", "c"],
+  );
 });

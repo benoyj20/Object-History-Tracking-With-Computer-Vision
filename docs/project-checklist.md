@@ -270,7 +270,9 @@ the edge cases above.
   (a sentence, the interval, and the photos before and after each), with an object list per
   photo as the text alternative, 2026-12-09. Per class rather than per object, following
   [ADR 0007](adr/0007-class-count-history.md). With more than three changes the list has a
-  class filter and an oldest/newest order, as the Moves tab has (2026-12-12).
+  class filter and an oldest/newest order, as the Moves tab has (2026-12-12). Where some
+  change's estimate is under 99%, a third order, "Least sure first", lists the doubtful ones
+  first; only those are worded, as "N% likely it really happened (estimate)".
 - [x] Product redesign (Counterlog, 2026-12-09): a landing page at `/`, with a drawn
   10-photo demo built into the app (no service needed), and the notebook moved to `/app`.
   The design system is in `apps/web/DESIGN.md`. Manual browser check on the synthetic demo at

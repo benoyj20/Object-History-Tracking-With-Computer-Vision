@@ -54,15 +54,19 @@ export function ClassFilter({
 export function OrderToggle({
   newestFirst,
   onChange,
+  extra,
 }: {
   newestFirst: boolean;
   onChange: (newestFirst: boolean) => void;
+  /** A third order beside the two by time; while pressed, neither of them is. */
+  extra?: { label: string; pressed: boolean; onPress: () => void };
 }) {
+  const byTime = !extra?.pressed;
   return (
     <div role="group" aria-label="Order" className="flex flex-wrap gap-1.5">
       <button
         type="button"
-        aria-pressed={!newestFirst}
+        aria-pressed={byTime && !newestFirst}
         onClick={() => onChange(false)}
         className={FILTER_BUTTON}
       >
@@ -70,12 +74,22 @@ export function OrderToggle({
       </button>
       <button
         type="button"
-        aria-pressed={newestFirst}
+        aria-pressed={byTime && newestFirst}
         onClick={() => onChange(true)}
         className={FILTER_BUTTON}
       >
         Newest first
       </button>
+      {extra ? (
+        <button
+          type="button"
+          aria-pressed={extra.pressed}
+          onClick={extra.onPress}
+          className={FILTER_BUTTON}
+        >
+          {extra.label}
+        </button>
+      ) : null}
     </div>
   );
 }

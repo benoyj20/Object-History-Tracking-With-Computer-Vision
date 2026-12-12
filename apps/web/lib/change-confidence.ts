@@ -144,3 +144,19 @@ export function confidencePhrase(entry: ChangeConfidenceEntry): string {
   const percent = capitalise(percentText(entry.probability_real));
   return `${percent} likely it really happened (estimate)`;
 }
+
+/**
+ * The changes with the lowest estimate first, for "Least sure first"; equal
+ * estimates keep their order (by time), and a change with no estimate goes
+ * last, since nothing is known about it.
+ */
+export function leastSureFirst<T>(
+  items: readonly T[],
+  estimateOf: (item: T) => ChangeConfidenceEntry | undefined,
+): T[] {
+  const rank = (item: T) => estimateOf(item)?.probability_real ?? Infinity;
+  return items
+    .map((item, order) => ({ item, order, p: rank(item) }))
+    .sort((a, b) => a.p - b.p || a.order - b.order)
+    .map(({ item }) => item);
+}
