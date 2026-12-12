@@ -234,14 +234,17 @@ export function MoveLog({
                                 {move.class_name}
                               </span>
                               <span>{movePath(move)}</span>
-                              <DistanceBar
-                                distance={move.distance_long_sides}
-                              />
-                              <span className="tabular">
-                                {moveShare(move.distance_long_sides)}
-                                <span className="sr-only">
-                                  {" "}
-                                  of the photo&apos;s long side
+                              {/* The bar and its number wrap as one. */}
+                              <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                                <DistanceBar
+                                  distance={move.distance_long_sides}
+                                />
+                                <span className="tabular">
+                                  {moveShare(move.distance_long_sides)}
+                                  <span className="sr-only">
+                                    {" "}
+                                    of the photo&apos;s long side
+                                  </span>
                                 </span>
                               </span>
                             </span>
