@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { MarginTime } from "@/components/change-log";
 import { ClassGlyph } from "@/components/class-glyph";
+import { ComparePhotosDialog } from "@/components/compare-dialog";
 import { OutlinedThumb } from "@/components/outlined-thumb";
 import { DisclosureMark } from "@/components/marks";
 import { PanelHeading } from "@/components/panel-heading";
@@ -14,6 +15,7 @@ import {
   moveSteps,
   movesPerClass,
   type Move,
+  type MoveStep,
   type SessionMoves,
 } from "@/lib/moves";
 import type { CountChange, PhotoRef } from "@/lib/schemas";
@@ -252,84 +254,94 @@ export function MoveLog({
                 return (
                   <li key={step.key} className={line(selected)}>
                     <MarginTime after={after} by={by} selected={selected} />
-                    <button
-                      type="button"
-                      className="flex min-h-11 w-full flex-col gap-3 rounded-[2px] py-4 pr-2 pl-4 text-left @xl:flex-row @xl:items-center @xl:justify-between"
-                      onClick={() => onSelect(step.afterIndex)}
-                      aria-current={selected ? "true" : undefined}
-                    >
-                      <span className="flex min-w-0 flex-col gap-1.5 @xl:flex-1">
-                        <span className="font-medium text-ink">
-                          {stepTitle(step.moves)}
-                        </span>
-                        <span className="text-sm text-graphite">
-                          <span className="sr-only">
-                            {capitalise(formatInterval(after, by))}, between
-                            photo {step.beforeIndex + 1} and photo{" "}
-                            {step.afterIndex + 1}.{" "}
+                    {/* The select button and the Compare button are siblings
+                        (buttons cannot nest). */}
+                    <div className="flex min-w-0 flex-col">
+                      <button
+                        type="button"
+                        className="flex min-h-11 w-full flex-col gap-3 rounded-[2px] py-4 pr-2 pl-4 text-left @xl:flex-row @xl:items-center @xl:justify-between"
+                        onClick={() => onSelect(step.afterIndex)}
+                        aria-current={selected ? "true" : undefined}
+                      >
+                        <span className="flex min-w-0 flex-col gap-1.5 @xl:flex-1">
+                          <span className="font-medium text-ink">
+                            {stepTitle(step.moves)}
                           </span>
-                          <span aria-hidden="true">
-                            {dayAndZone(after, by)} · photo{" "}
-                            <span className="tabular">
-                              {step.beforeIndex + 1} → {step.afterIndex + 1}
+                          <span className="text-sm text-graphite">
+                            <span className="sr-only">
+                              {capitalise(formatInterval(after, by))}, between
+                              photo {step.beforeIndex + 1} and photo{" "}
+                              {step.afterIndex + 1}.{" "}
+                            </span>
+                            <span aria-hidden="true">
+                              {dayAndZone(after, by)} · photo{" "}
+                              <span className="tabular">
+                                {step.beforeIndex + 1} → {step.afterIndex + 1}
+                              </span>
                             </span>
                           </span>
-                        </span>
-                        {/* Plain spans: a button may hold only phrasing content. */}
-                        <span className="flex flex-col gap-1">
-                          {step.moves.map((move, i) => (
-                            <span
-                              key={`${move.class_name}-${move.after.box}-${i}`}
-                              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-graphite"
-                            >
-                              <ClassGlyph name={move.class_name} />
-                              <span className="text-ink">
-                                {move.class_name}
-                              </span>
-                              <span>{movePath(move)}</span>
-                              {/* The bar and its number wrap as one. */}
-                              <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                                <DistanceBar
-                                  distance={move.distance_long_sides}
-                                />
-                                <span className="tabular">
-                                  {moveShare(move.distance_long_sides)}
-                                  <span className="sr-only">
-                                    {" "}
-                                    of the photo&apos;s long side
+                          {/* Plain spans: a button may hold only phrasing content. */}
+                          <span className="flex flex-col gap-1">
+                            {step.moves.map((move, i) => (
+                              <span
+                                key={`${move.class_name}-${move.after.box}-${i}`}
+                                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-graphite"
+                              >
+                                <ClassGlyph name={move.class_name} />
+                                <span className="text-ink">
+                                  {move.class_name}
+                                </span>
+                                <span>{movePath(move)}</span>
+                                {/* The bar and its number wrap as one. */}
+                                <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                                  <DistanceBar
+                                    distance={move.distance_long_sides}
+                                  />
+                                  <span className="tabular">
+                                    {moveShare(move.distance_long_sides)}
+                                    <span className="sr-only">
+                                      {" "}
+                                      of the photo&apos;s long side
+                                    </span>
                                   </span>
                                 </span>
                               </span>
-                            </span>
-                          ))}
+                            ))}
+                          </span>
                         </span>
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="flex shrink-0 items-center gap-2"
-                      >
-                        <OutlinedThumb
-                          photoId={step.before.photo_id}
-                          capturedAt={step.before.captured_at}
-                          label="Before"
-                          outlines={step.moves.map((m) => ({
-                            className: m.class_name,
-                            box: m.before.position,
-                            dashed: true,
-                          }))}
+                        <span
+                          aria-hidden="true"
+                          className="flex shrink-0 items-center gap-2"
+                        >
+                          <OutlinedThumb
+                            photoId={step.before.photo_id}
+                            capturedAt={step.before.captured_at}
+                            label="Before"
+                            outlines={step.moves.map((m) => ({
+                              className: m.class_name,
+                              box: m.before.position,
+                              dashed: true,
+                            }))}
+                          />
+                          <span className="text-graphite">→</span>
+                          <OutlinedThumb
+                            photoId={step.after.photo_id}
+                            capturedAt={step.after.captured_at}
+                            label="After"
+                            outlines={step.moves.map((m) => ({
+                              className: m.class_name,
+                              box: m.after.position,
+                            }))}
+                          />
+                        </span>
+                      </button>
+                      <div className="-mt-1 flex pr-2 pb-4 pl-4">
+                        <CompareMoveStep
+                          step={step}
+                          onShowAfter={() => onSelect(step.afterIndex)}
                         />
-                        <span className="text-graphite">→</span>
-                        <OutlinedThumb
-                          photoId={step.after.photo_id}
-                          capturedAt={step.after.captured_at}
-                          label="After"
-                          outlines={step.moves.map((m) => ({
-                            className: m.class_name,
-                            box: m.after.position,
-                          }))}
-                        />
-                      </span>
-                    </button>
+                      </div>
+                    </div>
                   </li>
                 );
               })}
@@ -353,5 +365,44 @@ export function MoveLog({
         onSelect={onSelect}
       />
     </section>
+  );
+}
+
+/**
+ * The two photos of one step, large, side by side or faded one into the
+ * other, with the moved class's boxes picked out (every box when several
+ * classes moved in the step) and each move's path in words, since the boxes
+ * alone do not say which one moved.
+ */
+function CompareMoveStep({
+  step,
+  onShowAfter,
+}: {
+  step: MoveStep;
+  onShowAfter: () => void;
+}) {
+  const title = stepTitle(step.moves);
+  const classes = new Set(step.moves.map((move) => move.class_name));
+  return (
+    <ComparePhotosDialog
+      idPrefix={`compare-move-${step.beforeIndex}-${step.afterIndex}`}
+      before={step.before}
+      after={step.after}
+      title={title}
+      when={capitalise(
+        formatInterval(step.before.captured_at, step.after.captured_at),
+      )}
+      detail={` · ${step.moves
+        .map(
+          (move) =>
+            `${classes.size === 1 ? "" : `${move.class_name} `}${movePath(move)}, ${moveShare(move.distance_long_sides)} of the long side`,
+        )
+        .join("; ")}`}
+      focusClass={classes.size === 1 ? step.moves[0].class_name : null}
+      triggerLabel="Compare"
+      triggerDescription={`the photos before and after: ${title}`}
+      showAfterLabel="Show the after photo"
+      onShowAfter={onShowAfter}
+    />
   );
 }
