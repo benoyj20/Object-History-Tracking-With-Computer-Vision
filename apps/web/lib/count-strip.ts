@@ -141,11 +141,17 @@ export function photoSlipNotes(rows: StripRow[], index: number): string[] {
     stripSlips(row)
       .filter((slip) => slip.first <= index && index <= slip.last)
       .map((slip) => {
-        const seen = countOf(slip.seen[index - slip.first], slip.className);
-        const why =
-          slip.outcome === "unconfirmed"
-            ? "no later photo could confirm the new number"
-            : `the new number did not hold for ${CONFIRMATION_PHOTOS} photos in a row`;
+        const number = slip.seen[index - slip.first];
+        const seen = countOf(number, slip.className);
+        // "No later photo could confirm" only where every photo from here
+        // to the session's end saw this number; a slip that changed number
+        // on its way to the end was not held, whatever its outcome.
+        const heldToEnd =
+          slip.outcome === "unconfirmed" &&
+          slip.seen.slice(index - slip.first).every((n) => n === number);
+        const why = heldToEnd
+          ? "no later photo could confirm the new number"
+          : `the new number did not hold for ${CONFIRMATION_PHOTOS} photos in a row`;
         return `The detector saw ${seen} in this photo; the history kept ${slip.kept}, because ${why}.`;
       }),
   );

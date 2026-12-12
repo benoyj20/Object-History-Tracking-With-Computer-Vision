@@ -155,3 +155,14 @@ test("the photo on screen says which slips it is part of", () => {
   // No detector counts for a photo: nothing to say, not a slip.
   assert.deepEqual(photoSlipNotes([row([null, 1], [0, 1])], 0), []);
 });
+
+test("a slip that reaches the end gives each photo its own reason", () => {
+  // Photo 3 saw 0, photo 4 (the last) saw 2: photo 3's number was not held.
+  const fork = row([1, 1, 0, 2], [1, 1, 1, 1]);
+  assert.deepEqual(photoSlipNotes([fork], 2), [
+    "The detector saw 0 forks in this photo; the history kept 1, because the new number did not hold for 2 photos in a row.",
+  ]);
+  assert.deepEqual(photoSlipNotes([fork], 3), [
+    "The detector saw 2 forks in this photo; the history kept 1, because no later photo could confirm the new number.",
+  ]);
+});
