@@ -4,9 +4,12 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   askReducer,
+  conversationKey,
   failureMessage,
   initialAskState,
+  readConversation,
   retryQuestion,
+  saveConversation,
 } from "../lib/ask-state";
 import { askResponseSchema, problemSchema } from "../lib/schemas";
 
@@ -94,4 +97,55 @@ test("each failure says what to do", () => {
     failureMessage({ kind: "unreachable", message: "down" }).retry,
     true,
   );
+});
+
+test("answered turns are kept and come back; pending and failed ones are not", () => {
+  let state = askReducer(initialAskState, { type: "submit", question: "One?" });
+  assert.equal(saveConversation(state), null);
+  state = askReducer(state, { type: "answered", id: 1, answer });
+  state = askReducer(state, { type: "submit", question: "Two?" });
+  state = askReducer(state, {
+    type: "failed",
+    id: 2,
+    failure: { kind: "unreachable", message: "No server." },
+  });
+  const saved = saveConversation(state);
+  assert.deepEqual(
+    saved?.turns.map((turn) => turn.question),
+    ["One?"],
+  );
+  const read = readConversation(JSON.stringify(saved));
+  assert.ok(read);
+  const restored = askReducer(initialAskState, {
+    type: "restore",
+    saved: read,
+  });
+  assert.deepEqual(
+    restored.turns.map((turn) => [turn.id, turn.question, turn.status]),
+    [[1, "One?", "answered"]],
+  );
+  assert.equal(restored.conversationId, answer.conversation_id);
+  assert.equal(restored.nextId, 2);
+  // Never over a conversation already started here.
+  const started = askReducer(initialAskState, {
+    type: "submit",
+    question: "Three?",
+  });
+  assert.equal(askReducer(started, { type: "restore", saved: read }), started);
+});
+
+test("stored conversations that do not parse are ignored", () => {
+  assert.equal(readConversation(null), null);
+  assert.equal(readConversation("not json"), null);
+  assert.equal(readConversation(JSON.stringify({ turns: [] })), null);
+  assert.equal(
+    readConversation(
+      JSON.stringify({
+        conversationId: null,
+        turns: [{ question: "One?", answer: { text: "made up" } }],
+      }),
+    ),
+    null,
+  );
+  assert.notEqual(conversationKey("a"), conversationKey("b"));
 });

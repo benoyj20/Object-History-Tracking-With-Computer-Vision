@@ -1,4 +1,5 @@
-import type { AskResponse, Problem } from "./schemas";
+import { z } from "zod";
+import { askResponseSchema, type AskResponse, type Problem } from "./schemas";
 
 /*
  * State of the ask panel as a pure reducer, so the rules are testable:
@@ -41,6 +42,7 @@ export type AskAction =
   | { type: "answered"; id: number; answer: AskResponse }
   | { type: "failed"; id: number; failure: AskFailure }
   | { type: "retry" }
+  | { type: "restore"; saved: SavedConversation }
   | { type: "reset" };
 
 export function askReducer(state: AskState, action: AskAction): AskState {
@@ -109,6 +111,22 @@ export function askReducer(state: AskState, action: AskAction): AskState {
         notice: null,
       };
     }
+    case "restore": {
+      // Only into an empty panel: never over a question already asked here.
+      if (state.turns.length > 0 || state.pendingId !== null) return state;
+      const turns: Turn[] = action.saved.turns.map((turn, i) => ({
+        id: state.nextId + i,
+        question: turn.question,
+        status: "answered",
+        answer: turn.answer,
+      }));
+      return {
+        ...state,
+        turns,
+        conversationId: action.saved.conversationId,
+        nextId: state.nextId + turns.length,
+      };
+    }
     case "reset":
       return { ...initialAskState, nextId: state.nextId };
   }
@@ -162,5 +180,49 @@ export function failureMessage(failure: AskFailure): {
       };
     default:
       return { title: problem.title, detail: problem.detail, retry: true };
+  }
+}
+
+/*
+ * The answered part of a conversation, kept in the tab's sessionStorage per
+ * session so a reload, or a visit to another session and back, does not lose
+ * answers that took a paid model call. Pending and failed questions are not
+ * kept: a reload cannot finish them. Read back through the same schema as a
+ * fresh answer; anything that does not parse is ignored.
+ */
+const savedConversationSchema = z.strictObject({
+  conversationId: z.string().nullable(),
+  turns: z.array(
+    z.strictObject({ question: z.string().min(1), answer: askResponseSchema }),
+  ),
+});
+export type SavedConversation = z.infer<typeof savedConversationSchema>;
+
+/** The sessionStorage key for one session's conversation. */
+export function conversationKey(sessionId: string): string {
+  return `counterlog.ask.v1:${sessionId}`;
+}
+
+/** What to keep of the state, or null when there is no answer to keep. */
+export function saveConversation(state: AskState): SavedConversation | null {
+  const turns = state.turns.flatMap((turn) =>
+    turn.status === "answered" && turn.answer
+      ? [{ question: turn.question, answer: turn.answer }]
+      : [],
+  );
+  return turns.length > 0
+    ? { conversationId: state.conversationId, turns }
+    : null;
+}
+
+/** A stored conversation, validated; null when missing or unreadable. */
+export function readConversation(raw: string | null): SavedConversation | null {
+  if (raw === null) return null;
+  try {
+    const parsed = savedConversationSchema.safeParse(JSON.parse(raw));
+    return parsed.success && parsed.data.turns.length > 0 ? parsed.data : null;
+  } catch {
+    // Not JSON: stored by something else under our key. Start empty.
+    return null;
   }
 }

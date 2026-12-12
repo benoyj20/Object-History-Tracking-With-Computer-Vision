@@ -15,9 +15,12 @@ import { PanelHeading } from "@/components/panel-heading";
 import { describeAnswerCheck } from "@/lib/answer-check";
 import {
   askReducer,
+  conversationKey,
   failureMessage,
   initialAskState,
+  readConversation,
   retryQuestion,
+  saveConversation,
   type AskFailure,
   type Turn,
 } from "@/lib/ask-state";
@@ -340,6 +343,42 @@ export function AskPanel({
 
   useEffect(() => () => controller.current?.abort(), []);
 
+  // Answers already given in this tab come back after a reload or a visit
+  // to another session (lib/ask-state.ts). Storage that is blocked or full
+  // only means the conversation is not kept; asking still works.
+  useEffect(() => {
+    let saved = null;
+    try {
+      saved = readConversation(
+        window.sessionStorage.getItem(conversationKey(sessionId)),
+      );
+    } catch {
+      return;
+    }
+    if (saved) dispatch({ type: "restore", saved });
+  }, [sessionId]);
+  useEffect(() => {
+    const saved = saveConversation(state);
+    if (saved === null) return;
+    try {
+      window.sessionStorage.setItem(
+        conversationKey(sessionId),
+        JSON.stringify(saved),
+      );
+    } catch {
+      // Not kept; see above.
+    }
+  }, [state, sessionId]);
+
+  function startOver() {
+    dispatch({ type: "reset" });
+    try {
+      window.sessionStorage.removeItem(conversationKey(sessionId));
+    } catch {
+      // Nothing was kept to remove.
+    }
+  }
+
   useEffect(() => {
     const log = logRef.current;
     if (log) log.scrollTop = log.scrollHeight;
@@ -413,7 +452,7 @@ export function AskPanel({
           state.turns.length > 0 ? (
             <button
               type="button"
-              onClick={() => dispatch({ type: "reset" })}
+              onClick={startOver}
               disabled={pending}
               className="min-h-11 rounded-[3px] px-3 text-sm font-medium text-graphite hover:bg-sunken hover:text-ink disabled:opacity-45"
             >
