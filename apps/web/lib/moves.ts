@@ -303,7 +303,7 @@ export interface TagSpot {
   markOnly: boolean;
   /** Not even the mark fits: no tag (the box's glow and the caption stay). */
   hidden: boolean;
-  /** Where the full tag sits, as shares of the photo. */
+  /** Where the tag sits in the form drawn (full, short or mark), as shares of the photo. */
   rect: Box;
 }
 
