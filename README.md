@@ -162,7 +162,9 @@ tab filtered to cups (`tab` is one of `photo`, `changes`, `moves`, `compare`, `d
 (`&tab=compare&from=3&to=60`; without `to` it follows the photo shown), and `&stage=3d` shows
 the 3D counter instead of the photo. Stepping to another session keeps the tab, class and 3D
 view. Back and Forward return to each view as it was left. Answers from the assistant stay
-with their session in the browser tab until **New conversation**.
+with their session in the browser tab until **New conversation**, and a question typed but not
+sent is kept with its session too. On a touch screen, swipe the photo sideways to step through
+the session.
 
 ### Add a session from a phone video
 
