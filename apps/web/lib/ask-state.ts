@@ -214,6 +214,14 @@ export function conversationKey(sessionId: string): string {
 }
 
 /**
+ * The sessionStorage key for one session's unsent question, kept so a
+ * reload does not lose what was typed. Removed once it is sent or cleared.
+ */
+export function draftKey(sessionId: string): string {
+  return `counterlog.ask.draft.v1:${sessionId}`;
+}
+
+/**
  * How long the history service keeps an idle conversation
  * (`CONVERSATION_IDLE_SECONDS` in packages/service/.../conversations.py).
  * A saved one older than this is shown but not continued.

@@ -5,6 +5,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
@@ -16,6 +17,7 @@ import { describeAnswerCheck } from "@/lib/answer-check";
 import {
   askReducer,
   conversationKey,
+  draftKey,
   failureMessage,
   initialAskState,
   readConversation,
@@ -311,6 +313,19 @@ function FailureView({
   );
 }
 
+/** The kept draft never changes behind the page's back (sessionStorage is per tab). */
+function noSubscription() {
+  return () => {};
+}
+
+function readStoredDraft(sessionId: string): string | null {
+  try {
+    return window.sessionStorage.getItem(draftKey(sessionId));
+  } catch {
+    return null;
+  }
+}
+
 export function AskPanel({
   sessionId,
   suggestions,
@@ -337,7 +352,29 @@ export function AskPanel({
   fill?: boolean;
 }) {
   const [state, dispatch] = useReducer(askReducer, initialAskState);
-  const [draft, setDraft] = useState("");
+  // The unsent question is kept per session in sessionStorage, so a reload
+  // does not lose it: read through useSyncExternalStore (nothing on the
+  // server, so hydration matches), written as it changes.
+  const storedDraft = useSyncExternalStore(
+    noSubscription,
+    () => readStoredDraft(sessionId),
+    () => null,
+  );
+  const [edited, setEdited] = useState<{
+    sessionId: string;
+    text: string;
+  } | null>(null);
+  const draft =
+    edited?.sessionId === sessionId ? edited.text : (storedDraft ?? "");
+  function setDraft(text: string) {
+    setEdited({ sessionId, text });
+    try {
+      if (text.trim()) window.sessionStorage.setItem(draftKey(sessionId), text);
+      else window.sessionStorage.removeItem(draftKey(sessionId));
+    } catch {
+      // Not kept; asking still works.
+    }
+  }
   const controller = useRef<AbortController | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const questionRef = useRef<HTMLTextAreaElement>(null);

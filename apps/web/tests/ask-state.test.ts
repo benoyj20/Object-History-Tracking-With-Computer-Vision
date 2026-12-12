@@ -7,6 +7,7 @@ import {
   askSuggestions,
   CONVERSATION_IDLE_MS,
   conversationKey,
+  draftKey,
   failureMessage,
   initialAskState,
   readConversation,
@@ -214,4 +215,10 @@ test("suggestions ask only about what this session recorded", () => {
     )[1],
     "When was the last spoon taken away?",
   );
+});
+
+test("each session keeps its unsent question under its own key", () => {
+  assert.notEqual(draftKey("a"), draftKey("b"));
+  assert.notEqual(draftKey("a"), conversationKey("a"));
+  assert.ok(draftKey("a").startsWith("counterlog.ask"));
 });
