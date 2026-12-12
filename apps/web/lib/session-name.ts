@@ -79,6 +79,9 @@ export function groupByDay<T extends { day: string }>(
   return groups;
 }
 
+/** What separates the words of a session's name, day or time. */
+const WORD_BREAKS = /[\s\-–—,·/]+/g;
+
 /**
  * Whether a session matches what was typed to find it: every typed word, in
  * any case, starts a word of its name, day or time, as the menu shows them
@@ -92,7 +95,7 @@ export function sessionMatches(
   const words = [session.name ?? "", session.day, session.time]
     .join(" ")
     .toLowerCase()
-    .split(/[\s\-–—,·/]+/)
+    .split(WORD_BREAKS)
     .filter(Boolean);
   return query
     .toLowerCase()
@@ -106,7 +109,7 @@ type Findable = { name: string | null; day: string; time: string };
 /** Whether the typed text, as one phrase, starts a word of the name, day or time. */
 function phraseMatches(session: Findable, phrase: string): boolean {
   return [session.name ?? "", session.day, session.time].some((field) => {
-    const text = field.toLowerCase().replace(/\s+/g, " ");
+    const text = field.toLowerCase().replace(WORD_BREAKS, " ");
     return text.startsWith(phrase) || text.includes(` ${phrase}`);
   });
 }
@@ -121,7 +124,7 @@ export function findSessions<T extends Findable>(
   sessions: readonly T[],
   query: string,
 ): T[] {
-  const phrase = query.toLowerCase().trim().replace(/\s+/g, " ");
+  const phrase = query.toLowerCase().replace(WORD_BREAKS, " ").trim();
   if (phrase === "") return [...sessions];
   const exact = sessions.filter((session) => phraseMatches(session, phrase));
   return exact.length > 0

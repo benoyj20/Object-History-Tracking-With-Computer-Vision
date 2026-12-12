@@ -123,3 +123,14 @@ test("a typed day lists that day's sessions, not others whose time shares a numb
   assert.equal(findSessions(sessions, " ").length, 4);
   assert.deepEqual(findSessions(sessions, "breakfast"), []);
 });
+
+test("a phrase is found after any word break, not only a space", () => {
+  const sessions = [
+    { name: "Cleanup", day: "Oct 12", time: "4:18 pm" },
+    { name: "Lunch-cleanup", day: "Oct 12", time: "1:05 pm" },
+  ];
+  assert.deepEqual(
+    findSessions(sessions, "cleanup").map((s) => s.name),
+    ["Cleanup", "Lunch-cleanup"],
+  );
+});
