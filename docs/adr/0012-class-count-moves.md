@@ -82,3 +82,8 @@ fits a shift, rotation and zoom to the detected boxes. On these sessions that fa
   applies migration `0005` to the history on the first upload; if that run fails, the upload is
   kept and its moves show as not recorded. The assistant does not read
   moves yet.
+- Update 2026-12-12 (Benoy, `feature/moves-on-website`): the assistant now reads moves through a
+  read-only `class_moves` tool (prompt v6). It answers per class with each move's regions and
+  interval, and says moves are unknown, not absent, for a session without a `class-count-v2`
+  run. The console also counts moves in Compare and the session summary, draws them in Where
+  and on the 3D counter, and pairs a class taken away and later put down.
