@@ -9,7 +9,8 @@ import { ReadoutPage } from "@/components/landing/readout-page";
 import { classPlural } from "@/lib/format";
 import { DEMO_CHANGES, DEMO_PHOTOS } from "@/lib/landing-demo";
 import { betweenText, countsAt, intervalFigure } from "@/lib/landing-story";
-import { APP_PATH } from "@/lib/params";
+import type { PanelTab } from "@/lib/console-panel";
+import { APP_PATH, selectionHref } from "@/lib/params";
 import { DEFAULT_SPEED, TIMELAPSE_SPEEDS } from "@/lib/timelapse";
 import { cn } from "@/lib/utils";
 import { MAX_ZOOM } from "@/lib/zoom";
@@ -577,6 +578,8 @@ interface Instrument {
   body: string;
   /** Key bindings on /app, as [keys, what they do]. */
   keys?: [string[], string][];
+  /** The side-panel tab this instrument is, for a link straight to it. */
+  tab?: PanelTab;
   /** Spans both columns of the two-column (tablet) grid. */
   wide?: boolean;
   art: ReactNode;
@@ -622,6 +625,7 @@ const SIDE_PANEL: Instrument[] = [
   {
     ch: 4,
     zone: "Tab · Ask",
+    tab: "ask",
     title: "Ask",
     body: "Questions answered only from the recorded history. A class named in an answer points at the photo behind it.",
     art: <AskArt />,
@@ -629,6 +633,7 @@ const SIDE_PANEL: Instrument[] = [
   {
     ch: 5,
     zone: "Tab · In photo",
+    tab: "photo",
     title: "In photo",
     body: "The photo’s boxes as a list beside its confirmed counts, saying where any that moved came from. “How long here?” draws one object’s stay across the session.",
     art: <LifeStripArt />,
@@ -636,6 +641,7 @@ const SIDE_PANEL: Instrument[] = [
   {
     ch: 6,
     zone: "Tab · Changes",
+    tab: "changes",
     title: "Changes",
     body: "The change log: each change between its two photos, with before and after thumbnails and, when the service has one, how likely it is to be real.",
     art: <ChangeLogArt />,
@@ -643,6 +649,7 @@ const SIDE_PANEL: Instrument[] = [
   {
     ch: 7,
     zone: "Tab · Moves",
+    tab: "moves",
     title: "Moves",
     body: "Where things went: each move between its two photos, and on the photo a ghost of the old spot with an arrow to the new one, drawn only when the camera can be lined up. Things lifted and set down again are paired too.",
     art: <MovesArt />,
@@ -650,6 +657,7 @@ const SIDE_PANEL: Instrument[] = [
   {
     ch: 8,
     zone: "Tab · Compare",
+    tab: "compare",
     title: "Compare",
     body: "A summary of the session, and any two moments compared, like a diff of the counter: the counts, changes and moves between them.",
     art: <CompareArt />,
@@ -657,6 +665,7 @@ const SIDE_PANEL: Instrument[] = [
   {
     ch: 9,
     zone: "Tab · Detector",
+    tab: "detector",
     title: "Detector",
     body: "Every photo where the detector’s count differs from the count the history kept, listed for you and never turned into a change.",
     art: <DetectorArt />,
@@ -664,6 +673,7 @@ const SIDE_PANEL: Instrument[] = [
   {
     ch: 10,
     zone: "Tab · Where",
+    tab: "where",
     title: "Where",
     body: "Where each kind of thing sat across the session, as a heat map over the first photo, with numbered arrows for where it moved and a list that opens each move’s photo.",
     art: <HeatArt />,
@@ -803,6 +813,15 @@ function InstrumentGroup({
                   </span>
                 ))}
               </p>
+            ) : null}
+            {item.tab ? (
+              <Link
+                href={selectionHref({ tab: item.tab })}
+                className="console-label mt-auto inline-flex min-h-11 items-center gap-2 self-start text-signal underline decoration-1 underline-offset-4 hover:decoration-2"
+              >
+                Open the {item.title} tab
+                <ArrowIcon />
+              </Link>
             ) : null}
           </li>
         ))}
