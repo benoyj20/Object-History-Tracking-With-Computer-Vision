@@ -24,8 +24,8 @@ CS5330 Computer Vision final project, Northeastern University, by Justin Gubbens
 | Part | Lead | Status |
 | --- | --- | --- |
 | Detector | Benoy | **Working** |
-| Tracking and history | Justin | Not started |
-| Assistant and web page | Joint | Not started (starter web app only) |
+| Tracking and history | Justin | **Working**: per-class counts, changes with intervals, and moves (move threshold not yet checked against labelled moves) |
+| Assistant and web page | Joint | **Working**: history service, counter console, and assistant (answers not yet evaluated against scenarios) |
 | Evaluation | Joint | Detector scoring done; scenario evaluation not started |
 
 **Detector.** A YOLO26s model fine-tuned on Kaggle close-ups and 449 labeled counter photos from
@@ -136,8 +136,8 @@ Every `make train` run is also recorded in MLflow; see the next section.
 The site in `apps/web` (product name Counterlog) has two pages. `/` is the landing page: it
 explains the product with a built-in, drawn demo and needs no service. `/app` is the counter
 console itself: a history photo by photo, with the boxes found in each photo, the confirmed
-count of each class, every count change as the interval between two photos, and a question box
-answered by the assistant. It talks only to the history service
+count of each class, every count change as the interval between two photos, where things moved
+on the counter, and a question box answered by the assistant. It talks only to the history service
 (`packages/service`, FastAPI), which owns the SQLite history, the photos and the Claude key;
 the browser never sees any of them. Run both in two terminals:
 
