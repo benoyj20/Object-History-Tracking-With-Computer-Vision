@@ -381,16 +381,20 @@ export function CounterWorkbench({
     [photos, sessionId, writeAddress],
   );
 
-  // The latest index and loader, for the document-wide key listener.
-  // Said under the slider when a step key has nowhere to go, so a key that
-  // does nothing never looks broken; cleared after a few seconds.
-  const [keyNote, setKeyNote] = useState<string | null>(null);
+  // Said on the photo frame when a step key has nowhere to go, so a key that
+  // does nothing never looks broken. Each press stores a new object, so a
+  // repeated press restarts the timer; the note belongs to the photo it was
+  // said at and is gone as soon as another photo is shown.
+  const [keyNote, setKeyNote] = useState<{ text: string; at: number } | null>(
+    null,
+  );
   useEffect(() => {
     if (keyNote === null) return;
     const timer = window.setTimeout(() => setKeyNote(null), KEY_NOTE_MS);
     return () => window.clearTimeout(timer);
   }, [keyNote]);
   const movesRecorded = recordedMoves !== null;
+  // The latest index and loader, for the document-wide key listener.
   const keyState = useRef({
     index,
     showPhoto,
@@ -442,13 +446,14 @@ export function CounterWorkbench({
         if (target !== null && target >= 0 && target < photos.length)
           void show(target);
         else
-          setKeyNote(
-            event.shiftKey
+          setKeyNote({
+            text: event.shiftKey
               ? noChangeNote(forward, changeIdx.length > 0)
               : forward
                 ? "This is the last photo. Home goes to the first."
                 : "This is the first photo.",
-          );
+            at,
+          });
       } else if (
         (event.key === "Home" || event.key === "End") &&
         homeEndMeansPhoto(event.target)
@@ -461,9 +466,15 @@ export function CounterWorkbench({
           : nextChange(moved, at);
         if (target !== null) void show(target);
         else
-          setKeyNote(
-            noMoveNote(!event.shiftKey, recorded, moved.length > 0, stepped),
-          );
+          setKeyNote({
+            text: noMoveNote(
+              !event.shiftKey,
+              recorded,
+              moved.length > 0,
+              stepped,
+            ),
+            at,
+          });
       } else if (event.key === "b" || event.key === "B") {
         setShowBoxes((shown) => !shown);
       } else if (event.key === "+" || event.key === "=") {
@@ -613,7 +624,10 @@ export function CounterWorkbench({
             movesAtIndex={movesAt}
             onSelect={select}
             onNoChange={(forward) =>
-              setKeyNote(noChangeNote(forward, changeIdx.length > 0))
+              setKeyNote({
+                text: noChangeNote(forward, changeIdx.length > 0),
+                at: index,
+              })
             }
           >
             <TimelapsePlayer
@@ -634,7 +648,7 @@ export function CounterWorkbench({
             role="status"
             className="pointer-events-none absolute -top-3 right-3 max-w-[calc(100%-1.5rem)] rounded-[3px] bg-ink px-2 py-1 text-xs text-stone shadow-md empty:hidden"
           >
-            {keyNote}
+            {keyNote?.at === index ? keyNote.text : null}
           </p>
         </div>
       </div>

@@ -344,7 +344,7 @@ export default async function AppPage(props: PageProps<"/app">) {
       {notice ? (
         <p
           role="status"
-          className="rounded-[3px] border border-rule-strong bg-surface px-4 py-3 text-sm text-ink"
+          className="rounded-[3px] border border-rule-strong bg-surface px-4 py-3 text-sm break-words text-ink"
         >
           {notice}
         </p>
