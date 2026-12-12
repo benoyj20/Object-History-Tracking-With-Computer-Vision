@@ -38,6 +38,8 @@ const MAX_FILL_OPACITY = 0.8;
 const DIMMED_MOVE_OPACITY = 0.25;
 /** Number badges without a picked-out move: still readable, see-through. */
 const DIMMED_LABEL_OPACITY = 0.45;
+/** Within this share of the map's edge a number badge is anchored to the edge, not centred. */
+const LABEL_EDGE = 0.06;
 
 const closeClass =
   "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[3px] border border-rule bg-surface px-3 text-sm font-medium text-ink hover:border-rule-strong";
@@ -225,7 +227,21 @@ export function WhereMap({
         ? labels.map((label) => (
             <span
               key={`number-${traced.paths[label.members[0]].key}`}
-              className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-wrap items-center justify-center rounded-[10px] border-2 bg-stone text-[11px] font-semibold text-ink tabular"
+              className={cn(
+                "absolute flex flex-wrap items-center justify-center rounded-[10px] border-2 bg-stone text-[11px] font-semibold text-ink tabular",
+                // Centred on the spot, but kept inside the map near an edge,
+                // where centring would cut the number in half.
+                label.x < LABEL_EDGE
+                  ? "translate-x-0"
+                  : label.x > 1 - LABEL_EDGE
+                    ? "-translate-x-full"
+                    : "-translate-x-1/2",
+                label.y < LABEL_EDGE
+                  ? "translate-y-0"
+                  : label.y > 1 - LABEL_EDGE
+                    ? "-translate-y-full"
+                    : "-translate-y-1/2",
+              )}
               style={{
                 maxWidth: LABELS_PER_ROW * LABEL_NUMBER_PX + LABEL_RING_PX,
                 left: `${label.x * 100}%`,
