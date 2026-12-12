@@ -161,8 +161,8 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   The history service serves the recorded moves and the web console shows them (2026-12-11,
   `feature/moves-on-website`): a Moves tab (class filter, oldest or newest first, or most moves
   first; while a class is chosen the « Move » stepper and the M key step through that class)
-  and, on the photo a move arrived in, its old spot and an arrow, drawn only when the two photos line up, with
-  "moved" tags laid out so they do not cover each other. The Compare tab lists the moves between
+  and, on the photo a move arrived in, its old spot and an arrow, drawn only when the two
+  photos line up, with "moved" tags laid out so they do not cover each other. The Compare tab lists the moves between
   any two photos, marking those that may have happened just outside them; the session summary
   counts them by class; In photo tells a moved box where it came from or goes; Where draws a
   class's moves over its density with camera correction on (the tab's default), numbered, with
