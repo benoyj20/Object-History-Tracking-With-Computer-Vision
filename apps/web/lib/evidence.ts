@@ -166,7 +166,7 @@ export function describeEvidence(item: Evidence): EvidenceView {
       const result = photoResult.safeParse(item.result);
       if (!result.success) break;
       return {
-        title: "Positions in one photo",
+        title: "Where things were in one photo",
         detail: result.data.photo
           ? `${plural(result.data.objects.length, "box", "boxes")} in the photo at ${formatMoment(result.data.photo.photo_at, true)}`
           : "No photo at or before that time.",
@@ -193,7 +193,7 @@ export function describeEvidence(item: Evidence): EvidenceView {
       return {
         title: scope ? `Changes (${scope})` : "Changes",
         detail: latest
-          ? `${found}; latest: ${latest.class_name} ${latest.change} ${formatInterval(latest.happened_after, latest.happened_by)}`
+          ? `${found}; latest: ${latest.class_name} ${latest.change === "added" ? "put down" : "taken away"} ${formatInterval(latest.happened_after, latest.happened_by)}`
           : found,
         jump: latest
           ? jumpTo(

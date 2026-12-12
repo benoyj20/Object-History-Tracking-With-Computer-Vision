@@ -99,7 +99,7 @@ test("a change lookup jumps to its latest confirmed change", () => {
   assert.equal(view.title, "Changes (knife)");
   assert.match(
     view.detail ?? "",
-    /^2 changes found; latest: knife removed between 9:42 and 9:48/,
+    /^2 changes found; latest: knife taken away between 9:42 and 9:48/,
   );
   assert.deepEqual(view.jump, {
     session: "2026-12-01-0900",

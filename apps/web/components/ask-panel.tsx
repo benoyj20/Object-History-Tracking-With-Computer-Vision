@@ -30,7 +30,7 @@ import {
   evidencePhotos,
   type EvidencePhoto,
 } from "@/lib/evidence";
-import { formatMoment, plural } from "@/lib/format";
+import { formatClock, formatMoment, plural } from "@/lib/format";
 import {
   askResponseSchema,
   MAX_QUESTION_CHARACTERS,
@@ -267,7 +267,7 @@ function TurnView({
                             )
                           }
                         >
-                          Show this photo
+                          Show the photo at {formatClock(view.jump.at, true)}
                         </button>
                       ) : null}
                     </li>
