@@ -72,14 +72,9 @@ function Thumb({ photo, label }: { photo: PhotoRef; label: string }) {
           />
         ) : null}
       </span>
-      {/* The label over the time, always two lines, so thumbnails side by
-          side stay level and a narrow one never runs past its edge. */}
-      <span className="font-readout flex flex-col text-[0.68rem] text-graphite tabular">
-        <span>{label}</span>
-        <span className="whitespace-nowrap">
-          {formatClock(photo.captured_at, true)}
-        </span>
-      </span>
+      {/* The label alone: the margin beside the entry gives both photos'
+          times, to the second. */}
+      <span className="font-readout text-[0.68rem] text-graphite">{label}</span>
     </span>
   );
 }
@@ -215,7 +210,11 @@ export function ChangeLog({
         id="log-heading"
         context={`${entries.length === 1 ? "1 change" : `${entries.length} changes`} · oldest first`}
         title="What changed"
-        hint="Choose one to see the first photo that shows it."
+        hint={
+          entries.length > 0
+            ? "Choose one to see the first photo that shows it."
+            : undefined
+        }
       />
       {/* The start is the first entry anyway. */}
       {index > 0 && entries.some((entry) => entry.change.byIndex === index) ? (
@@ -284,7 +283,7 @@ export function ChangeLog({
                           {dayAndZone(after, by)} ·{" "}
                         </span>
                         <span className="tabular">
-                          {change.count_before} → {change.count_after}
+                          count {change.count_before} → {change.count_after}
                         </span>
                       </span>
                       {estimate && level ? (
