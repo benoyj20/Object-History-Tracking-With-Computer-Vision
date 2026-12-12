@@ -25,7 +25,6 @@ function box(
     confidence: 0.9,
     box: { left, top, right, bottom },
     region: "middle",
-    nearest: [],
   };
 }
 

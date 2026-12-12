@@ -250,15 +250,9 @@ def _photo_detections(reader: HistoryReader, arguments: str) -> dict[str, object
             "centre": {"x": o.centre_x, "y": o.centre_y},
             "region": f"{o.vertical} {o.horizontal}",
             "nearest": [
-                {
-                    "label": n.label,
-                    "gap": n.gap,
-                    "horizontal": n.horizontal,
-                    "vertical": n.vertical,
-                }
-                for n in o.nearest
+                {"label": n.label, "gap": n.gap, "position": n.position} for n in o.nearest
             ],
-            "overlaps": list(o.overlaps),
+            "relative_to_others": [{"label": n.label, "position": n.position} for n in o.others],
         }
         for o in placed
     ]
@@ -499,11 +493,11 @@ _TOOLS: dict[str, _ToolSpec] = {
                 "Where the detector found objects in one photo: the last photo at or before a "
                 "time, or the latest photo for at=null. For each object it gives its box and "
                 "centre as fractions of the image, its region of the image (e.g. 'bottom "
-                "left'), its nearest other objects with the gap between them and the side it "
-                "lies on (horizontal 'left'/'right' and vertical 'above'/'below' only when its "
-                "whole box lies past the other's whole box, else null), and which boxes "
-                "overlap it; left_to_right lists all objects in image order. Use it for "
-                "questions about where things are or what is next to what. It describes a "
+                "left'), its nearest other objects with the gap between them, where it lies "
+                "against every other object in words worked out from the box edges "
+                "('left of plate 1', 'at the top-left corner of plate 1', 'inside the outline "
+                "of plate 1 in the photo'); left_to_right lists all objects in image order. Use "
+                "it for questions about where things are or what is next to what. It describes a "
                 "single photo; never compare its positions with a photo from another session."
             ),
             "input_schema": _object_schema(

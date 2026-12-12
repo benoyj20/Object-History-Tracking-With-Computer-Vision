@@ -146,15 +146,9 @@ export function SnapshotStage({
   );
   const chosenText =
     mode === "detections"
-      ? moveCaption(arrived, trails, moved.ready, null, snapshot.objects)
+      ? moveCaption(arrived, trails, moved.ready)
       : mode === "3d"
-        ? moveCaption(
-            arrived,
-            trails,
-            moved.ready,
-            snapshot.objects,
-            snapshot.objects,
-          )
+        ? moveCaption(arrived, trails, moved.ready, snapshot.objects)
         : null;
   // Moves of other classes are left out of the drawing, never unmentioned.
   const othersText =

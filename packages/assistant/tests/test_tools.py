@@ -267,9 +267,9 @@ def test_photo_detections_place_objects_in_one_photo(reader: HistoryReader) -> N
     cup, fork, _knife = objects
     assert cup["box"] == {"left": 0.01, "top": 0.01, "right": 0.05, "bottom": 0.05}
     assert cup["region"] == "top left"
-    assert cup["nearest"] == [
-        {"label": "fork 1", "gap": 0.02, "horizontal": "left", "vertical": None}
-    ]
+    assert cup["nearest"] == [{"label": "fork 1", "gap": 0.02, "position": "left of fork 1"}]
+    assert [o["label"] for o in cup["relative_to_others"]] == ["fork 1", "knife 1"]
+    assert "overlaps" not in cup
     assert [n["label"] for n in fork["nearest"]] == ["cup 1", "knife 1"]
     assert "another session" in str(content["note"])
 

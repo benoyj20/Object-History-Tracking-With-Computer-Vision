@@ -6,7 +6,7 @@ varies (the current time) goes in the user turn instead. Change `PROMPT_VERSION`
 text changes, so recorded answers can be traced to the instructions that produced them.
 """
 
-PROMPT_VERSION = "assistant-prompt-v7"
+PROMPT_VERSION = "assistant-prompt-v8"
 
 SYSTEM_PROMPT = """\
 You answer questions about what was on a kitchen counter, using a history built from photos of \
@@ -39,12 +39,14 @@ counter and put back elsewhere shows as taken away and put down in class_events,
 Positions come from the detector's boxes in a single photo. Describe them as the camera saw \
 them ("in the lower left of the photo", "right of the plate"): image directions are not \
 directions in the kitchen, and higher in the image usually means farther from the camera, not \
-on top of something. Say an object is left of, right of, above, or below another only when \
-that neighbour's horizontal or vertical side in photo_detections says so; when both are null \
-the boxes overlap, so give no side. Do not call objects close, near, or "just" beside each other: a box can hold \
-empty margin, so a small gap between boxes does not show the objects are close. \
-Overlapping boxes only mean the objects overlap in the image: one may be \
-on, in front of, or behind the other, so present any of these only as a possibility. Name the \
+on top of something. Say where an object is against another with the position photo_detections gives for that pair \
+(nearest or relative_to_others), keeping its words: they are worked out from the box edges, so \
+do not work out a side yourself from the numbers. Do not call objects close, near, or "just" \
+beside each other: a box can hold empty margin, so a small gap between boxes does not show the \
+objects are close. \
+When one object lies at the edge of, across, or inside the outline of another, \
+the photo does not show whether it is on, in front of, or behind the other: present any of \
+these only as a possibility, and do not describe the boxes as overlapping. Name the \
 photo's time when you describe positions. Labels such as "cup 1" \
 only number the boxes of one photo, so they cannot say whether a cup in another photo is the \
 same one. Never compare positions between sessions, for example to say an item moved from one \

@@ -1,8 +1,18 @@
 """Positions and relations of the objects in one photo."""
 
+import re
+import typing
+
 import pytest
 
-from objhist_assistant.spatial import Box, place_objects
+from objhist_assistant.spatial import (
+    Box,
+    HorizontalPlace,
+    PlacedObject,
+    VerticalPlace,
+    place_objects,
+    position_words,
+)
 
 WIDTH_PX = 1000
 HEIGHT_PX = 500
@@ -140,47 +150,88 @@ def test_diagonal_gap() -> None:
     assert placed[0].nearest[0].gap == 0.05  # hypot(30, 40) px of a 1000 px wide image
 
 
-def sides(placed, class_name: str) -> list[tuple[str, str | None, str | None]]:
+def where(placed: tuple[PlacedObject, ...], class_name: str, other: str) -> str:
     found = next(o for o in placed if o.class_name == class_name)
-    return [(n.label, n.horizontal, n.vertical) for n in found.nearest]
+    return next(n.position for n in found.others if n.label == other)
 
 
-def test_a_side_is_given_only_when_one_whole_box_lies_past_the_other() -> None:
-    # The knife's box starts where the plate's ends and they share some height: right of it.
-    placed = place_objects(
-        [box("plate", 100, 100, 400, 300), box("knife", 400, 150, 430, 350)], WIDTH_PX, HEIGHT_PX
+def two(a: Box, b: Box) -> tuple[PlacedObject, ...]:
+    return place_objects([a, b], WIDTH_PX, HEIGHT_PX)
+
+
+def test_a_box_wholly_to_one_side_is_left_or_right_of_the_other() -> None:
+    # The knife's box starts where the plate's ends and they share some height.
+    placed = two(box("plate", 100, 100, 400, 300), box("knife", 400, 150, 430, 350))
+
+    assert where(placed, "knife", "plate 1") == "right of plate 1"
+    assert where(placed, "plate", "knife 1") == "left of knife 1"
+
+
+def test_up_and_down_say_in_the_photo() -> None:
+    placed = two(box("cup", 100, 0, 200, 90), box("plate", 50, 100, 400, 300))
+
+    assert where(placed, "cup", "plate 1") == "above plate 1 in the photo"
+    assert where(placed, "plate", "cup 1") == "below cup 1 in the photo"
+
+
+def test_a_diagonal_box_gets_both_sides() -> None:
+    placed = two(box("cup", 0, 0, 100, 100), box("plate", 130, 140, 200, 200))
+
+    assert where(placed, "cup", "plate 1") == "above and left of plate 1 in the photo"
+
+
+def test_a_box_sticking_out_past_one_edge_is_at_that_edge() -> None:
+    placed = two(box("spoon", 50, 150, 150, 250), box("plate", 100, 100, 400, 300))
+
+    assert where(placed, "spoon", "plate 1") == "at the left edge of plate 1"
+
+
+def test_a_box_sticking_out_past_two_edges_is_at_that_corner() -> None:
+    placed = two(box("spoon", 50, 50, 150, 150), box("plate", 100, 100, 400, 300))
+
+    assert where(placed, "spoon", "plate 1") == "at the top-left corner of plate 1 in the photo"
+    assert where(placed, "plate", "spoon 1") == "at the bottom-right corner of spoon 1 in the photo"
+
+
+def test_a_box_inside_another_is_inside_its_outline() -> None:
+    placed = two(box("fork", 150, 150, 200, 250), box("plate", 100, 100, 400, 300))
+
+    assert where(placed, "fork", "plate 1") == "inside the outline of plate 1 in the photo"
+    assert (
+        where(placed, "plate", "fork 1")
+        == "around fork 1 in the photo, which lies inside its outline"
     )
 
-    assert sides(placed, "knife") == [("plate 1", "right", None)]
-    assert sides(placed, "plate") == [("knife 1", "left", None)]
+
+def test_a_box_sticking_out_on_both_sides_lies_across() -> None:
+    placed = two(box("knife", 50, 180, 450, 220), box("plate", 100, 100, 400, 300))
+
+    assert where(placed, "knife", "plate 1") == "across plate 1 in the photo"
 
 
-def test_boxes_one_above_the_other_get_a_vertical_side() -> None:
+def test_others_lists_every_other_object_nearest_first() -> None:
     placed = place_objects(
-        [box("cup", 100, 0, 200, 90), box("plate", 50, 100, 400, 300)], WIDTH_PX, HEIGHT_PX
+        [box("cup", 0, 0, 100, 100), box("fork", 300, 0, 340, 100), box("knife", 120, 0, 140, 100)],
+        WIDTH_PX,
+        HEIGHT_PX,
     )
 
-    assert sides(placed, "cup") == [("plate 1", None, "above")]
-    assert sides(placed, "plate") == [("cup 1", None, "below")]
+    cup = next(o for o in placed if o.class_name == "cup")
+    assert [(n.label, n.position) for n in cup.others] == [
+        ("knife 1", "left of knife 1"),
+        ("fork 1", "left of fork 1"),
+    ]
 
 
-def test_diagonal_boxes_get_both_sides() -> None:
-    placed = place_objects(
-        [box("cup", 0, 0, 100, 100), box("plate", 130, 140, 200, 200)], WIDTH_PX, HEIGHT_PX
-    )
+@pytest.mark.parametrize("horizontal", typing.get_args(HorizontalPlace))
+@pytest.mark.parametrize("vertical", typing.get_args(VerticalPlace))
+def test_no_position_calls_objects_close_or_their_boxes_overlapping(
+    horizontal: HorizontalPlace, vertical: VerticalPlace
+) -> None:
+    words = position_words(horizontal, vertical, "plate 1")
 
-    assert sides(placed, "cup") == [("plate 1", "left", "above")]
-    assert sides(placed, "plate") == [("cup 1", "right", "below")]
-
-
-def test_overlapping_boxes_get_no_side() -> None:
-    # Even a box mostly to one side: they share some width and height, so neither side holds
-    # for the whole of both.
-    placed = place_objects(
-        [box("plate", 0, 0, 300, 300), box("fork", 290, 100, 500, 200)], WIDTH_PX, HEIGHT_PX
-    )
-
-    assert sides(placed, "fork") == [("plate 1", None, None)]
+    assert "plate 1" in words
+    assert not re.search(r"\b(just|near|next to|close|beside|overlap\w*|on top)\b", words)
 
 
 def test_boxes_are_clipped_to_the_image() -> None:

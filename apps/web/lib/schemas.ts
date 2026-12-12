@@ -149,16 +149,6 @@ export const snapshotObjectSchema = z.strictObject({
     bottom: fraction,
   }),
   region: z.string(),
-  /** The box nearest this one in the same photo, or every equally near one.
-   * A side is given only when one whole box lies past the other's whole box
-   * (objhist_assistant.spatial); both null means the boxes overlap. */
-  nearest: z.array(
-    z.strictObject({
-      label: z.string(),
-      horizontal: z.enum(["left", "right"]).nullable(),
-      vertical: z.enum(["above", "below"]).nullable(),
-    }),
-  ),
 });
 export type SnapshotObject = z.infer<typeof snapshotObjectSchema>;
 

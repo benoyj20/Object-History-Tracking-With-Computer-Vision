@@ -159,17 +159,6 @@ class FractionBox(_Model):
     bottom: float
 
 
-class NearestBox(_Model):
-    """One of the boxes nearest this one in the same photo (objhist_assistant.spatial)."""
-
-    label: str
-    horizontal: Literal["left", "right"] | None
-    """"left" when this object's whole box lies left of that box's whole box, "right" the
-    other way round; None when they share some width. Image directions."""
-    vertical: Literal["above", "below"] | None
-    """The same rule up and down the image. Both None means the two boxes overlap."""
-
-
 class SnapshotObject(_Model):
     label: str
     """Numbers the boxes of this photo only ("cup 1"); not an identity across photos."""
@@ -178,9 +167,6 @@ class SnapshotObject(_Model):
     box: FractionBox
     region: str
     """Where the centre falls, in image directions ("middle left")."""
-    nearest: list[NearestBox]
-    """The box nearest this one, edge to edge, or every equally near one; empty when it is
-    the photo's only box."""
 
 
 class ImageInfo(_Model):
@@ -318,10 +304,6 @@ def snapshot_object(placed: PlacedObject) -> SnapshotObject:
         confidence=placed.confidence,
         box=FractionBox(left=placed.left, top=placed.top, right=placed.right, bottom=placed.bottom),
         region=f"{placed.vertical} {placed.horizontal}",
-        nearest=[
-            NearestBox(label=n.label, horizontal=n.horizontal, vertical=n.vertical)
-            for n in placed.nearest
-        ],
     )
 
 

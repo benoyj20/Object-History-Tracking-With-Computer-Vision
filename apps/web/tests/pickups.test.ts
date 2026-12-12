@@ -44,7 +44,6 @@ function object(className: string, left: number, top: number): SnapshotObject {
     confidence: 0.9,
     box: { left, top, right: left + 0.1, bottom: top + 0.1 },
     region: "middle centre",
-    nearest: [],
   };
 }
 
