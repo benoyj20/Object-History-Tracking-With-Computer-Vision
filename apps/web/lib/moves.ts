@@ -329,8 +329,11 @@ function overlaps(a: Box, b: Box): boolean {
  * Places the "moved" tags of the boxes moved into one photo so none covers
  * another or leaves the photo. Each tag tries its usual spot (`tagPlacement`)
  * first, then the other edge of its box, then below, above and inside it;
- * one with no free spot is drawn compact. Sizes and gaps are shares of the
- * photo's width (x) and height (y), as drawn on screen.
+ * one with no free spot is drawn compact. Spots that also keep clear of
+ * `avoid` (the boxes' number badges, which match the In photo list) come
+ * first, even if the tag must shrink for one; a tag covers a badge only when
+ * nothing else is free. Sizes and gaps are shares of the photo's width (x)
+ * and height (y), as drawn on screen.
  */
 export function layoutTags(
   boxes: readonly Box[],
@@ -338,11 +341,13 @@ export function layoutTags(
   gaps: { gapY: number; insideY: number },
   /** The arrow mark a tag shrinks to when it has no free spot. */
   compactSize: { width: number; height: number } = { width: 0, height: 0 },
+  avoid: readonly Box[] = [],
 ): TagSpot[] {
   const placed: Box[] = [];
   const freeSpot = (
     box: Box,
     size: { width: number; height: number },
+    clearOfBadges: boolean,
   ): Omit<TagSpot, "compact" | "hidden"> | null => {
     const usual = tagPlacement(box);
     const verticals: TagVertical[] = [
@@ -359,24 +364,32 @@ export function layoutTags(
           rect.right <= 1 &&
           rect.top >= 0 &&
           rect.bottom <= 1;
-        if (inside && !placed.some((other) => overlaps(rect, other)))
+        if (
+          inside &&
+          !placed.some((other) => overlaps(rect, other)) &&
+          !(clearOfBadges && avoid.some((badge) => overlaps(rect, badge)))
+        )
           return { vertical, alignRight, rect };
       }
     }
     return null;
   };
   return boxes.map((box, i) => {
-    const full = freeSpot(box, sizes[i]);
-    if (full !== null) {
-      placed.push(full.rect);
-      return { ...full, compact: false, hidden: false };
-    }
-    // The mark looks for a free spot too; with none it is left out rather
-    // than drawn over another tag (the box's glow and the caption remain).
-    const mark = freeSpot(box, compactSize);
-    if (mark !== null) {
-      placed.push(mark.rect);
-      return { ...mark, compact: true, hidden: false };
+    // Clear of the badges first, full size then the mark; then the same
+    // allowing a badge to be covered.
+    for (const clearOfBadges of [true, false]) {
+      const full = freeSpot(box, sizes[i], clearOfBadges);
+      if (full !== null) {
+        placed.push(full.rect);
+        return { ...full, compact: false, hidden: false };
+      }
+      // The mark looks for a free spot too; with none it is left out rather
+      // than drawn over another tag (the box's glow and the caption remain).
+      const mark = freeSpot(box, compactSize, clearOfBadges);
+      if (mark !== null) {
+        placed.push(mark.rect);
+        return { ...mark, compact: true, hidden: false };
+      }
     }
     const usual = tagPlacement(box);
     return {

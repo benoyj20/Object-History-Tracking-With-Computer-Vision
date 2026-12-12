@@ -390,3 +390,57 @@ test("a mark with no free spot is left out, never drawn over a tag", () => {
   assert.equal(spots[0].hidden, false);
   assert.equal(spots[1].hidden, true);
 });
+
+test("tags keep clear of the boxes' number badges where they can", () => {
+  const gaps = { gapY: 0.02, insideY: 0.01 };
+  const compact = { width: 0.05, height: 0.05 };
+  const box = { left: 0.3, top: 0.5, right: 0.5, bottom: 0.7 };
+  // A badge where the tag would usually go (above the box, from its left):
+  // the tag takes another spot rather than hide the number.
+  const usualRect = { left: 0.3, top: 0.43, right: 0.5, bottom: 0.48 };
+  assert.equal(tagPlacement(box).vertical, "above");
+  const [moved] = layoutTags(
+    [box],
+    [{ width: 0.2, height: 0.05 }],
+    gaps,
+    compact,
+    [usualRect],
+  );
+  assert.equal(moved.compact, false);
+  const clear = (a: typeof usualRect, b: typeof usualRect) =>
+    a.right <= b.left ||
+    b.right <= a.left ||
+    a.bottom <= b.top ||
+    b.bottom <= a.top;
+  assert.ok(clear(moved.rect, usualRect));
+  // Badges all around: the tag shrinks to the arrow mark in a clear spot
+  // before it would cover a number.
+  const narrow = { left: 0.3, top: 0.5, right: 0.36, bottom: 0.7 };
+  const around = [
+    { left: 0.0, top: 0.4, right: 1.0, bottom: 0.49 },
+    { left: 0.0, top: 0.71, right: 1.0, bottom: 1.0 },
+    // Inside the box, only its left edge is taken.
+    { left: 0.29, top: 0.51, right: 0.305, bottom: 0.56 },
+    { left: 0.36, top: 0.56, right: 1.0, bottom: 0.7 },
+  ];
+  const [shrunk] = layoutTags(
+    [narrow],
+    [{ width: 0.2, height: 0.05 }],
+    gaps,
+    compact,
+    around,
+  );
+  assert.equal(shrunk.hidden, false);
+  assert.equal(shrunk.compact, true);
+  for (const badge of around) assert.ok(clear(shrunk.rect, badge));
+  // With no clear spot at all, the tag is still drawn (over a badge), not lost.
+  const [over] = layoutTags(
+    [box],
+    [{ width: 0.2, height: 0.05 }],
+    gaps,
+    compact,
+    [{ left: 0, top: 0, right: 1, bottom: 1 }],
+  );
+  assert.equal(over.hidden, false);
+  assert.equal(over.compact, false);
+});

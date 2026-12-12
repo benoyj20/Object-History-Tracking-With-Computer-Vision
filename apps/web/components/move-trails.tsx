@@ -87,6 +87,29 @@ const TAG_EDGES_PX = 16;
 const TAG_HEIGHT_PX = 22;
 const TAG_GAP_PX = 16;
 const TAG_INSIDE_PX = 4;
+/*
+ * A box's number badge (components/box-overlay.tsx): 24 px tall, centred on
+ * the box's top-left corner, at least 24 px wide; 30 px covers two digits
+ * and the ring around it.
+ */
+const BADGE_WIDTH_PX = 30;
+const BADGE_HEIGHT_PX = 28;
+/*
+ * The zoom panel's "+" in the photo's bottom-right corner at 1x
+ * (components/zoomable-photo.tsx: a 44 px button, its border, 8 px in).
+ * Zoomed in, the tags move with the photo and the panel does not.
+ */
+const ZOOM_PANEL_PX = 54;
+
+/** A box's place over the photo, as percentages of its size. */
+function boxStyle(box: Move["after"]["position"]) {
+  return {
+    left: `${box.left * 100}%`,
+    top: `${box.top * 100}%`,
+    width: `${(box.right - box.left) * 100}%`,
+    height: `${(box.bottom - box.top) * 100}%`,
+  };
+}
 
 function tagText(move: Move): string {
   return `↝ ${move.class_name} moved`;
@@ -118,6 +141,7 @@ export function MoveTrailsOverlay({
   width,
   height,
   badgeScale = 1,
+  badgeCorners = [],
 }: {
   arrived: Move[];
   trails: MoveTrail[] | null;
@@ -125,6 +149,8 @@ export function MoveTrailsOverlay({
   width: number;
   height: number;
   badgeScale?: number;
+  /** The top-left corners of the boxes whose number badges are drawn; tags keep clear of them (and of the zoom panel). */
+  badgeCorners?: readonly { left: number; top: number }[];
 }) {
   const w = width > 0 ? width : 4;
   const h = height > 0 ? height : 3;
@@ -152,8 +178,29 @@ export function MoveTrailsOverlay({
               width: ((TAG_CHAR_PX + TAG_EDGES_PX) * badgeScale) / stage.width,
               height: (TAG_HEIGHT_PX * badgeScale) / stage.height,
             },
+            [
+              ...badgeCorners.map(({ left, top }) => {
+                const halfHeight = (BADGE_HEIGHT_PX * badgeScale) / 2;
+                return {
+                  left,
+                  top: top - halfHeight / stage.height,
+                  right: left + (BADGE_WIDTH_PX * badgeScale) / stage.width,
+                  bottom: top + halfHeight / stage.height,
+                };
+              }),
+              ...(badgeScale === 1
+                ? [
+                    {
+                      left: 1 - ZOOM_PANEL_PX / stage.width,
+                      top: 1 - ZOOM_PANEL_PX / stage.height,
+                      right: 1,
+                      bottom: 1,
+                    },
+                  ]
+                : []),
+            ],
           ),
-    [arrived, stage, badgeScale],
+    [arrived, stage, badgeScale, badgeCorners],
   );
   const drawn = (trails ?? []).filter(
     (t): t is MoveTrail & { from_box: NonNullable<MoveTrail["from_box"]> } =>
@@ -248,49 +295,57 @@ export function MoveTrailsOverlay({
           );
         })}
       </svg>
+      {/* The glows first, then every tag above all of them: each glow
+          animates, which makes it its own layer, so a tag drawn inside its
+          box's glow would sit under the next box's ring and glow. */}
+      {arrived.map((move, index) => (
+        <div
+          key={`moved-${move.class_name}-${move.after.box}-${index}`}
+          className="move-mark absolute"
+          style={{
+            ...boxStyle(move.after.position),
+            "--move-ink": classColor(move.class_name),
+            "--order": index,
+          }}
+        />
+      ))}
       {arrived.map((move, index) => {
-        const { left, top, right, bottom } = move.after.position;
         const place = spots?.[index] ?? {
           ...tagPlacement(move.after.position),
           compact: false,
           hidden: false,
         };
-        return (
+        return place.hidden ? null : (
           <div
-            key={`moved-${move.class_name}-${move.after.box}-${index}`}
-            className="move-mark absolute"
+            key={`tag-${move.class_name}-${move.after.box}-${index}`}
+            className="absolute"
             style={{
-              left: `${left * 100}%`,
-              top: `${top * 100}%`,
-              width: `${(right - left) * 100}%`,
-              height: `${(bottom - top) * 100}%`,
+              ...boxStyle(move.after.position),
               "--move-ink": classColor(move.class_name),
               "--order": index,
             }}
           >
-            {place.hidden ? null : (
-              <span
-                className={cn(
-                  "move-mark-tag console-label absolute whitespace-nowrap",
-                  {
-                    above: "bottom-full mb-4",
-                    below: "top-full mt-4",
-                    inside: "top-1",
-                  }[place.vertical],
-                  // Whole class names, so Tailwind finds them in the source.
-                  place.vertical === "above"
-                    ? place.alignRight
-                      ? "right-0 origin-bottom-right"
-                      : "left-0 origin-bottom-left"
-                    : place.alignRight
-                      ? "right-0 origin-top-right"
-                      : "left-0 origin-top-left",
-                )}
-                style={{ scale: badgeScale }}
-              >
-                {place.compact ? "↝" : tagText(move)}
-              </span>
-            )}
+            <span
+              className={cn(
+                "move-mark-tag console-label absolute whitespace-nowrap",
+                {
+                  above: "bottom-full mb-4",
+                  below: "top-full mt-4",
+                  inside: "top-1",
+                }[place.vertical],
+                // Whole class names, so Tailwind finds them in the source.
+                place.vertical === "above"
+                  ? place.alignRight
+                    ? "right-0 origin-bottom-right"
+                    : "left-0 origin-bottom-left"
+                  : place.alignRight
+                    ? "right-0 origin-top-right"
+                    : "left-0 origin-top-left",
+              )}
+              style={{ scale: badgeScale }}
+            >
+              {place.compact ? "↝" : tagText(move)}
+            </span>
           </div>
         );
       })}

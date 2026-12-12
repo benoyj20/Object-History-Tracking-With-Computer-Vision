@@ -161,6 +161,11 @@ export function SnapshotStage({
   // A class an answer pointed at: its boxes here, or the amber mark where one
   // taken away had stood, or neither (said so, rather than pointing at nothing).
   const pointed = focusClass;
+  // The boxes whose number badges BoxOverlay draws (a pointed-at class fades
+  // the rest and drops their badges); the "moved" tags keep clear of them.
+  const badgeCorners = snapshot.objects
+    .filter((item) => pointed === null || item.class_name === pointed)
+    .map((item) => ({ left: item.box.left, top: item.box.top }));
   const marks = overlay?.marks ?? [];
   const tookMarks = marks.filter((mark) => mark.kind === "took");
   const putMarks = marks.filter((mark) => mark.kind === "put");
@@ -369,6 +374,7 @@ export function SnapshotStage({
                       width={image.width_px}
                       height={image.height_px}
                       badgeScale={badgeScale}
+                      badgeCorners={badgeCorners}
                     />
                   ) : null}
                 </>
