@@ -169,7 +169,10 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   a list of their times that opens each move's photo, leaving out (and counting) moves whose
   photos are not in that frame (Moves and Where share the chosen class, and the M key follows
   it on both); and the 3D counter draws the old spot and an arc when it lies in view. The open
-  tab and chosen class are kept in the page address (`?tab=moves&class=cup`), and the landing page links to each tab.
+  tab and chosen class are kept in the page address (`?tab=moves&class=cup`) and in each history
+  entry, so reloads, links, Back and Forward keep the view; the landing page links to each tab. Each
+  move, and each pair of taken away then put down, has a Compare button that opens its two photos
+  large with the path in words.
   The assistant has a read-only `class_moves` tool (prompt v6): it answers per class with each
   move's regions and interval, and says moves are unknown, not absent, for sessions without a
   moves run; its answers link to the photos the moves arrived in. The moves run does not store
