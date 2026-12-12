@@ -343,7 +343,8 @@ function overlaps(a: Box, b: Box): boolean {
 export function layoutTags(
   boxes: readonly Box[],
   sizes: readonly { width: number; height: number }[],
-  gaps: { gapY: number; insideY: number },
+  /** `apartX`/`apartY`: the least space kept between two tags. */
+  gaps: { gapY: number; insideY: number; apartX?: number; apartY?: number },
   /** Each tag's short form ("↝ cup"), used when the full tag has no free spot. */
   compactSizes: readonly { width: number; height: number }[] = [],
   avoid: readonly Box[] = [],
@@ -373,7 +374,17 @@ export function layoutTags(
           rect.bottom <= 1;
         if (
           inside &&
-          !placed.some((other) => overlaps(rect, other)) &&
+          !placed.some((other) =>
+            overlaps(
+              {
+                left: rect.left - (gaps.apartX ?? 0),
+                right: rect.right + (gaps.apartX ?? 0),
+                top: rect.top - (gaps.apartY ?? 0),
+                bottom: rect.bottom + (gaps.apartY ?? 0),
+              },
+              other,
+            ),
+          ) &&
           !(clearOfBadges && avoid.some((badge) => overlaps(rect, badge)))
         )
           return { vertical, alignRight, rect };

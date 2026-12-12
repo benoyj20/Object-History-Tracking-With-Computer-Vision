@@ -511,3 +511,16 @@ test("the move caption says why a trail is not drawn", () => {
     /, where it stood could not be loaded, so it is not drawn\.$/,
   );
 });
+
+test("tags keep a little space between them", () => {
+  const box = { left: 0.3, top: 0.4, right: 0.5, bottom: 0.6 };
+  const size = { width: 0.2, height: 0.05 };
+  const gaps = { gapY: 0.02, insideY: 0.01, apartX: 0.01, apartY: 0.01 };
+  const [a, b] = layoutTags([box, box], [size, size], gaps);
+  const apart =
+    a.rect.right + 0.01 <= b.rect.left ||
+    b.rect.right + 0.01 <= a.rect.left ||
+    a.rect.bottom + 0.01 <= b.rect.top ||
+    b.rect.bottom + 0.01 <= a.rect.top;
+  assert.ok(apart);
+});

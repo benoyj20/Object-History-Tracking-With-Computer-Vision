@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { classColor } from "@/components/class-glyph";
+import { ClassGlyph, classColor } from "@/components/class-glyph";
 import {
   arcPath,
   movesInto,
@@ -77,9 +77,13 @@ export function useMoveTrails(
  * monospace 0.72rem face tracked 0.14em (about 8.6 px a character), plus the
  * tag's padding and border. Gaps match the classes below (mb-4/mt-4, top-1).
  */
+/** Space kept between two tags, so they never touch. */
+const TAG_APART_PX = 4;
 const TAG_CHAR_PX = 8.6;
 const TAG_EDGES_PX = 16;
 const TAG_HEIGHT_PX = 22;
+/** The class icon and its gap in the mark-only tag. */
+const TAG_MARK_ICON_PX = 18;
 const TAG_GAP_PX = 16;
 const TAG_INSIDE_PX = 4;
 /*
@@ -173,6 +177,8 @@ export function MoveTrailsOverlay({
             {
               gapY: TAG_GAP_PX / stage.height,
               insideY: TAG_INSIDE_PX / stage.height,
+              apartX: (TAG_APART_PX * badgeScale) / stage.width,
+              apartY: (TAG_APART_PX * badgeScale) / stage.height,
             },
             arrived.map((move) => ({
               width:
@@ -203,7 +209,9 @@ export function MoveTrailsOverlay({
                 : []),
             ],
             {
-              width: ((TAG_CHAR_PX + TAG_EDGES_PX) * badgeScale) / stage.width,
+              width:
+                ((TAG_CHAR_PX + TAG_MARK_ICON_PX + TAG_EDGES_PX) * badgeScale) /
+                stage.width,
               height: (TAG_HEIGHT_PX * badgeScale) / stage.height,
             },
           ),
@@ -352,11 +360,21 @@ export function MoveTrailsOverlay({
               )}
               style={{ scale: badgeScale }}
             >
-              {place.markOnly
-                ? "↝"
-                : place.compact
-                  ? shortTagText(move)
-                  : tagText(move)}
+              {place.markOnly ? (
+                // The arrow and the class's icon: named without words.
+                <span className="inline-flex items-center gap-1 align-middle">
+                  ↝
+                  <ClassGlyph
+                    name={move.class_name}
+                    variant="pencil"
+                    className="size-3.5 border-0 [&_svg]:size-3"
+                  />
+                </span>
+              ) : place.compact ? (
+                shortTagText(move)
+              ) : (
+                tagText(move)
+              )}
             </span>
           </div>
         );
