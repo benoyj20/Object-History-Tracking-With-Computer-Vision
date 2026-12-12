@@ -207,22 +207,32 @@ export function ZoomablePhoto({
       ) : null}
 
       <div
-        className="absolute right-2 bottom-2 flex items-center gap-1 rounded-[2px] border border-rule-strong bg-surface/90 p-1 backdrop-blur-sm"
+        className={cn(
+          "absolute right-2 bottom-2 flex items-center gap-1 rounded-[2px] border border-rule-strong bg-surface/90 backdrop-blur-sm",
+          zoomed && "p-1",
+        )}
         onPointerDown={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
       >
-        <ZoomButton
-          label="Zoom out"
-          disabled={!zoomed}
-          onClick={() => onView((current) => zoomAt(current, 1 / ZOOM_STEP))}
-        >
-          −
-        </ZoomButton>
+        {/* At 1× only "+" shows, so the panel hides as little of the photo
+            as it can; each control keeps its slot, so focus stays on "+". */}
+        {zoomed ? (
+          <ZoomButton
+            label="Zoom out"
+            disabled={false}
+            onClick={() => onView((current) => zoomAt(current, 1 / ZOOM_STEP))}
+          >
+            −
+          </ZoomButton>
+        ) : null}
         <span
-          className="min-w-12 text-center text-xs font-medium text-ink tabular"
+          className={cn(
+            "text-center text-xs font-medium text-ink tabular",
+            zoomed ? "min-w-12" : "sr-only",
+          )}
           aria-live="polite"
         >
-          {view.scale.toFixed(1)}×
+          {zoomed ? `${view.scale.toFixed(1)}×` : ""}
         </span>
         <ZoomButton
           label="Zoom in"

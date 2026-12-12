@@ -199,7 +199,7 @@ export function ChangeLog({
         id="log-heading"
         context={`${entries.length === 1 ? "1 change" : `${entries.length} changes`} · oldest first`}
         title="What changed"
-        hint="Choose one to see the photo where it was first seen."
+        hint="Choose one to see the first photo that shows it."
       />
       <ol className="-mx-1 flex flex-col border-t border-rule">
         <li className={line(index === 0)}>

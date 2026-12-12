@@ -160,7 +160,9 @@ export function SnapshotStage({
       aria-labelledby="snapshot-heading"
       className="flex min-w-0 scroll-mt-20 flex-col gap-3 lg:min-h-0 lg:flex-1"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      {/* The tools get their own row, starting with the Detections/3D switch,
+          so the switch stays put when 3D hides the buttons after it. */}
+      <div className="flex flex-col items-start gap-y-2">
         <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           <h2 id="snapshot-heading" className="sr-only">
             Photo
@@ -178,9 +180,6 @@ export function SnapshotStage({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-graphite" aria-live="polite">
-            {loading ? "Loading photo…" : null}
-          </p>
           <div
             role="group"
             aria-label="Show as"
@@ -237,6 +236,9 @@ export function SnapshotStage({
               </span>
             </a>
           ) : null}
+          <p className="text-sm text-graphite" aria-live="polite">
+            {loading ? "Loading photo…" : null}
+          </p>
         </div>
       </div>
 
