@@ -145,3 +145,9 @@ export function photoValueText(
   const moveText = moves === 0 ? "" : `, ${plural(moves, "move")}`;
   return `Photo ${index + 1} of ${total}, ${formatMoment(iso, true)}, ${changeText}${moveText}`;
 }
+
+/** "a, b and c". */
+export function joinAnd(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}

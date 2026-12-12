@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { countOf, formatInterval, formatMoment, plural } from "./format";
+import {
+  countOf,
+  formatInterval,
+  formatMoment,
+  joinAnd,
+  plural,
+} from "./format";
 import { isSessionId } from "./params";
 import { isoWithOffset, type Evidence } from "./schemas";
 
@@ -280,25 +286,52 @@ export function evidencePhotos(
   limit: number = MAX_EVIDENCE_PHOTOS,
 ): { photos: EvidencePhoto[]; more: number } {
   const seen = new Map<string, number>();
-  const photos: EvidencePhoto[] = [];
+  const cards: { photo: EvidencePhoto; titles: string[] }[] = [];
   for (const photo of lookupPhotos(evidence)) {
     const key = `${photo.session}|${Date.parse(photo.at)}`;
     const at = seen.get(key);
     if (at === undefined) {
-      seen.set(key, photos.length);
-      photos.push(photo);
-      continue;
+      seen.set(key, cards.length);
+      cards.push({ photo, titles: [photo.title] });
+    } else if (!cards[at].titles.includes(photo.title)) {
+      cards[at].titles.push(photo.title);
     }
-    // One card per photo, naming everything the lookups found there
-    // ("glass moved; spoon moved"), not only the first.
-    const card = photos[at];
-    if (!card.title.split("; ").includes(photo.title))
-      photos[at] = { ...card, title: `${card.title}; ${photo.title}` };
   }
+  // One card per photo, naming everything the lookups found there, not only
+  // the first ("glass and spoon moved").
+  const photos = cards.map(({ photo, titles }) => ({
+    ...photo,
+    title: mergeTitles(titles),
+  }));
   return {
     photos: photos.slice(0, Math.max(0, limit)),
     more: Math.max(0, photos.length - Math.max(0, limit)),
   };
+}
+
+/** What a photo's titles end in when they name a class and what it did. */
+const TITLE_VERBS = [" moved", " put down", " taken away"] as const;
+
+/**
+ * Several titles for one photo as one: those that share a verb are joined
+ * ("glass and spoon moved"), the groups in the order first named and set
+ * apart by semicolons; any other title is kept as it is.
+ */
+function mergeTitles(titles: readonly string[]): string {
+  const groups = new Map<string, string[]>();
+  for (const title of titles) {
+    const verb = TITLE_VERBS.find((v) => title.endsWith(v));
+    const key = verb ?? title;
+    const subject = verb ? title.slice(0, -verb.length) : null;
+    const group = groups.get(key) ?? [];
+    if (subject !== null) group.push(subject);
+    groups.set(key, group);
+  }
+  return [...groups]
+    .map(([key, subjects]) =>
+      subjects.length === 0 ? key : `${joinAnd(subjects)}${key}`,
+    )
+    .join("; ");
 }
 
 /**

@@ -288,5 +288,30 @@ test("a photo where several things happened names them all", () => {
     ),
   ]);
   assert.equal(photos.length, 1);
-  assert.equal(photos[0].title, "glass moved; spoon moved");
+  assert.equal(photos[0].title, "glass and spoon moved");
+
+  // A change at the same photo keeps its own verb.
+  const mixed = evidencePhotos([
+    movesLookup([glass, { ...glass, class_name: "spoon" }]),
+    {
+      tool: "class_events",
+      arguments: { class_name: "cup", session_id: null },
+      result: {
+        events: [
+          {
+            session_id: SESSION,
+            class_name: "cup",
+            change: "added",
+            count_before: 0,
+            count_after: 1,
+            happened_after: glass.happened_after,
+            happened_by: glass.happened_by,
+          },
+        ],
+        truncated: false,
+      },
+      is_error: false,
+    },
+  ]);
+  assert.equal(mixed.photos[0].title, "glass and spoon moved; cup put down");
 });

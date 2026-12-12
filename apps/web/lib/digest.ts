@@ -1,5 +1,11 @@
 import { changeLog, type LogEntry } from "./change-log";
-import { classPlural, countOf, formatClock, formatInterval } from "./format";
+import {
+  classPlural,
+  countOf,
+  formatClock,
+  formatInterval,
+  joinAnd,
+} from "./format";
 import { oneDay } from "./moment-diff";
 import { movesPerClass, type SessionMoves } from "./moves";
 import type { PhotoRef } from "./schemas";
@@ -28,12 +34,6 @@ export const DIGEST_MAX_LISTED_MOVE_CLASSES = 3;
 function amountOf(count: number, className: string): string {
   if (count !== 1) return countOf(count, className);
   return `${/^[aeiou]/i.test(className) ? "an" : "a"} ${className}`;
-}
-
-/** "a, b and c". */
-function joinAnd(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 /** The confirmed counts at one photo, as "2 cups, a fork and a plate". */
