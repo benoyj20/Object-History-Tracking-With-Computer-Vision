@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { MarginTime } from "@/components/change-log";
 import { ClassGlyph } from "@/components/class-glyph";
 import { ComparePhotosDialog } from "@/components/compare-dialog";
 import { OutlinedThumb } from "@/components/outlined-thumb";
+import { JumpToCurrent } from "@/components/jump-to-current";
 import { DisclosureMark } from "@/components/marks";
 import { PanelHeading } from "@/components/panel-heading";
 import { PickupLog } from "@/components/pickup-log";
@@ -109,6 +110,8 @@ export function MoveLog({
     [recorded, only],
   );
   const listed = newestFirst ? [...steps].reverse() : steps;
+  const list = useRef<HTMLOListElement>(null);
+  const hasCurrent = steps.some((step) => step.afterIndex === index);
   const listedMoves = steps.reduce((sum, step) => sum + step.moves.length, 0);
   const threshold =
     moves?.min_move_distance != null
@@ -253,8 +256,13 @@ export function MoveLog({
               ) : null}
             </div>
           ) : null}
+          {hasCurrent && steps.length > 1 ? (
+            <JumpToCurrent list={list}>
+              Go to the move into photo {index + 1}
+            </JumpToCurrent>
+          ) : null}
           {steps.length > 0 ? (
-            <ol className="-mx-1 flex flex-col border-t border-rule">
+            <ol ref={list} className="-mx-1 flex flex-col border-t border-rule">
               {listed.map((step) => {
                 const selected = step.afterIndex === index;
                 const after = step.before.captured_at;

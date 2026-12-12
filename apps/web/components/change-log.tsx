@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ClassRender } from "@/components/class-render";
 import { CompareChange } from "@/components/compare-dialog";
+import { JumpToCurrent } from "@/components/jump-to-current";
 import { PanelHeading } from "@/components/panel-heading";
 import {
   confidenceByChange,
@@ -194,6 +195,7 @@ export function ChangeLog({
       "grid grid-cols-[5.25rem_minmax(0,1fr)] border-b border-rule @xl:grid-cols-[6.5rem_minmax(0,1fr)]",
       selected ? "bg-sunken" : "has-[button:hover]:bg-sunken/60",
     );
+  const list = useRef<HTMLOListElement>(null);
   const entryButton =
     "flex w-full min-h-11 flex-col gap-3 rounded-[2px] py-4 pr-2 pl-4 text-left @xl:flex-row @xl:items-center @xl:justify-between";
 
@@ -209,7 +211,13 @@ export function ChangeLog({
         title="What changed"
         hint="Choose one to see the first photo that shows it."
       />
-      <ol className="-mx-1 flex flex-col border-t border-rule">
+      {/* The start is the first entry anyway. */}
+      {index > 0 && entries.some((entry) => entry.change.byIndex === index) ? (
+        <JumpToCurrent list={list}>
+          Go to the change in photo {index + 1}
+        </JumpToCurrent>
+      ) : null}
+      <ol ref={list} className="-mx-1 flex flex-col border-t border-rule">
         <li className={line(index === 0)}>
           <MarginTime
             after={null}
