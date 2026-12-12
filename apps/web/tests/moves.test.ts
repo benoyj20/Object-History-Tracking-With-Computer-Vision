@@ -146,7 +146,7 @@ test("regions name the thirds of the photo", () => {
   );
   assert.equal(
     regionOf({ left: 0.4, right: 0.6, top: 0.4, bottom: 0.6 }),
-    "centre",
+    "middle centre",
   );
   assert.equal(
     regionOf({ left: 0, right: 0.1, top: 0.9, bottom: 1 }),
@@ -160,7 +160,7 @@ test("the demo glass goes from the top right to the middle left", () => {
     before: { ...glass.after },
     after: { ...glass.after },
   });
-  assert.equal(movePath(sameRegion), "within the middle left");
+  assert.equal(movePath(sameRegion), "shifted within the middle left");
 });
 
 test("a move's share of the photo never reads as zero", () => {

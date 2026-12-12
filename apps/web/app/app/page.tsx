@@ -258,12 +258,15 @@ export default async function AppPage(props: PageProps<"/app">) {
     moves.kind === "ok" && moves.data.status === "recorded"
       ? ` · ${plural(moves.data.moves.length, "move")}`
       : "";
-  const summary = `${plural(current.photo_count, "photo")} · ${plural(current.change_count, "change")}${moveCount}${
+  // A session where things only moved must not read as "0 changes".
+  const changeText =
+    current.change_count === 0
+      ? "nothing put down or taken away after the first photo"
+      : plural(current.change_count, "change");
+  const summary = `${plural(current.photo_count, "photo")} · ${changeText}${moveCount}${
     latestChange
       ? ` · latest: ${latestChange.class_name} ${latestChange.change === "added" ? "put down" : "taken away"}, ${formatInterval(latestChange.happened_after?.captured_at ?? null, latestChange.happened_by.captured_at)}`
-      : moveCount
-        ? " · counts unchanged after the first photo"
-        : " · nothing changed after the first photo"
+      : ""
   }`;
 
   return (

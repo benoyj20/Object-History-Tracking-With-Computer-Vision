@@ -251,15 +251,13 @@ function third<T>(value: number, names: readonly [T, T, T]): T {
 }
 
 /**
- * Where a box sits in its own photo, in words ("top right"), as the service
- * names `/snapshot` regions; "middle centre" reads as "centre".
+ * Where a box sits in its own photo, in words ("top right"), named as the
+ * service names `/snapshot` regions, "middle centre" included.
  */
 export function regionOf(box: Box): string {
   const across = third((box.left + box.right) / 2, THIRDS_ACROSS);
   const down = third((box.top + box.bottom) / 2, THIRDS_DOWN);
-  return down === "middle" && across === "centre"
-    ? "centre"
-    : `${down} ${across}`;
+  return `${down} ${across}`;
 }
 
 /**
@@ -294,7 +292,7 @@ export function tagPlacement(box: Box): {
 export function movePath(move: Move): string {
   const from = regionOf(move.before.position);
   const to = regionOf(move.after.position);
-  return from === to ? `within the ${to}` : `${from} → ${to}`;
+  return from === to ? `shifted within the ${to}` : `${from} → ${to}`;
 }
 
 /**

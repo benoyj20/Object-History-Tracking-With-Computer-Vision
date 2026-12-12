@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { dayAndZone, MarginTime } from "@/components/change-log";
 import { ClassGlyph } from "@/components/class-glyph";
 import { OutlinedThumb } from "@/components/outlined-thumb";
+import { DisclosureMark } from "@/components/marks";
 import { PanelHeading } from "@/components/panel-heading";
 import { PickupLog } from "@/components/pickup-log";
 import { formatInterval, plural } from "@/lib/format";
@@ -78,6 +79,7 @@ export function MoveLog({
   onSelect: (index: number) => void;
 }) {
   const [only, setOnly] = useState<string | null>(null);
+  const [newestFirst, setNewestFirst] = useState(false);
   const recorded = useMemo(
     () => (moves?.status === "recorded" ? moves.moves : []),
     [moves],
@@ -92,6 +94,8 @@ export function MoveLog({
       ),
     [recorded, only],
   );
+  const listed = newestFirst ? [...steps].reverse() : steps;
+  const listedMoves = steps.reduce((sum, step) => sum + step.moves.length, 0);
   const threshold =
     moves?.min_move_distance != null
       ? moveShare(moves.min_move_distance)
@@ -111,8 +115,8 @@ export function MoveLog({
       <PanelHeading
         id="moves-heading"
         context={
-          moves?.status === "recorded"
-            ? `${plural(recorded.length, "move")} · oldest first`
+          moves?.status === "recorded" && steps.length > 0
+            ? `${plural(listedMoves, only === null ? "move" : `${only} move`)} between ${plural(steps.length, "pair")} of photos`
             : "Moves"
         }
         title="What moved"
@@ -146,53 +150,100 @@ export function MoveLog({
         </div>
       ) : (
         <>
-          <p className="text-sm text-graphite">
-            Moves are by class, like the counts: &ldquo;glass moved&rdquo; means
-            a glass left one spot and a glass stands at another
-            {threshold ? `, at least ${threshold} of the photo away` : ""}. An
-            object lifted out of view and put down elsewhere shows in Changes
-            instead, as taken away and put down. Between photos that could not
-            be lined up (too little counter in view), moves are unknown. The
-            threshold is provisional: it has not yet been checked against
-            labelled moves.
-          </p>
-          {classes.length > 1 ? (
-            <div
-              role="group"
-              aria-label="Show moves of"
-              className="flex flex-wrap gap-1.5"
-            >
-              <button
-                type="button"
-                aria-pressed={only === null}
-                onClick={() => setOnly(null)}
-                className="move-filter inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-rule px-3 text-sm font-medium"
-              >
-                All{" "}
-                <span className="tabular text-graphite">{recorded.length}</span>
-              </button>
-              {classes.map(({ className, count }) => (
-                <button
-                  key={className}
-                  type="button"
-                  aria-pressed={only === className}
-                  onClick={() =>
-                    setOnly((current) =>
-                      current === className ? null : className,
-                    )
-                  }
-                  className="move-filter inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-rule px-3 text-sm font-medium"
+          <div className="text-sm text-graphite">
+            <p>
+              Moves are by class, like the counts: &ldquo;glass moved&rdquo;
+              means a glass left one spot and a glass stands at another
+              {threshold ? `, at least ${threshold} of the photo away` : ""}.
+            </p>
+            <details className="group">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 font-medium text-ink [&::-webkit-details-marker]:hidden">
+                What a move can miss
+                <DisclosureMark />
+              </summary>
+              <ul className="flex list-disc flex-col gap-1 pb-2 pl-5">
+                <li>
+                  An object lifted out of view and put down elsewhere shows in
+                  Changes instead, as taken away and put down.
+                </li>
+                <li>
+                  Between photos that could not be lined up (too little counter
+                  in view), moves are unknown, not absent.
+                </li>
+                <li>
+                  The distance threshold is provisional: it has not yet been
+                  checked against labelled moves.
+                </li>
+              </ul>
+            </details>
+          </div>
+          {classes.length > 1 || steps.length > 1 ? (
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+              {classes.length > 1 ? (
+                <div
+                  role="group"
+                  aria-label="Show moves of"
+                  className="flex flex-wrap gap-1.5"
                 >
-                  <ClassGlyph name={className} />
-                  {className}
-                  <span className="tabular text-graphite">{count}</span>
-                </button>
-              ))}
+                  <button
+                    type="button"
+                    aria-pressed={only === null}
+                    onClick={() => setOnly(null)}
+                    className="move-filter inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-rule px-3 text-sm font-medium"
+                  >
+                    All{" "}
+                    <span className="tabular text-graphite">
+                      {recorded.length}
+                    </span>
+                  </button>
+                  {classes.map(({ className, count }) => (
+                    <button
+                      key={className}
+                      type="button"
+                      aria-pressed={only === className}
+                      onClick={() =>
+                        setOnly((current) =>
+                          current === className ? null : className,
+                        )
+                      }
+                      className="move-filter inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-rule px-3 text-sm font-medium"
+                    >
+                      <ClassGlyph name={className} />
+                      {className}
+                      <span className="tabular text-graphite">{count}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {steps.length > 1 ? (
+                <div
+                  role="group"
+                  aria-label="Order"
+                  className="flex flex-wrap gap-1.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!newestFirst}
+                    onClick={() => setNewestFirst(false)}
+                    className="move-filter inline-flex min-h-11 items-center rounded-[3px] border border-rule px-3 text-sm font-medium"
+                  >
+                    Oldest first
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={newestFirst}
+                    onClick={() => setNewestFirst(true)}
+                    className="move-filter inline-flex min-h-11 items-center rounded-[3px] border border-rule px-3 text-sm font-medium"
+                  >
+                    Newest first
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : null}
           {steps.length > 0 ? (
             <ol className="-mx-1 flex flex-col border-t border-rule">
-              {steps.map((step) => {
+              {listed.map((step) => {
                 const selected = step.afterIndex === index;
                 const after = step.before.captured_at;
                 const by = step.after.captured_at;
