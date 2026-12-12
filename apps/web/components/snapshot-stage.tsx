@@ -158,7 +158,8 @@ export function SnapshotStage({
   const canCompare =
     mode === "detections" && image.available && beforeSrc !== null;
   const wiping = canCompare && comparing;
-  // A class an answer pointed at: its boxes here, or the amber mark where one
+  // A class a link pointed at (an answer's photo link or the landing
+  // page's): its boxes here, or the amber mark where one
   // taken away had stood, or neither (said so, rather than pointing at nothing).
   const pointed = focusClass;
   // The boxes whose number badges BoxOverlay draws (a pointed-at class fades
@@ -173,12 +174,12 @@ export function SnapshotStage({
     pointed === null
       ? null
       : snapshot.objects.some((item) => item.class_name === pointed)
-        ? `From the answer: the ${classPlural(pointed)} here are picked out.`
+        ? `Picked out: the ${classPlural(pointed)} here.`
         : overlay?.marks.some(
               (mark) => mark.kind === "took" && mark.className === pointed,
             )
-          ? `From the answer: amber marks where the ${pointed} taken away had stood.`
-          : `From the answer: no ${pointed} was detected in this photo.`;
+          ? `Picked out: amber marks where the ${pointed} taken away had stood.`
+          : `Picked out: the ${pointed}, but none was detected in this photo.`;
 
   return (
     <section
