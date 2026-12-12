@@ -30,6 +30,7 @@ export function PhotoScrubber({
   moveClass = null,
   movesAtIndex = () => 0,
   onSelect,
+  onNoChange,
   children = null,
 }: {
   photos: PhotoRef[];
@@ -44,6 +45,8 @@ export function PhotoScrubber({
    * slider's spoken value. */
   movesAtIndex?: (index: number) => number;
   onSelect: (index: number) => void;
+  /** Shift + ← → found no change that way (true: forward). */
+  onNoChange?: (forward: boolean) => void;
   /** More controls for the button row, between the photo and change steps. */
   children?: React.ReactNode;
 }) {
@@ -71,8 +74,10 @@ export function PhotoScrubber({
       (event.key === "ArrowLeft" || event.key === "ArrowRight")
     ) {
       event.preventDefault();
-      const target = event.key === "ArrowRight" ? next : previous;
+      const forward = event.key === "ArrowRight";
+      const target = forward ? next : previous;
       if (target !== null) go(target);
+      else onNoChange?.(forward);
       return;
     }
     const moves: Record<string, number> = {

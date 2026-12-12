@@ -80,6 +80,32 @@ function keyTarget(target: EventTarget | null): KeyTarget {
   return "other";
 }
 
+/** How long a "nowhere to go" note stays under the slider. */
+const KEY_NOTE_MS = 4000;
+
+/** Why Shift + ← → found no change to go to. */
+function noChangeNote(forward: boolean, anyChanges: boolean): string {
+  if (!anyChanges) return "No count changed in this session.";
+  return forward
+    ? "No later change. Home goes to the first photo."
+    : "No earlier change.";
+}
+
+/** Why M or Shift + M found no move to go to; unrecorded is not "none". */
+function noMoveNote(
+  forward: boolean,
+  recorded: boolean,
+  anyMoves: boolean,
+  className: string | null,
+): string {
+  if (!recorded) return "Moves were not recorded for this session.";
+  const kind = className === null ? "move" : `${className} move`;
+  if (!anyMoves) return `No ${kind} was recorded in this session.`;
+  return forward
+    ? `No later ${kind}. Home goes to the first photo.`
+    : `No earlier ${kind}.`;
+}
+
 export function CounterWorkbench({
   sessionId,
   photos,
@@ -352,26 +378,55 @@ export function CounterWorkbench({
   );
 
   // The latest index and loader, for the document-wide key listener.
-  const keyState = useRef({ index, showPhoto, moveIdx });
+  // Said under the slider when a step key has nowhere to go, so a key that
+  // does nothing never looks broken; cleared after a few seconds.
+  const [keyNote, setKeyNote] = useState<string | null>(null);
   useEffect(() => {
-    keyState.current = { index, showPhoto, moveIdx };
+    if (keyNote === null) return;
+    const timer = window.setTimeout(() => setKeyNote(null), KEY_NOTE_MS);
+    return () => window.clearTimeout(timer);
+  }, [keyNote]);
+  const movesRecorded = recordedMoves !== null;
+  const keyState = useRef({
+    index,
+    showPhoto,
+    moveIdx,
+    movesRecorded,
+    steppedClass,
+  });
+  useEffect(() => {
+    keyState.current = {
+      index,
+      showPhoto,
+      moveIdx,
+      movesRecorded,
+      steppedClass,
+    };
   });
   useEffect(() => {
     // Home and End also scroll the page (below lg) and the side panel, so
-    // they open the first or last photo only from the photo's column, or
-    // with nothing focused where the console fills one screen.
+    // they open the first or last photo only from the photo's column, or,
+    // where the console fills one screen, from anywhere outside the panel.
     function homeEndMeansPhoto(target: EventTarget | null): boolean {
       if (target instanceof Node && stageColumn.current?.contains(target))
         return true;
+      if (!window.matchMedia("(min-width: 64rem)").matches) return false;
       return (
-        target === document.body &&
-        window.matchMedia("(min-width: 64rem)").matches
+        !(target instanceof Element) ||
+        // A closed popover holds no focus, so `[popover]` is an open one.
+        target.closest("#console-panel, [popover]") === null
       );
     }
     function onKey(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (keyBelongsToTarget(keyTarget(event.target), event.key)) return;
-      const { index: at, showPhoto: show, moveIdx: moved } = keyState.current;
+      const {
+        index: at,
+        showPhoto: show,
+        moveIdx: moved,
+        movesRecorded: recorded,
+        steppedClass: stepped,
+      } = keyState.current;
       let handled = true;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         const forward = event.key === "ArrowRight";
@@ -382,6 +437,14 @@ export function CounterWorkbench({
           : at + (forward ? 1 : -1);
         if (target !== null && target >= 0 && target < photos.length)
           void show(target);
+        else
+          setKeyNote(
+            event.shiftKey
+              ? noChangeNote(forward, changeIdx.length > 0)
+              : forward
+                ? "This is the last photo. Home goes to the first."
+                : "This is the first photo.",
+          );
       } else if (
         (event.key === "Home" || event.key === "End") &&
         homeEndMeansPhoto(event.target)
@@ -393,6 +456,10 @@ export function CounterWorkbench({
           ? previousChange(moved, at)
           : nextChange(moved, at);
         if (target !== null) void show(target);
+        else
+          setKeyNote(
+            noMoveNote(!event.shiftKey, recorded, moved.length > 0, stepped),
+          );
       } else if (event.key === "b" || event.key === "B") {
         setShowBoxes((shown) => !shown);
       } else if (event.key === "+" || event.key === "=") {
@@ -541,6 +608,9 @@ export function CounterWorkbench({
             moveClass={steppedClass}
             movesAtIndex={movesAt}
             onSelect={select}
+            onNoChange={(forward) =>
+              setKeyNote(noChangeNote(forward, changeIdx.length > 0))
+            }
           >
             <TimelapsePlayer
               variant="bar"
@@ -554,6 +624,13 @@ export function CounterWorkbench({
           </PhotoScrubber>
           <p className="sr-only" aria-live="polite">
             {announced}
+          </p>
+          {/* On the frame's top edge, so the note never moves the layout. */}
+          <p
+            role="status"
+            className="pointer-events-none absolute -top-3 right-3 max-w-[calc(100%-1.5rem)] rounded-[3px] bg-ink px-2 py-1 text-xs text-stone shadow-md empty:hidden"
+          >
+            {keyNote}
           </p>
         </div>
       </div>
