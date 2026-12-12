@@ -286,6 +286,11 @@ export function VideoUpload({
           change: the console looks at the video every half second and keeps
           only the moments when nothing is moving, so hands are out of the way.
         </p>
+        <p className="max-w-[60ch] text-sm text-graphite">
+          The video goes only to the history service, which makes the photos,
+          finds the objects and adds a new session to the session menu. The
+          assistant reads the counts it records, never the video or photos.
+        </p>
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col gap-1.5">
             <label
@@ -488,15 +493,19 @@ export function VideoUpload({
           }}
         >
           <div className="flex items-center justify-between gap-4 border-b border-rule px-4 py-2 sm:px-5">
-            <h2
-              id={`${ids}-heading`}
-              className="text-base font-semibold text-ink"
-            >
-              Add a video
-              <span className="ml-3 text-sm font-normal text-graphite">
+            {/* The subtitle sits beside the heading, not in it, so the
+                dialog is named "Add a video" rather than both run together. */}
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <h2
+                id={`${ids}-heading`}
+                className="text-base font-semibold text-ink"
+              >
+                Add a video
+              </h2>
+              <p className="text-sm text-graphite">
                 Turn a phone video into a session
-              </span>
-            </h2>
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
