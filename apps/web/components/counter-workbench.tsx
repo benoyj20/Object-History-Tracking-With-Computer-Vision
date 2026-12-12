@@ -419,6 +419,7 @@ export function CounterWorkbench({
               index={index}
               onSelect={select}
               moves={moves}
+              changes={changes}
             />
           ),
           detector: (
