@@ -23,7 +23,6 @@ import { changeLog, startingCounts } from "@/lib/change-log";
 import { countStrip } from "@/lib/count-strip";
 import { plural } from "@/lib/format";
 import { moveIndexes, type SessionMoves } from "@/lib/moves";
-import { pickups } from "@/lib/pickups";
 import { selectionHref } from "@/lib/params";
 import {
   problemSchema,
@@ -145,7 +144,6 @@ export function CounterWorkbench({
       setMoveFilter(className === null ? null : { sessionId, className }),
     [sessionId],
   );
-  const pickupCount = useMemo(() => pickups(changes).length, [changes]);
   const strip = useMemo(
     () => countStrip(photos, lanes, detected),
     [photos, lanes, detected],
@@ -221,6 +219,18 @@ export function CounterWorkbench({
   );
   // The scrubber moves at once; the photo follows when it arrives.
   const index = targetIndex ?? shownIndex;
+
+  // A link that names a tab (a landing-page card, a saved view) is about that
+  // tab: on narrower screens, where the panel comes after the photo and its
+  // transport, bring the panel into view once the page has loaded.
+  const linkedTab = useRef(initialTab);
+  useEffect(() => {
+    if (linkedTab.current === null || linkedTab.current === "ask") return;
+    if (window.matchMedia("(min-width: 64rem)").matches) return;
+    document
+      .getElementById("console-panel")
+      ?.scrollIntoView({ block: "start" });
+  }, []);
 
   // The open tab and chosen class live in the address and history entry.
   const writeAddress = useConsoleAddress({
@@ -464,18 +474,13 @@ export function CounterWorkbench({
             text: String(log.length),
             label: log.length === 1 ? "1 change" : `${log.length} changes`,
           },
-          ...(recordedMoves || pickupCount > 0
+          // Moves only, like the session line ("0 moves"); the pairs of
+          // taken away then put down are listed in the tab, not counted here.
+          ...(recordedMoves
             ? {
                 moves: {
-                  text: String((recordedMoves?.length ?? 0) + pickupCount),
-                  label: [
-                    recordedMoves ? plural(recordedMoves.length, "move") : null,
-                    pickupCount > 0
-                      ? `${plural(pickupCount, "pair")} of taken away, then put down`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(", "),
+                  text: String(recordedMoves.length),
+                  label: plural(recordedMoves.length, "move"),
                 },
               }
             : {}),

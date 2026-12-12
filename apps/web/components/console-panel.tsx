@@ -46,7 +46,11 @@ export function ConsolePanel({
   return (
     // One framed instrument: the tabs run along its top edge and the chosen
     // tab's content fills the rest, scrolling by itself from lg.
-    <div className="console-frame panel-shell @container flex min-w-0 flex-col bg-surface/80 lg:h-full lg:min-h-0">
+    <div
+      id="console-panel"
+      // Clear of the sticky site header when scrolled to.
+      className="console-frame panel-shell @container flex min-w-0 scroll-mt-20 flex-col bg-surface/80 lg:h-full lg:min-h-0"
+    >
       <div
         role="tablist"
         aria-label="Console"
