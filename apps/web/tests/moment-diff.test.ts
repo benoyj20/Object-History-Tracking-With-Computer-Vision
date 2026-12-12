@@ -268,6 +268,7 @@ test("the two-photo dialog describes every class's boxes when unfocused", () => 
     confidence: 0.9,
     box,
     region: "middle",
+    nearest: [],
   });
   assert.equal(
     detectorSawAllText([

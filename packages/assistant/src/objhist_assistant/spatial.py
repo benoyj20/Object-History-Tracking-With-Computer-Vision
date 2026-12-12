@@ -23,6 +23,8 @@ GAP_TIE_TOLERANCE = 1e-9
 
 HorizontalRegion = Literal["left", "centre", "right"]
 VerticalRegion = Literal["top", "middle", "bottom"]
+HorizontalSide = Literal["left", "right"]
+VerticalSide = Literal["above", "below"]
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,14 @@ class Neighbour:
     gap: float
     """Edge-to-edge distance between the two boxes as a fraction of the image width; 0 when
     they touch or overlap."""
+    horizontal: HorizontalSide | None
+    """"left" when this object's whole box lies left of the neighbour's whole box (its right
+    edge at or before the neighbour's left edge), "right" the other way round; None when the
+    two boxes share some width. An object lies inside its box, so a side given here holds for
+    the objects themselves, whatever empty margin either box has."""
+    vertical: VerticalSide | None
+    """"above" or "below" in the image, on the same whole-box rule; None when the boxes share
+    some height. Both None means the boxes overlap: the objects may or may not touch."""
 
 
 @dataclass(frozen=True)
@@ -98,7 +108,26 @@ def place_objects(
         gaps = {j: _gap_px(box, ordered[j]) / image_width_px for j in others}
         smallest = min(gaps.values(), default=None)
         nearest = tuple(
-            Neighbour(labels[j], _round(gap))
+            Neighbour(
+                labels[j],
+                _round(gap),
+                _side(
+                    box.x_max_px,
+                    box.x_min_px,
+                    ordered[j].x_min_px,
+                    ordered[j].x_max_px,
+                    "left",
+                    "right",
+                ),
+                _side(
+                    box.y_max_px,
+                    box.y_min_px,
+                    ordered[j].y_min_px,
+                    ordered[j].y_max_px,
+                    "above",
+                    "below",
+                ),
+            )
             for j, gap in gaps.items()
             if smallest is not None and gap - smallest <= GAP_TIE_TOLERANCE
         )
@@ -158,6 +187,18 @@ def _gap_px(a: Box, b: Box) -> float:
     dx = max(b.x_min_px - a.x_max_px, a.x_min_px - b.x_max_px, 0.0)
     dy = max(b.y_min_px - a.y_max_px, a.y_min_px - b.y_max_px, 0.0)
     return math.hypot(dx, dy)
+
+
+def _side[Side: str](
+    own_max: float, own_min: float, other_min: float, other_max: float, before: Side, after: Side
+) -> Side | None:
+    """`before` when the own box ends at or before the other begins along one axis, `after`
+    when it begins at or after the other ends, None when they share some extent."""
+    if own_max <= other_min:
+        return before
+    if own_min >= other_max:
+        return after
+    return None
 
 
 def _overlap(a: Box, b: Box) -> bool:

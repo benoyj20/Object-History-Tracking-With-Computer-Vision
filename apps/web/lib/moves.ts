@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { formatInterval, regionLabel } from "./format";
 import { referenceBoxSchema } from "./session-boxes";
-import { photoRefSchema, snapshotObjectSchema } from "./schemas";
+import { sideOnlyText } from "./beside";
+import {
+  photoRefSchema,
+  snapshotObjectSchema,
+  type SnapshotObject,
+} from "./schemas";
 import { fetchFromService, query, type ServiceResult } from "./service-client";
 
 /*
@@ -542,6 +547,7 @@ export function moveCaption(
   trails: MoveTrail[] | null,
   ready: boolean,
   counter: readonly { class_name: string }[] | null = null,
+  here: readonly Pick<SnapshotObject, "nearest">[] = [],
 ): string | null {
   if (arrived.length === 0) return null;
   const byMove = new Map(
@@ -557,7 +563,11 @@ export function moveCaption(
     const source = oneSource ? "" : ` of photo ${move.before.photo_index + 1}`;
     // The box's number, as its badge and the In photo list show it, says
     // which box each part is about when a class moved more than once.
-    const base = `the ${move.class_name} in box ${move.after.box + 1}, from the ${from}${source} (${distance})`;
+    // Where it now stands against its nearest box, only when a whole-box side
+    // holds (lib/beside.ts); overlapping boxes are left to the In photo list.
+    const side = sideOnlyText(here[move.after.box]?.nearest ?? []);
+    const now = side === null ? "," : `, now ${side},`;
+    const base = `the ${move.class_name} in box ${move.after.box + 1}${now} from the ${from}${source} (${distance})`;
     if (!ready) return base;
     if (trail?.from_box) {
       if (counter === null || trailOnCounter(trail, counter) !== null)

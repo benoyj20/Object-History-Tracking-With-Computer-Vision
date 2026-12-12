@@ -29,7 +29,14 @@
         "right": 0.189,
         "bottom": 0.775
       },
-      "region": "middle left"
+      "region": "middle left",
+      "nearest": [
+        {
+          "label": "cup 1",
+          "horizontal": null,
+          "vertical": "below"
+        }
+      ]
     },
     {
       "label": "cup 1",
@@ -41,7 +48,14 @@
         "right": 0.269,
         "bottom": 0.467
       },
-      "region": "middle left"
+      "region": "middle left",
+      "nearest": [
+        {
+          "label": "glass 1",
+          "horizontal": null,
+          "vertical": "above"
+        }
+      ]
     },
     {
       "label": "plate 1",
@@ -53,7 +67,14 @@
         "right": 0.738,
         "bottom": 0.75
       },
-      "region": "middle centre"
+      "region": "middle centre",
+      "nearest": [
+        {
+          "label": "cup 2",
+          "horizontal": null,
+          "vertical": null
+        }
+      ]
     },
     {
       "label": "cup 2",
@@ -65,7 +86,14 @@
         "right": 0.809,
         "bottom": 0.725
       },
-      "region": "middle right"
+      "region": "middle right",
+      "nearest": [
+        {
+          "label": "plate 1",
+          "horizontal": null,
+          "vertical": null
+        }
+      ]
     }
   ],
   "confirmed": {

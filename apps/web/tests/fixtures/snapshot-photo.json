@@ -33,7 +33,14 @@
         "right": 0.27,
         "bottom": 0.467
       },
-      "region": "middle left"
+      "region": "middle left",
+      "nearest": [
+        {
+          "label": "fork 1",
+          "horizontal": null,
+          "vertical": "above"
+        }
+      ]
     },
     {
       "label": "fork 1",
@@ -45,7 +52,14 @@
         "right": 0.313,
         "bottom": 0.883
       },
-      "region": "bottom left"
+      "region": "bottom left",
+      "nearest": [
+        {
+          "label": "knife 1",
+          "horizontal": "left",
+          "vertical": null
+        }
+      ]
     },
     {
       "label": "knife 1",
@@ -57,7 +71,14 @@
         "right": 0.396,
         "bottom": 0.9
       },
-      "region": "bottom centre"
+      "region": "bottom centre",
+      "nearest": [
+        {
+          "label": "fork 1",
+          "horizontal": "right",
+          "vertical": null
+        }
+      ]
     },
     {
       "label": "plate 1",
@@ -69,7 +90,14 @@
         "right": 0.738,
         "bottom": 0.75
       },
-      "region": "middle centre"
+      "region": "middle centre",
+      "nearest": [
+        {
+          "label": "glass 1",
+          "horizontal": "left",
+          "vertical": "below"
+        }
+      ]
     },
     {
       "label": "glass 1",
@@ -81,7 +109,14 @@
         "right": 0.871,
         "bottom": 0.417
       },
-      "region": "top right"
+      "region": "top right",
+      "nearest": [
+        {
+          "label": "plate 1",
+          "horizontal": "right",
+          "vertical": "above"
+        }
+      ]
     },
     {
       "label": "spoon 1",
@@ -93,7 +128,14 @@
         "right": 0.889,
         "bottom": 0.85
       },
-      "region": "bottom right"
+      "region": "bottom right",
+      "nearest": [
+        {
+          "label": "glass 1",
+          "horizontal": null,
+          "vertical": "below"
+        }
+      ]
     }
   ],
   "confirmed": {

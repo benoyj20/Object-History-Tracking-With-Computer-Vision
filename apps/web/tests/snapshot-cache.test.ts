@@ -25,6 +25,7 @@ function snapshot(photoId: string): Snapshot {
         confidence: 0.9,
         box: { left: 0.1, top: 0.2, right: 0.2, bottom: 0.4 },
         region: "middle",
+        nearest: [],
       },
     ],
     confirmed: {

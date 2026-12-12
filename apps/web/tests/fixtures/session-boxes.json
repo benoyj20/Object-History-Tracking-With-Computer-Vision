@@ -34,7 +34,14 @@
             "right": 0.269,
             "bottom": 0.467
           },
-          "region": "middle left"
+          "region": "middle left",
+          "nearest": [
+            {
+              "label": "cup 2",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "fork 1",
@@ -46,7 +53,14 @@
             "right": 0.314,
             "bottom": 0.883
           },
-          "region": "bottom left"
+          "region": "bottom left",
+          "nearest": [
+            {
+              "label": "knife 1",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "knife 1",
@@ -58,7 +72,14 @@
             "right": 0.394,
             "bottom": 0.9
           },
-          "region": "bottom centre"
+          "region": "bottom centre",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "cup 2",
@@ -70,7 +91,14 @@
             "right": 0.439,
             "bottom": 0.392
           },
-          "region": "top centre"
+          "region": "top centre",
+          "nearest": [
+            {
+              "label": "cup 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "plate 1",
@@ -82,7 +110,14 @@
             "right": 0.738,
             "bottom": 0.75
           },
-          "region": "middle centre"
+          "region": "middle centre",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": "left",
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "glass 1",
@@ -94,7 +129,14 @@
             "right": 0.871,
             "bottom": 0.417
           },
-          "region": "top right"
+          "region": "top right",
+          "nearest": [
+            {
+              "label": "plate 1",
+              "horizontal": "right",
+              "vertical": "above"
+            }
+          ]
         }
       ],
       "aligned": true,
@@ -158,7 +200,14 @@
             "right": 0.27,
             "bottom": 0.467
           },
-          "region": "middle left"
+          "region": "middle left",
+          "nearest": [
+            {
+              "label": "cup 2",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "fork 1",
@@ -170,7 +219,14 @@
             "right": 0.315,
             "bottom": 0.883
           },
-          "region": "bottom left"
+          "region": "bottom left",
+          "nearest": [
+            {
+              "label": "knife 1",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "knife 1",
@@ -182,7 +238,14 @@
             "right": 0.395,
             "bottom": 0.9
           },
-          "region": "bottom centre"
+          "region": "bottom centre",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "cup 2",
@@ -194,7 +257,14 @@
             "right": 0.438,
             "bottom": 0.392
           },
-          "region": "top centre"
+          "region": "top centre",
+          "nearest": [
+            {
+              "label": "cup 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "plate 1",
@@ -206,7 +276,14 @@
             "right": 0.739,
             "bottom": 0.75
           },
-          "region": "middle centre"
+          "region": "middle centre",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": "left",
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "glass 1",
@@ -218,7 +295,14 @@
             "right": 0.869,
             "bottom": 0.417
           },
-          "region": "top right"
+          "region": "top right",
+          "nearest": [
+            {
+              "label": "plate 1",
+              "horizontal": "right",
+              "vertical": "above"
+            }
+          ]
         }
       ],
       "aligned": true,
@@ -282,7 +366,14 @@
             "right": 0.271,
             "bottom": 0.467
           },
-          "region": "middle left"
+          "region": "middle left",
+          "nearest": [
+            {
+              "label": "cup 2",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "fork 1",
@@ -294,7 +385,14 @@
             "right": 0.313,
             "bottom": 0.883
           },
-          "region": "bottom left"
+          "region": "bottom left",
+          "nearest": [
+            {
+              "label": "knife 1",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "knife 1",
@@ -306,7 +404,14 @@
             "right": 0.396,
             "bottom": 0.9
           },
-          "region": "bottom centre"
+          "region": "bottom centre",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "cup 2",
@@ -318,7 +423,14 @@
             "right": 0.439,
             "bottom": 0.392
           },
-          "region": "top centre"
+          "region": "top centre",
+          "nearest": [
+            {
+              "label": "cup 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "plate 1",
@@ -330,7 +442,14 @@
             "right": 0.738,
             "bottom": 0.75
           },
-          "region": "middle centre"
+          "region": "middle centre",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": "left",
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "glass 1",
@@ -342,7 +461,14 @@
             "right": 0.871,
             "bottom": 0.417
           },
-          "region": "top right"
+          "region": "top right",
+          "nearest": [
+            {
+              "label": "plate 1",
+              "horizontal": "right",
+              "vertical": "above"
+            }
+          ]
         }
       ],
       "aligned": true,
@@ -406,7 +532,14 @@
             "right": 0.269,
             "bottom": 0.467
           },
-          "region": "middle left"
+          "region": "middle left",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": null,
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "fork 1",
@@ -418,7 +551,14 @@
             "right": 0.312,
             "bottom": 0.883
           },
-          "region": "bottom left"
+          "region": "bottom left",
+          "nearest": [
+            {
+              "label": "knife 1",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "knife 1",
@@ -430,7 +570,14 @@
             "right": 0.396,
             "bottom": 0.9
           },
-          "region": "bottom centre"
+          "region": "bottom centre",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "plate 1",
@@ -442,7 +589,14 @@
             "right": 0.74,
             "bottom": 0.75
           },
-          "region": "middle centre"
+          "region": "middle centre",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": "left",
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "glass 1",
@@ -454,7 +608,14 @@
             "right": 0.87,
             "bottom": 0.417
           },
-          "region": "top right"
+          "region": "top right",
+          "nearest": [
+            {
+              "label": "plate 1",
+              "horizontal": "right",
+              "vertical": "above"
+            }
+          ]
         }
       ],
       "aligned": true,
@@ -512,7 +673,14 @@
             "right": 0.271,
             "bottom": 0.467
           },
-          "region": "middle left"
+          "region": "middle left",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": null,
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "fork 1",
@@ -524,7 +692,14 @@
             "right": 0.314,
             "bottom": 0.883
           },
-          "region": "bottom left"
+          "region": "bottom left",
+          "nearest": [
+            {
+              "label": "knife 1",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "knife 1",
@@ -536,7 +711,14 @@
             "right": 0.394,
             "bottom": 0.9
           },
-          "region": "bottom centre"
+          "region": "bottom centre",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "plate 1",
@@ -548,7 +730,14 @@
             "right": 0.738,
             "bottom": 0.75
           },
-          "region": "middle centre"
+          "region": "middle centre",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": "left",
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "glass 1",
@@ -560,7 +749,14 @@
             "right": 0.871,
             "bottom": 0.417
           },
-          "region": "top right"
+          "region": "top right",
+          "nearest": [
+            {
+              "label": "plate 1",
+              "horizontal": "right",
+              "vertical": "above"
+            }
+          ]
         }
       ],
       "aligned": true,
@@ -618,7 +814,14 @@
             "right": 0.269,
             "bottom": 0.467
           },
-          "region": "middle left"
+          "region": "middle left",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": null,
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "fork 1",
@@ -630,7 +833,14 @@
             "right": 0.315,
             "bottom": 0.883
           },
-          "region": "bottom left"
+          "region": "bottom left",
+          "nearest": [
+            {
+              "label": "knife 1",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "knife 1",
@@ -642,7 +852,14 @@
             "right": 0.395,
             "bottom": 0.9
           },
-          "region": "bottom centre"
+          "region": "bottom centre",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "plate 1",
@@ -654,7 +871,14 @@
             "right": 0.739,
             "bottom": 0.75
           },
-          "region": "middle centre"
+          "region": "middle centre",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": "left",
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "glass 1",
@@ -666,7 +890,14 @@
             "right": 0.869,
             "bottom": 0.417
           },
-          "region": "top right"
+          "region": "top right",
+          "nearest": [
+            {
+              "label": "plate 1",
+              "horizontal": "right",
+              "vertical": "above"
+            }
+          ]
         }
       ],
       "aligned": true,
@@ -724,7 +955,14 @@
             "right": 0.27,
             "bottom": 0.467
           },
-          "region": "middle left"
+          "region": "middle left",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": null,
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "fork 1",
@@ -736,7 +974,14 @@
             "right": 0.313,
             "bottom": 0.883
           },
-          "region": "bottom left"
+          "region": "bottom left",
+          "nearest": [
+            {
+              "label": "knife 1",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "knife 1",
@@ -748,7 +993,14 @@
             "right": 0.396,
             "bottom": 0.9
           },
-          "region": "bottom centre"
+          "region": "bottom centre",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "plate 1",
@@ -760,7 +1012,14 @@
             "right": 0.738,
             "bottom": 0.75
           },
-          "region": "middle centre"
+          "region": "middle centre",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": "left",
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "glass 1",
@@ -772,7 +1031,14 @@
             "right": 0.871,
             "bottom": 0.417
           },
-          "region": "top right"
+          "region": "top right",
+          "nearest": [
+            {
+              "label": "plate 1",
+              "horizontal": "right",
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "spoon 1",
@@ -784,7 +1050,14 @@
             "right": 0.889,
             "bottom": 0.85
           },
-          "region": "bottom right"
+          "region": "bottom right",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": null,
+              "vertical": "below"
+            }
+          ]
         }
       ],
       "aligned": true,
@@ -848,7 +1121,14 @@
             "right": 0.271,
             "bottom": 0.467
           },
-          "region": "middle left"
+          "region": "middle left",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": null,
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "fork 1",
@@ -860,7 +1140,14 @@
             "right": 0.314,
             "bottom": 0.883
           },
-          "region": "bottom left"
+          "region": "bottom left",
+          "nearest": [
+            {
+              "label": "knife 1",
+              "horizontal": "left",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "knife 1",
@@ -872,7 +1159,14 @@
             "right": 0.394,
             "bottom": 0.9
           },
-          "region": "bottom centre"
+          "region": "bottom centre",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": "right",
+              "vertical": null
+            }
+          ]
         },
         {
           "label": "plate 1",
@@ -884,7 +1178,14 @@
             "right": 0.739,
             "bottom": 0.75
           },
-          "region": "middle centre"
+          "region": "middle centre",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": "left",
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "glass 1",
@@ -896,7 +1197,14 @@
             "right": 0.869,
             "bottom": 0.417
           },
-          "region": "top right"
+          "region": "top right",
+          "nearest": [
+            {
+              "label": "plate 1",
+              "horizontal": "right",
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "spoon 1",
@@ -908,7 +1216,14 @@
             "right": 0.89,
             "bottom": 0.85
           },
-          "region": "bottom right"
+          "region": "bottom right",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": null,
+              "vertical": "below"
+            }
+          ]
         }
       ],
       "aligned": true,
@@ -972,7 +1287,14 @@
             "right": 0.269,
             "bottom": 0.467
           },
-          "region": "middle left"
+          "region": "middle left",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": null,
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "fork 1",
@@ -984,7 +1306,14 @@
             "right": 0.312,
             "bottom": 0.883
           },
-          "region": "bottom left"
+          "region": "bottom left",
+          "nearest": [
+            {
+              "label": "cup 1",
+              "horizontal": null,
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "plate 1",
@@ -996,7 +1325,14 @@
             "right": 0.74,
             "bottom": 0.75
           },
-          "region": "middle centre"
+          "region": "middle centre",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": "left",
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "glass 1",
@@ -1008,7 +1344,14 @@
             "right": 0.87,
             "bottom": 0.417
           },
-          "region": "top right"
+          "region": "top right",
+          "nearest": [
+            {
+              "label": "plate 1",
+              "horizontal": "right",
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "spoon 1",
@@ -1020,7 +1363,14 @@
             "right": 0.889,
             "bottom": 0.85
           },
-          "region": "bottom right"
+          "region": "bottom right",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": null,
+              "vertical": "below"
+            }
+          ]
         }
       ],
       "aligned": true,
@@ -1078,7 +1428,14 @@
             "right": 0.271,
             "bottom": 0.467
           },
-          "region": "middle left"
+          "region": "middle left",
+          "nearest": [
+            {
+              "label": "fork 1",
+              "horizontal": null,
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "fork 1",
@@ -1090,7 +1447,14 @@
             "right": 0.314,
             "bottom": 0.883
           },
-          "region": "bottom left"
+          "region": "bottom left",
+          "nearest": [
+            {
+              "label": "cup 1",
+              "horizontal": null,
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "plate 1",
@@ -1102,7 +1466,14 @@
             "right": 0.738,
             "bottom": 0.75
           },
-          "region": "middle centre"
+          "region": "middle centre",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": "left",
+              "vertical": "below"
+            }
+          ]
         },
         {
           "label": "glass 1",
@@ -1114,7 +1485,14 @@
             "right": 0.871,
             "bottom": 0.417
           },
-          "region": "top right"
+          "region": "top right",
+          "nearest": [
+            {
+              "label": "plate 1",
+              "horizontal": "right",
+              "vertical": "above"
+            }
+          ]
         },
         {
           "label": "spoon 1",
@@ -1126,7 +1504,14 @@
             "right": 0.887,
             "bottom": 0.85
           },
-          "region": "bottom right"
+          "region": "bottom right",
+          "nearest": [
+            {
+              "label": "glass 1",
+              "horizontal": null,
+              "vertical": "below"
+            }
+          ]
         }
       ],
       "aligned": true,

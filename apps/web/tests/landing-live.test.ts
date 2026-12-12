@@ -113,6 +113,7 @@ function object(
     confidence: 0.9,
     box,
     region: "middle centre",
+    nearest: [],
   };
 }
 

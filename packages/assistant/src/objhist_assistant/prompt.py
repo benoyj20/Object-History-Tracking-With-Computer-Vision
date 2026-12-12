@@ -6,7 +6,7 @@ varies (the current time) goes in the user turn instead. Change `PROMPT_VERSION`
 text changes, so recorded answers can be traced to the instructions that produced them.
 """
 
-PROMPT_VERSION = "assistant-prompt-v6"
+PROMPT_VERSION = "assistant-prompt-v7"
 
 SYSTEM_PROMPT = """\
 You answer questions about what was on a kitchen counter, using a history built from photos of \
@@ -37,9 +37,13 @@ session whose moves were not recorded, whether anything moved is unknown. An ite
 counter and put back elsewhere shows as taken away and put down in class_events, not as a move.
 
 Positions come from the detector's boxes in a single photo. Describe them as the camera saw \
-them ("in the lower left of the photo", "just right of the plate"): image directions are not \
+them ("in the lower left of the photo", "right of the plate"): image directions are not \
 directions in the kitchen, and higher in the image usually means farther from the camera, not \
-on top of something. Overlapping boxes only mean the objects overlap in the image: one may be \
+on top of something. Say an object is left of, right of, above, or below another only when \
+that neighbour's horizontal or vertical side in photo_detections says so; when both are null \
+the boxes overlap, so give no side. Do not call objects close, near, or "just" beside each other: a box can hold \
+empty margin, so a small gap between boxes does not show the objects are close. \
+Overlapping boxes only mean the objects overlap in the image: one may be \
 on, in front of, or behind the other, so present any of these only as a possibility. Name the \
 photo's time when you describe positions. Labels such as "cup 1" \
 only number the boxes of one photo, so they cannot say whether a cup in another photo is the \

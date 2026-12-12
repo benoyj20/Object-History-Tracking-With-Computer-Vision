@@ -3,6 +3,7 @@
 import { ClassGlyph, classColor } from "@/components/class-glyph";
 import { SpotHistory } from "@/components/spot-history";
 import { PanelHeading, PanelSubheading } from "@/components/panel-heading";
+import { besideText } from "@/lib/beside";
 import { countOf, formatMoment, regionLabel } from "@/lib/format";
 import { boxMoveNotes, type SessionMoves } from "@/lib/moves";
 import type { Snapshot } from "@/lib/schemas";
@@ -63,6 +64,7 @@ export function PhotoObjects({
         <ol className="@container -mx-2 flex flex-col">
           {snapshot.objects.map((item, index) => {
             const percent = Math.round(item.confidence * 100);
+            const beside = besideText(item.nearest);
             return (
               <li
                 key={`${item.label}-${index}`}
@@ -95,6 +97,13 @@ export function PhotoObjects({
                       <span className="text-xs text-graphite">
                         {regionLabel(item.region)}
                       </span>
+                      {beside ? (
+                        <span className="text-xs text-graphite">
+                          <span aria-hidden="true">· </span>
+                          <span className="sr-only">, </span>
+                          {beside}
+                        </span>
+                      ) : null}
                     </span>
                     {(moveNotes.get(index) ?? []).map((note, i) => (
                       <span key={`${i}-${note}`} className="text-xs text-ink">
@@ -130,7 +139,9 @@ export function PhotoObjects({
       )}
       <p id="labels-note" className="-mt-1 text-xs text-graphite">
         Labels like “cup 1” count the boxes in this photo only; they are not
-        identities across photos.
+        identities across photos. A side such as “right of plate 1” is given
+        only when one whole box lies past the other, in the photo’s directions;
+        overlapping boxes get no side.
       </p>
 
       <PanelSubheading id="confirmed-heading" aside="held 2 photos in a row">

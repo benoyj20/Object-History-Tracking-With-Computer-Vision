@@ -140,6 +140,49 @@ def test_diagonal_gap() -> None:
     assert placed[0].nearest[0].gap == 0.05  # hypot(30, 40) px of a 1000 px wide image
 
 
+def sides(placed, class_name: str) -> list[tuple[str, str | None, str | None]]:
+    found = next(o for o in placed if o.class_name == class_name)
+    return [(n.label, n.horizontal, n.vertical) for n in found.nearest]
+
+
+def test_a_side_is_given_only_when_one_whole_box_lies_past_the_other() -> None:
+    # The knife's box starts where the plate's ends and they share some height: right of it.
+    placed = place_objects(
+        [box("plate", 100, 100, 400, 300), box("knife", 400, 150, 430, 350)], WIDTH_PX, HEIGHT_PX
+    )
+
+    assert sides(placed, "knife") == [("plate 1", "right", None)]
+    assert sides(placed, "plate") == [("knife 1", "left", None)]
+
+
+def test_boxes_one_above_the_other_get_a_vertical_side() -> None:
+    placed = place_objects(
+        [box("cup", 100, 0, 200, 90), box("plate", 50, 100, 400, 300)], WIDTH_PX, HEIGHT_PX
+    )
+
+    assert sides(placed, "cup") == [("plate 1", None, "above")]
+    assert sides(placed, "plate") == [("cup 1", None, "below")]
+
+
+def test_diagonal_boxes_get_both_sides() -> None:
+    placed = place_objects(
+        [box("cup", 0, 0, 100, 100), box("plate", 130, 140, 200, 200)], WIDTH_PX, HEIGHT_PX
+    )
+
+    assert sides(placed, "cup") == [("plate 1", "left", "above")]
+    assert sides(placed, "plate") == [("cup 1", "right", "below")]
+
+
+def test_overlapping_boxes_get_no_side() -> None:
+    # Even a box mostly to one side: they share some width and height, so neither side holds
+    # for the whole of both.
+    placed = place_objects(
+        [box("plate", 0, 0, 300, 300), box("fork", 290, 100, 500, 200)], WIDTH_PX, HEIGHT_PX
+    )
+
+    assert sides(placed, "fork") == [("plate 1", None, None)]
+
+
 def test_boxes_are_clipped_to_the_image() -> None:
     (cup,) = place_objects([box("cup", -20, 450, 100, 520)], WIDTH_PX, HEIGHT_PX)
 

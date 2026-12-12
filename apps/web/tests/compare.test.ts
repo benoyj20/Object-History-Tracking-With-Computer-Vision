@@ -125,6 +125,7 @@ test("describes what the detector saw in words", () => {
       confidence: 0.856,
       box: { left: 0.1, top: 0.2, right: 0.3, bottom: 0.4 },
       region: "middle left",
+      nearest: [],
     }),
     "cup 1, middle left, 86%",
   );

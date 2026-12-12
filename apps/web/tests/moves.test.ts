@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import type { SnapshotObject } from "../lib/schemas";
 import {
   boxMoveNotes,
   moveIndexes,
@@ -509,6 +510,35 @@ test("the move caption names each source photo when they differ", () => {
   assert.match(text, /^Moved here between /);
   assert.match(text, /the cup in box \d+, from the .+ of photo 3 \(/);
   assert.match(text, /the fork in box \d+, from the .+ of photo 4 \(/);
+});
+
+test("the move caption says which side of its nearest box a moved object now stands", () => {
+  const knife = moved("knife", 3, 4);
+  const here = (nearest: SnapshotObject["nearest"]) => {
+    const objects: Pick<SnapshotObject, "nearest">[] = [];
+    objects[knife.after.box] = { nearest };
+    return objects;
+  };
+  const sided =
+    moveCaption(
+      [knife],
+      [],
+      false,
+      null,
+      here([{ label: "plate 1", horizontal: "right", vertical: null }]),
+    ) ?? "";
+  assert.match(sided, /the knife in box \d+, now right of plate 1, from the /);
+  // Overlapping boxes prove no side: the caption leaves it out.
+  const overlapping =
+    moveCaption(
+      [knife],
+      [],
+      false,
+      null,
+      here([{ label: "plate 1", horizontal: null, vertical: null }]),
+    ) ?? "";
+  assert.match(overlapping, /the knife in box \d+, from the /);
+  assert.doesNotMatch(overlapping, /now|overlaps/);
 });
 
 test("the move caption says why a trail is not drawn", () => {

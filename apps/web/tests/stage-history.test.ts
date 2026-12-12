@@ -43,6 +43,7 @@ function box(
     confidence,
     box: { left, top, right, bottom },
     region: "middle",
+    nearest: [],
   };
 }
 
