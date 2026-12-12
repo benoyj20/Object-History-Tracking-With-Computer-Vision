@@ -7,6 +7,7 @@ import { ComparePhotosDialog } from "@/components/compare-dialog";
 import { OutlinedThumb } from "@/components/outlined-thumb";
 import { JumpToCurrent } from "@/components/jump-to-current";
 import { DisclosureMark } from "@/components/marks";
+import { ClassFilter, OrderToggle } from "@/components/list-filters";
 import { PanelHeading } from "@/components/panel-heading";
 import { PickupLog } from "@/components/pickup-log";
 import { capitalise, dayAndZone, formatInterval, plural } from "@/lib/format";
@@ -214,62 +215,19 @@ export function MoveLog({
           {classes.length > 1 || steps.length > 1 ? (
             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
               {classes.length > 1 ? (
-                <div
-                  role="group"
-                  aria-label="Show moves of"
-                  className="flex flex-wrap gap-1.5"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={only === null}
-                    onClick={() => onOnlyChange(null)}
-                    className="move-filter inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-rule px-3 text-sm font-medium"
-                  >
-                    All{" "}
-                    <span className="tabular text-graphite">
-                      {recorded.length}
-                    </span>
-                  </button>
-                  {classes.map(({ className, count }) => (
-                    <button
-                      key={className}
-                      type="button"
-                      aria-pressed={only === className}
-                      onClick={() =>
-                        onOnlyChange(only === className ? null : className)
-                      }
-                      className="move-filter inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-rule px-3 text-sm font-medium"
-                    >
-                      <ClassGlyph name={className} />
-                      {className}
-                      <span className="tabular text-graphite">{count}</span>
-                    </button>
-                  ))}
-                </div>
+                <ClassFilter
+                  label="Show moves of"
+                  total={recorded.length}
+                  classes={classes}
+                  only={only}
+                  onOnly={onOnlyChange}
+                />
               ) : null}
               {steps.length > 1 ? (
-                <div
-                  role="group"
-                  aria-label="Order"
-                  className="flex flex-wrap gap-1.5"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={!newestFirst}
-                    onClick={() => setNewestFirst(false)}
-                    className="move-filter inline-flex min-h-11 items-center rounded-[3px] border border-rule px-3 text-sm font-medium"
-                  >
-                    Oldest first
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={newestFirst}
-                    onClick={() => setNewestFirst(true)}
-                    className="move-filter inline-flex min-h-11 items-center rounded-[3px] border border-rule px-3 text-sm font-medium"
-                  >
-                    Newest first
-                  </button>
-                </div>
+                <OrderToggle
+                  newestFirst={newestFirst}
+                  onChange={setNewestFirst}
+                />
               ) : null}
             </div>
           ) : null}

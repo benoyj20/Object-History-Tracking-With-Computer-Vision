@@ -267,6 +267,7 @@ the edge cases above.
   service stopped, and a missing history. The missing-key state is covered by recorded
   responses only.
 - [x] Latest snapshot with labeled boxes and a "What changed" list of the session's changes
+  (with more than three changes, a class filter and oldest/newest order, as the Moves tab has)
   (a sentence, the interval, and the photos before and after each), with an object list per
   photo as the text alternative, 2026-12-09. Per class rather than per object, following
   [ADR 0007](adr/0007-class-count-history.md).

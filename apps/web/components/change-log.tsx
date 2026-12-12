@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { ClassRender } from "@/components/class-render";
 import { CompareChange } from "@/components/compare-dialog";
 import { JumpToCurrent } from "@/components/jump-to-current";
+import { ClassFilter, OrderToggle } from "@/components/list-filters";
 import { PanelHeading } from "@/components/panel-heading";
 import {
   confidenceByChange,
@@ -18,6 +19,7 @@ import type { LogEntry } from "@/lib/change-log";
 import {
   capitalise,
   clockPair,
+  plural,
   dayAndZone,
   formatClock,
   formatInterval,
@@ -190,6 +192,25 @@ export function ChangeLog({
     () => (confidence ? confidenceByChange(confidence) : null),
     [confidence],
   );
+  // Which class to list and which end first, as the Moves tab offers; kept
+  // to this tab, so a choice here never filters another tab unseen.
+  const [only, setOnly] = useState<string | null>(null);
+  const [newestFirst, setNewestFirst] = useState(false);
+  const classes = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const entry of entries) {
+      const name = entry.change.change.class_name;
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return [...counts]
+      .map(([className, count]) => ({ className, count }))
+      .sort((a, b) => a.className.localeCompare(b.className));
+  }, [entries]);
+  const filtered =
+    only === null
+      ? entries
+      : entries.filter((entry) => entry.change.change.class_name === only);
+  const shown = newestFirst ? [...filtered].reverse() : filtered;
   // One line of the log: the time in its readout column, the entry beside it.
   const line = (selected: boolean) =>
     cn(
@@ -200,6 +221,31 @@ export function ChangeLog({
   const entryButton =
     "flex w-full min-h-11 flex-col gap-3 rounded-[2px] py-4 pr-2 pl-4 text-left @xl:flex-row @xl:items-center @xl:justify-between";
 
+  // The first photo, at the earliest end of the list.
+  const startRow = (
+    <li className={line(index === 0)}>
+      <MarginTime
+        after={null}
+        by={start.captured_at}
+        selected={index === 0}
+        seen
+      />
+      <button
+        type="button"
+        className={entryButton}
+        onClick={() => onSelect(0)}
+        aria-current={index === 0 ? "true" : undefined}
+      >
+        <span className="flex flex-col gap-1">
+          <span className="font-medium text-ink">
+            At the start
+            <span className="sr-only">, {formatClock(start.captured_at)}</span>
+          </span>
+          <span className="text-sm text-graphite">{startCounts}</span>
+        </span>
+      </button>
+    </li>
+  );
   return (
     <section
       aria-labelledby="log-heading"
@@ -208,7 +254,13 @@ export function ChangeLog({
     >
       <PanelHeading
         id="log-heading"
-        context={`${entries.length === 1 ? "1 change" : `${entries.length} changes`} · oldest first`}
+        context={[
+          only === null
+            ? plural(entries.length, "change")
+            : `${filtered.length} of ${plural(entries.length, "change")}`,
+          ...(only === null ? [] : [only]),
+          `${newestFirst ? "newest" : "oldest"} first`,
+        ].join(" · ")}
         title="What changed"
         hint={
           entries.length > 0
@@ -216,38 +268,30 @@ export function ChangeLog({
             : undefined
         }
       />
+      {/* Worth it only with a list to sort through. */}
+      {entries.length > 3 ? (
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          {classes.length > 1 ? (
+            <ClassFilter
+              label="Show changes of"
+              total={entries.length}
+              classes={classes}
+              only={only}
+              onOnly={setOnly}
+            />
+          ) : null}
+          <OrderToggle newestFirst={newestFirst} onChange={setNewestFirst} />
+        </div>
+      ) : null}
       {/* The start is the first entry anyway. */}
-      {index > 0 && entries.some((entry) => entry.change.byIndex === index) ? (
+      {index > 0 && shown.some((entry) => entry.change.byIndex === index) ? (
         <JumpToCurrent list={list}>
           Find photo {index + 1}’s change in the list
         </JumpToCurrent>
       ) : null}
       <ol ref={list} className="-mx-1 flex flex-col border-t border-rule">
-        <li className={line(index === 0)}>
-          <MarginTime
-            after={null}
-            by={start.captured_at}
-            selected={index === 0}
-            seen
-          />
-          <button
-            type="button"
-            className={entryButton}
-            onClick={() => onSelect(0)}
-            aria-current={index === 0 ? "true" : undefined}
-          >
-            <span className="flex flex-col gap-1">
-              <span className="font-medium text-ink">
-                At the start
-                <span className="sr-only">
-                  , {formatClock(start.captured_at)}
-                </span>
-              </span>
-              <span className="text-sm text-graphite">{startCounts}</span>
-            </span>
-          </button>
-        </li>
-        {entries.map((entry) => {
+        {newestFirst ? null : startRow}
+        {shown.map((entry) => {
           const { change } = entry.change;
           const selected = entry.change.byIndex === index;
           const estimate = estimates?.get(confidenceKey(change)) ?? null;
@@ -325,6 +369,7 @@ export function ChangeLog({
             </li>
           );
         })}
+        {newestFirst ? startRow : null}
       </ol>
       {entries.length === 0 ? (
         <p className="text-sm text-graphite">
