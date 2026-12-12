@@ -155,6 +155,11 @@ on the page are kept in the service's own `session-names.json` next to the histo
 service after the history changes. Without a Claude key (`ANTHROPIC_API_KEY` in `.env`, or
 `ant auth login`), the page still shows the history and says the assistant is not configured.
 
+The console's address names the view, so it can be bookmarked or opened again later:
+`/app?session=<id>&photo=<id>&tab=moves&class=cup` opens that session and photo with the Moves
+tab filtered to cups (`tab` is one of `photo`, `changes`, `moves`, `compare`, `detector`,
+`where`; Ask is the default). Back and Forward return to each view as it was left.
+
 ### Add a session from a phone video
 
 On `/app`, **Add a video** takes an MP4 or MOV recorded with the phone propped still while you
