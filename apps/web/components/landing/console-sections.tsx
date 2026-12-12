@@ -592,7 +592,7 @@ const AROUND_THE_PHOTO: Instrument[] = [
     ch: 1,
     zone: "Session bar",
     title: "Sessions",
-    body: "Open any session from All sessions, step to the earlier or later one, add a video you filmed on your phone, or download a session’s changes and moves as CSV.",
+    body: "Find any session in All sessions by typing its name or day, step to the earlier or later one in the same tab, add a video you filmed on your phone, or download a session’s changes and moves as CSV.",
     art: <SessionArt />,
   },
   {
@@ -667,7 +667,7 @@ const SIDE_PANEL: Instrument[] = [
     zone: "Tab · Detector",
     tab: "detector",
     title: "Detector",
-    body: "Every photo where the detector’s count differs from the count the history kept, listed for you and never turned into a change.",
+    body: "Every photo where the detector’s count differs from the count the history kept, listed for you and never turned into a change. Open one and the photo says what slipped.",
     art: <DetectorArt />,
   },
   {
@@ -675,7 +675,7 @@ const SIDE_PANEL: Instrument[] = [
     zone: "Tab · Where",
     tab: "where",
     title: "Where",
-    body: "Where each kind of thing sat across the session, as a heat map over the first photo, with numbered arrows for where it moved and a list that opens each move’s photo.",
+    body: "Where each kind of thing sat across the session, as a heat map over the first photo, with numbered arrows for where it moved. Point at a move in the list to pick out its arrow; a number opens its photo.",
     art: <HeatArt />,
   },
 ];
