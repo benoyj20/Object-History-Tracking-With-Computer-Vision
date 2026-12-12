@@ -9,6 +9,8 @@ Two sessions on 2026-10-18 in a -04:00 time zone, photos 15 minutes apart:
 - morning (photos p0-p6, 09:30-11:00): two cups and a fork from the start; one cup is taken
   away between 10:00 (p2) and 10:15 (p3); a knife is put down between 10:30 (p4) and 10:45 (p5).
 - afternoon (p0-p1, 13:30-13:45): one plate.
+
+`Scenario.add_swap_session` adds a third session, counted with moves, on request.
 """
 
 import sqlite3
@@ -17,7 +19,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import numpy as np
 import pytest
+from PIL import Image, ImageFilter
 
 from objhist_assistant.history_reader import HistoryReader, open_history_readonly
 from objhist_assistant.presets import Preset, resolve_preset
@@ -39,6 +43,21 @@ MORNING_PHOTOS = [
     "cup fork knife",
 ]
 AFTERNOON_PHOTOS = ["plate", "plate"]
+SWAP_PHOTOS = [
+    "cup knife plate fork",
+    "cup knife plate fork",
+    "fork knife plate cup",
+    "fork knife plate cup",
+]
+"""The cup and the fork trade ends of the row after photo 2: 180 px of a 1000 px photo, past
+the 0.08 move threshold."""
+SWAP_SESSION = "2026-10-19-0900"
+
+
+def _still_counter(_frame_id: str) -> Image.Image:
+    """The same textured counter in every photo, so the camera never moves."""
+    noise = np.random.default_rng(0).integers(0, 256, (1000, 1000), dtype=np.uint8)
+    return Image.fromarray(noise).filter(ImageFilter.GaussianBlur(1.5)).convert("RGB")
 
 
 def _session(
@@ -133,6 +152,19 @@ class Scenario:
             return run_counter(connection, session_id, None, min_confidence).tracker_run_id
         finally:
             connection.close()
+
+    def add_swap_session(self, min_confidence: float | None = None, moves: bool = True) -> str:
+        """Add `SWAP_SESSION` (`SWAP_PHOTOS`, from 9:00 on October 19) and count it; unless
+        `moves` is False, count it again recording moves, at `min_confidence`."""
+        start = datetime(2026, 10, 19, 9, 0, tzinfo=EASTERN)
+        self.add_session(SWAP_SESSION, start, SWAP_PHOTOS)
+        if moves:
+            connection = open_history_store(self.path)
+            try:
+                run_counter(connection, SWAP_SESSION, None, min_confidence, _still_counter)
+            finally:
+                connection.close()
+        return SWAP_SESSION
 
     def reader(self, connection: sqlite3.Connection, preset: Preset | None = None) -> HistoryReader:
         return HistoryReader(connection, resolve_preset(connection, preset or self.preset()))

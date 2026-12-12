@@ -21,7 +21,12 @@ import {
   type AskFailure,
   type Turn,
 } from "@/lib/ask-state";
-import { describeEvidence, evidencePhotos } from "@/lib/evidence";
+import {
+  classPhotos,
+  describeEvidence,
+  evidencePhotos,
+  type EvidencePhoto,
+} from "@/lib/evidence";
 import { formatMoment, plural } from "@/lib/format";
 import {
   askResponseSchema,
@@ -41,7 +46,7 @@ import { cn } from "@/lib/utils";
 const SUGGESTIONS = [
   "What is on the counter right now?",
   "When was the last cup taken away?",
-  "Which knife moved?",
+  "What moved on the counter?",
 ];
 
 async function sendQuestion(
@@ -146,15 +151,11 @@ function TurnView({
 }) {
   const [pendingSince] = useState(() => Date.now());
   const photos = turn.answer ? evidencePhotos(turn.answer.evidence) : null;
-  // The classes the lookups found a change for, each with the first photo
-  // that shows it: a word in the answer naming one points at that photo.
-  const pointers = new Map<string, { session: string; at: string }>();
-  for (const photo of turn.answer
-    ? evidencePhotos(turn.answer.evidence, Number.MAX_SAFE_INTEGER).photos
-    : []) {
-    if (photo.className && !pointers.has(photo.className))
-      pointers.set(photo.className, photo);
-  }
+  // A word in the answer naming a class the lookups found a change or move
+  // of points at the first photo that shows one.
+  const pointers = turn.answer
+    ? classPhotos(turn.answer.evidence)
+    : new Map<string, EvidencePhoto>();
   const check = turn.answer ? describeAnswerCheck(turn.answer.check) : null;
   return (
     <article

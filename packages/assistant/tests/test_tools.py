@@ -6,6 +6,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from objhist_assistant import tools
+from objhist_assistant.agent import ToolCall
+from objhist_assistant.answer_check import check_answer
 from objhist_assistant.history_reader import HistoryReader, open_history_readonly
 from objhist_assistant.tools import TOOL_DEFINITIONS, run_tool
 
@@ -23,6 +26,7 @@ def test_tools_are_the_read_only_queries() -> None:
         "class_events",
         "latest_snapshot",
         "photo_detections",
+        "class_moves",
     ]
 
 
@@ -52,6 +56,8 @@ def test_unknown_tool_is_refused(reader: HistoryReader) -> None:
         ("counts_at", {"at": "2026-10-18T10:00:00"}),  # no UTC offset
         ("counts_at", {"at": "yesterday"}),
         ("class_events", {**NO_FILTERS, "class_name": ""}),
+        ("class_moves", {**NO_FILTERS, "class_name": ""}),
+        ("class_moves", {"class_name": None}),
         ("class_events", {**NO_FILTERS, "class_name": 3}),
         (
             "class_events",
@@ -291,6 +297,7 @@ def test_photo_detections_refuse_invalid_arguments(
         ("class_events", NO_FILTERS),
         ("latest_snapshot", {}),
         ("photo_detections", {"at": None}),
+        ("class_moves", NO_FILTERS),
     ],
 )
 def test_every_result_is_json(reader: HistoryReader, name: str, arguments: object) -> None:
@@ -298,3 +305,121 @@ def test_every_result_is_json(reader: HistoryReader, name: str, arguments: objec
 
     assert not result.is_error
     json.dumps(result.content)
+
+
+# Moves ----------------------------------------------------------------------------------------
+
+SWAP = "2026-10-19-0900"
+"""The session `Scenario.add_swap_session` adds: the cup and the fork trade ends of the row
+between 9:15 and 9:30 am."""
+
+
+def _moves(
+    scenario: "Scenario", arguments: dict[str, object], min_confidence: float | None = None
+) -> dict[str, object]:
+    """Add the swap session, its moves recorded at `min_confidence`, and look its moves up."""
+    scenario.add_swap_session(min_confidence)
+    connection = open_history_readonly(scenario.path)
+    try:
+        result = run_tool(scenario.reader(connection), "class_moves", arguments)
+    finally:
+        connection.close()
+    assert not result.is_error, result.content
+    return result.content
+
+
+def test_class_moves_lists_each_move_with_its_interval_and_regions(scenario: "Scenario") -> None:
+    content = _moves(scenario, NO_FILTERS)
+
+    assert content["moves"] == [
+        {
+            "session_id": SWAP,
+            "class_name": name,
+            "from_region": "top left",
+            "to_region": "top left",
+            "distance_long_sides": 0.18,
+            "happened_after": "2026-10-19T09:15:00-04:00",
+            "happened_after_text": "9:15 am on October 19",
+            "happened_by": "2026-10-19T09:30:00-04:00",
+            "happened_by_text": "9:30 am on October 19",
+        }
+        for name in ("cup", "fork")
+    ]
+    assert content["moves_per_class"] == {"cup": 1, "fork": 1}
+    assert content["all_moves_between"] == {
+        "happened_after": "2026-10-19T09:15:00-04:00",
+        "happened_after_text": "9:15 am on October 19",
+        "happened_by": "2026-10-19T09:30:00-04:00",
+        "happened_by_text": "9:30 am on October 19",
+    }
+    assert content["truncated"] is False
+    assert content["sessions_recorded"] == [{"session_id": SWAP, "min_move_distance": 0.08}]
+    # The other two sessions were counted without moves: unknown, not "nothing moved".
+    assert content["sessions_not_recorded"] == ["2026-10-18-0930", "2026-10-18-1330"]
+    assert "not that nothing moved" in str(content["note"])
+
+
+def test_class_moves_filter_by_class_and_time(scenario: "Scenario") -> None:
+    # The move's interval ends at 9:30, so a range starting then still overlaps it.
+    arguments = {**NO_FILTERS, "class_name": "Cup", "start": "2026-10-19T09:30:00-04:00"}
+
+    content = _moves(scenario, arguments)
+
+    moves = content["moves"]
+    assert isinstance(moves, list)
+    assert [move["class_name"] for move in moves] == ["cup"]
+    assert content["moves_per_class"] == {"cup": 1}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "reason"),
+    [
+        ({"class_name": "spatula"}, "no class named 'spatula' was ever counted"),
+        (
+            {"session_id": "2026-10-18-0930"},
+            "moves were not recorded for these sessions, so whether anything moved is unknown",
+        ),
+        (
+            {"start": "2026-10-19T09:31:00-04:00"},
+            "no move matches these filters in the sessions where moves were recorded",
+        ),
+        ({"session_id": "2026-01-01-0000"}, "no session 2026-01-01-0000 in the history"),
+    ],
+)
+def test_class_moves_say_why_none_are_listed(
+    scenario: "Scenario", arguments: dict[str, object], reason: str
+) -> None:
+    content = _moves(scenario, {**NO_FILTERS, **arguments})
+
+    assert content["moves"] == []
+    assert content["all_moves_between"] is None
+    assert content["empty_reason"] == reason
+
+
+def test_class_moves_from_other_detections_are_not_recorded(scenario: "Scenario") -> None:
+    content = _moves(scenario, {**NO_FILTERS, "session_id": SWAP}, min_confidence=0.5)
+
+    assert content["sessions_not_recorded"] == [SWAP]
+    assert "not recorded" in str(content["empty_reason"])
+
+
+def test_class_moves_are_truncated_but_still_counted(
+    scenario: "Scenario", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tools, "MAX_EVENTS_RETURNED", 1)
+
+    content = _moves(scenario, NO_FILTERS)
+
+    assert content["truncated"] is True
+    assert isinstance(content["moves"], list) and len(content["moves"]) == 1
+    assert content["moves_per_class"] == {"cup": 1, "fork": 1}
+    assert content["all_moves_between"] is not None
+
+
+def test_an_answer_about_a_move_is_checked_against_its_interval(scenario: "Scenario") -> None:
+    content = _moves(scenario, {**NO_FILTERS, "class_name": "cup"})
+    call = ToolCall("class_moves", {**NO_FILTERS, "class_name": "cup"}, False, content)
+
+    check = check_answer("A cup moved between 9:15 and 9:30 am on October 19.", [call])
+
+    assert check.status == "verified"

@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { evidencePhotos, MAX_EVIDENCE_PHOTOS } from "../lib/evidence";
+import {
+  classPhotos,
+  describeEvidence,
+  evidencePhotos,
+  MAX_EVIDENCE_PHOTOS,
+} from "../lib/evidence";
 import { askResponseSchema, type Evidence } from "../lib/schemas";
 
 const answer = askResponseSchema.parse(
@@ -144,5 +149,110 @@ test("a changes lookup gives one photo per change, newest first", () => {
   assert.deepEqual(
     photos.map((photo) => photo.className),
     ["cup", "cup"],
+  );
+});
+
+function movesLookup(
+  moves: object[],
+  notRecorded: string[] = [],
+  perClass: Record<string, number> = {},
+): Evidence {
+  return {
+    tool: "class_moves",
+    arguments: {
+      class_name: "glass",
+      session_id: null,
+      start: null,
+      end: null,
+    },
+    result: {
+      moves,
+      truncated: false,
+      moves_per_class: perClass,
+      sessions_recorded: [],
+      sessions_not_recorded: notRecorded,
+    },
+    is_error: false,
+  };
+}
+
+const move = (
+  after: string,
+  by: string,
+  from = "top left",
+  to = "bottom right",
+) => ({
+  session_id: SESSION,
+  class_name: "glass",
+  from_region: from,
+  to_region: to,
+  distance_long_sides: 0.4,
+  happened_after: after,
+  happened_by: by,
+});
+
+test("a moves lookup gives one photo per move, newest first, where it arrived", () => {
+  const { photos } = evidencePhotos([
+    movesLookup(
+      [
+        move("2026-12-01T09:12:00-05:00", "2026-12-01T09:18:00-05:00"),
+        move("2026-12-01T18:40:00-05:00", "2026-12-01T18:45:00-05:00"),
+      ],
+      [],
+      { glass: 2 },
+    ),
+  ]);
+  assert.deepEqual(
+    photos.map((photo) => [photo.at, photo.title, photo.className]),
+    [
+      ["2026-12-01T18:45:00-05:00", "glass moved", "glass"],
+      ["2026-12-01T09:18:00-05:00", "glass moved", "glass"],
+    ],
+  );
+});
+
+test("a moves lookup says how many moved and where the latest went", () => {
+  const view = describeEvidence(
+    movesLookup(
+      [move("2026-12-01T09:12:00-05:00", "2026-12-01T09:18:00-05:00")],
+      [],
+      { glass: 1 },
+    ),
+  );
+  assert.equal(view.title, "Moves (glass)");
+  assert.match(
+    view.detail ?? "",
+    /^1 move found; latest: glass, top left → bottom right, between 9:12/,
+  );
+  assert.deepEqual(view.jump, {
+    session: SESSION,
+    at: "2026-12-01T09:18:00-05:00",
+    className: "glass",
+  });
+});
+
+test("a moves lookup with sessions not recorded says moves there are unknown", () => {
+  const view = describeEvidence(movesLookup([], [SESSION]));
+  assert.equal(
+    view.detail,
+    "No move found. Moves were not recorded for 1 session, so whether anything moved there is unknown.",
+  );
+  assert.equal(view.jump, null);
+});
+
+test("every class a lookup found gets a photo, even when it shares one", () => {
+  const glass = move("2026-12-01T09:12:00-05:00", "2026-12-01T09:18:00-05:00");
+  const spoon = { ...glass, class_name: "spoon" };
+  const pointers = classPhotos([
+    movesLookup([spoon, glass], [], { glass: 1, spoon: 1 }),
+  ]);
+  // One photo shows both arrivals; the photo row lists it once, but both
+  // classes named in the answer can still point at it.
+  assert.deepEqual(
+    [...pointers].map(([name, photo]) => [name, photo.at]),
+    [
+      ["spoon", "2026-12-01T09:18:00-05:00"],
+      ["glass", "2026-12-01T09:18:00-05:00"],
+    ],
   );
 });

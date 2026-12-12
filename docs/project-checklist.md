@@ -165,6 +165,10 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   class; In photo tells a moved box where it came from or goes; Where draws a class's moves over
   its density with camera correction on, leaving out (and counting) moves whose photos are not in
   that frame; and the 3D counter draws the old spot and an arc when it lies in view.
+  The assistant has a read-only `class_moves` tool (prompt v5): it answers per class with each
+  move's regions and interval, and says moves are unknown, not absent, for sessions without a
+  moves run; its answers link to the photos the moves arrived in. Tested with synthetic
+  histories and stubbed tool calls only; no live answers about moves have been evaluated.
   Uploaded videos record moves too. Browser
   check on the synthetic demo at 1440x900 and 390x844, and on the real history by reading the
   page (no screenshots of real photos).

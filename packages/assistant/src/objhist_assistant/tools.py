@@ -17,15 +17,23 @@ from typing import Annotated, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from objhist_assistant.history_reader import CountChange, HistoryReader, Photo
-from objhist_assistant.spatial import place_objects
+from objhist_assistant.history_reader import (
+    ClassMove,
+    CountChange,
+    HistoryReader,
+    HistoryReaderError,
+    MovedBox,
+    Photo,
+)
+from objhist_assistant.spatial import place_objects, placement_order
 
 MAX_EVENTS_RETURNED = 100
 """Upper bound on events in one result, so a broad question cannot flood the model's context."""
 
 COUNTING_NOTE = (
     "Counts are per class: the history does not tell apart items of one class (which cup), "
-    "and does not record moves or one item swapped for another of the same class."
+    "or one item swapped for another of the same class. Moves within the counter are not "
+    "count changes; class_moves lists them."
 )
 
 
@@ -253,6 +261,135 @@ def _photo_detections(reader: HistoryReader, arguments: str) -> dict[str, object
     return result
 
 
+MOVES_NOTE = (
+    "Moves are per class: a move means an item of the class left one spot and an item of the "
+    "class stands at another, between two photos of one session. It never says which item, so "
+    "two moves of a class may be one item moved twice or two items moved once; say how many "
+    "moves, not how many items. Shifts shorter than the session's min_move_distance (a fraction "
+    "of the photo's long side) are not moves. An item lifted out of view and put down elsewhere "
+    "is a removal and an addition (class_events), not a move. Between photos the camera could "
+    "not be lined up for, moves are unknown. A session in sessions_not_recorded has no moves "
+    "lookup at all: whether anything moved there is unknown, not that nothing moved. Regions "
+    "are image directions in the photo, as in photo_detections."
+)
+DISTANCE_DECIMALS = 2
+"""Move distances are rounded like box positions: a hundredth of the photo is plenty."""
+
+
+class _Regions:
+    """The image region of each counted box, by photo, each photo read at most once per call."""
+
+    def __init__(self, reader: HistoryReader) -> None:
+        self._reader = reader
+        self._read: dict[str, tuple[str, ...]] = {}
+
+    def of(self, moved: MovedBox) -> str:
+        frame_id = moved.photo.frame_id
+        regions = self._read.get(frame_id)
+        if regions is None:
+            found = self._reader.photo_detections_of(frame_id)
+            if found is None:
+                raise HistoryReaderError(f"a move names photo {frame_id}, which is not counted")
+            boxes = list(found.boxes)
+            size = (found.image_width_px, found.image_height_px)
+            placed = place_objects(boxes, *size)
+            regions = tuple(
+                f"{placed[i].vertical} {placed[i].horizontal}"
+                for i in placement_order(boxes, *size)
+            )
+            self._read[frame_id] = regions
+        if moved.box_index >= len(regions):
+            raise HistoryReaderError(f"photo {frame_id} has no box {moved.box_index}")
+        return regions[moved.box_index]
+
+
+def _move(session_id: str, move: ClassMove, regions: _Regions) -> dict[str, object]:
+    return {
+        "session_id": session_id,
+        "class_name": move.class_name,
+        "from_region": regions.of(move.before),
+        "to_region": regions.of(move.after),
+        "distance_long_sides": round(move.distance_long_sides, DISTANCE_DECIMALS),
+        **_times("happened_after", move.before.photo),
+        **_times("happened_by", move.after.photo),
+    }
+
+
+def _class_moves(reader: HistoryReader, arguments: str) -> dict[str, object]:
+    tool_input = ClassEventsInput.model_validate_json(arguments)
+    class_name = None if tool_input.class_name is None else tool_input.class_name.lower()
+    known = reader.class_names()
+    session_ids = [
+        s.session_id
+        for s in reader.sessions()
+        if tool_input.session_id is None or s.session_id == tool_input.session_id
+    ]
+    recorded: list[dict[str, object]] = []
+    not_recorded: list[str] = []
+    matching: list[tuple[str, ClassMove]] = []
+    for session_id in session_ids:
+        found = reader.class_moves(session_id)
+        if found.status == "not_recorded":
+            not_recorded.append(session_id)
+            continue
+        recorded.append(
+            {"session_id": session_id, "min_move_distance": found.settings.get("min_move_distance")}
+        )
+        # Same overlap rule as class_events: the interval from the photo before the move to
+        # the photo after it overlaps start..end.
+        matching.extend(
+            (session_id, move)
+            for move in found.moves
+            if (class_name is None or move.class_name == class_name)
+            and (tool_input.start is None or move.after.photo.captured_at >= tool_input.start)
+            and (tool_input.end is None or move.before.photo.captured_at <= tool_input.end)
+        )
+    regions = _Regions(reader)
+    result: dict[str, object] = {
+        "moves": [
+            _move(session_id, move, regions) for session_id, move in matching[:MAX_EVENTS_RETURNED]
+        ],
+        "truncated": len(matching) > MAX_EVENTS_RETURNED,
+        "moves_per_class": dict(sorted(Counter(move.class_name for _, move in matching).items())),
+        "all_moves_between": _moves_span([move for _, move in matching]),
+        "sessions_recorded": recorded,
+        "sessions_not_recorded": not_recorded,
+        "known_classes": list(known),
+        "note": MOVES_NOTE,
+    }
+    if not matching:
+        result["empty_reason"] = _no_moves_reason(
+            tool_input.session_id, session_ids, recorded, class_name, known
+        )
+    return result
+
+
+def _moves_span(moves: list[ClassMove]) -> dict[str, str | None] | None:
+    """Every matching move, listed or not, happened after the earliest photo before one and by
+    the latest photo after one: the interval an answer about all of them may state."""
+    if not moves:
+        return None
+    first = min((move.before.photo for move in moves), key=lambda photo: photo.captured_at)
+    last = max((move.after.photo for move in moves), key=lambda photo: photo.captured_at)
+    return {**_times("happened_after", first), **_times("happened_by", last)}
+
+
+def _no_moves_reason(
+    session_id: str | None,
+    session_ids: list[str],
+    recorded: list[dict[str, object]],
+    class_name: str | None,
+    known: tuple[str, ...],
+) -> str:
+    if session_id is not None and not session_ids:
+        return f"no session {session_id} in the history"
+    if class_name is not None and class_name not in known:
+        return f"no class named {class_name!r} was ever counted"
+    if not recorded:
+        return "moves were not recorded for these sessions, so whether anything moved is unknown"
+    return "no move matches these filters in the sessions where moves were recorded"
+
+
 @dataclass(frozen=True)
 class _ToolSpec:
     definition: dict[str, object]
@@ -361,6 +498,38 @@ _TOOLS: dict[str, _ToolSpec] = {
             "strict": True,
         },
         _photo_detections,
+    ),
+    "class_moves": _ToolSpec(
+        {
+            "name": "class_moves",
+            "description": (
+                "Where items of a class moved within the counter: each move gives the image "
+                "region it left and the region it went to, how far (a fraction of the photo's "
+                "long side), and the interval it happened in, after the photo at "
+                "happened_after and by the photo at happened_by. Moves are per class and never "
+                "say which item. moves_per_class counts every matching move and "
+                "all_moves_between gives the interval they all happened in; moves are listed "
+                f"oldest first, at most {MAX_EVENTS_RETURNED}, and truncated=true means more "
+                "matched. "
+                "sessions_not_recorded lists sessions whose moves were never looked for, where "
+                "whether anything moved is unknown. Filters are optional (null = any); "
+                "start/end keep moves whose interval overlaps that range."
+            ),
+            "input_schema": _object_schema(
+                {
+                    "class_name": _nullable(
+                        {"type": "string"}, "class to filter by, e.g. 'glass'; null for all"
+                    ),
+                    "session_id": _nullable(
+                        {"type": "string"}, "session to filter by; null for all"
+                    ),
+                    "start": _nullable(_DATE_TIME, "ISO 8601 time with a UTC offset, or null"),
+                    "end": _nullable(_DATE_TIME, "ISO 8601 time with a UTC offset, or null"),
+                }
+            ),
+            "strict": True,
+        },
+        _class_moves,
     ),
 }
 
