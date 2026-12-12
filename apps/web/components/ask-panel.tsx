@@ -588,6 +588,11 @@ export function AskPanel({
             />
             <div className="flex items-center justify-between gap-3">
               <p id="question-hint" className="text-xs text-graphite">
+                {/* A suggestion or a kept draft fills the box without
+                    sending it (each question is a paid call). */}
+                {draft.trim() !== "" && !pending ? (
+                  <span className="font-medium text-ink">Not sent yet · </span>
+                ) : null}
                 Enter sends · Shift+Enter adds a line
               </p>
               <button

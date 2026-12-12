@@ -14,6 +14,7 @@ import {
   detectorErrorLabel,
   isLikelyDetectorError,
   isNearCertain,
+  LIKELY_DETECTOR_ERROR_BELOW,
   leastSureFirst,
   type ChangeConfidenceEntry,
 } from "@/lib/change-confidence";
@@ -229,6 +230,13 @@ export function ChangeLog({
       return estimate !== undefined && !isNearCertain(estimate);
     });
   const bySureness = leastSure && anyWorded && estimates !== null;
+  // Where some change carries the detector-error label, say where its line is.
+  const anyLabelled =
+    estimates !== null &&
+    entries.some((entry) => {
+      const estimate = estimates.get(confidenceKey(entry.change.change));
+      return estimate !== undefined && isLikelyDetectorError(estimate);
+    });
   const shown = bySureness
     ? leastSureFirst(filtered, (entry) =>
         estimates.get(confidenceKey(entry.change.change)),
@@ -294,6 +302,10 @@ export function ChangeLog({
             ? `Choose one to see the first photo that shows it.${
                 anyNearCertain
                   ? " Unless a change says otherwise, the service estimates a 99% or higher chance that it really happened."
+                  : ""
+              }${
+                anyLabelled
+                  ? ` Under ${Math.round(LIKELY_DETECTOR_ERROR_BELOW * 100)}%, a change is more likely a detector mistake than real, and is labelled so.`
                   : ""
               }`
             : undefined
