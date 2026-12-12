@@ -36,7 +36,7 @@ export function SiteHeader({ health }: { health: Health | null }) {
           {
             label: "Service not reachable",
             short: "Service not reachable",
-            detail: "The history service is not running.",
+            detail: "The console cannot read the history service.",
             ok: false,
           },
         ];

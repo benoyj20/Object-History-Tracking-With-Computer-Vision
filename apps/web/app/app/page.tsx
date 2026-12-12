@@ -130,7 +130,7 @@ export default async function AppPage(props: PageProps<"/app">) {
         <NoticePanel
           title={
             health.kind === "unreachable"
-              ? "The history service is not running"
+              ? "No answer from the history service"
               : "The history service gave an unexpected reply"
           }
           tone="problem"
@@ -142,7 +142,7 @@ export default async function AppPage(props: PageProps<"/app">) {
               uv run uvicorn --factory objhist_service.main:create_app --host
               127.0.0.1 --port 8000
             </code>
-            ), then reload this page.
+            ), then choose Try again.
           </p>
           <Link
             href={selectionHref(selection)}
