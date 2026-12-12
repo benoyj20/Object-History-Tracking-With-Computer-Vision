@@ -48,7 +48,9 @@ export function ConsoleHeader() {
         </nav>
         <Link
           href={APP_PATH}
-          aria-label="Open the demo console"
+          // Holds both visible labels ("Demo", "Open the console"), so speech
+          // control finds the link by the words on screen at any width.
+          aria-label="Demo: open the console"
           className={`${PRIMARY_ACTION} ml-auto min-h-11 px-4 text-[0.85rem] xl:ml-0`}
         >
           <span className="sm:hidden">Demo</span>

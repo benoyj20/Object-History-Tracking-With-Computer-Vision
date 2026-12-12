@@ -347,10 +347,14 @@ export function HonestyLegend() {
               className="reveal-rise grid gap-x-8 gap-y-3 border-b border-rule py-8 md:grid-cols-[5rem_minmax(0,1fr)] lg:grid-cols-[5rem_minmax(0,18rem)_minmax(0,1fr)]"
               style={revealDelay(200 + i * 90)}
             >
-              <div className="flex h-12 items-center text-signal">
-                {row.mark}
-              </div>
-              <dt className="text-xl font-bold text-ink">{row.title}</dt>
+              {/* The mark belongs to the term (a dl row holds only dt and
+                  dd); the subgrid keeps it in its own column. */}
+              <dt className="grid grid-cols-subgrid gap-y-3 md:col-span-2">
+                <span className="flex h-12 items-center text-signal">
+                  {row.mark}
+                </span>
+                <span className="text-xl font-bold text-ink">{row.title}</span>
+              </dt>
               <dd className="@container max-w-[62ch] text-graphite md:col-start-2 lg:col-start-auto">
                 {row.body}
               </dd>
