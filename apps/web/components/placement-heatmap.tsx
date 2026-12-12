@@ -565,12 +565,19 @@ function MoveKey({
     <div className="flex flex-col gap-1">
       {/* The map's numbers are these moves, not photos: said here, where
           the list starts. */}
-      <p className="text-graphite">
-        {onMap ? "The numbers on the map are these moves" : "The moves"}
-        {sharedDay
-          ? `; each happened between the two times shown, ${sharedDay}:`
-          : ":"}
-      </p>
+      {onMap || sharedDay ? (
+        <p className="text-graphite">
+          {[
+            onMap ? "The numbers on the map are these moves" : null,
+            sharedDay
+              ? `${onMap ? "each" : "Each"} happened between the two times shown, ${sharedDay}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join("; ")}
+          :
+        </p>
+      ) : null}
       <ol className="flex flex-col gap-1 text-graphite">
         {shown.map(({ path, order }) => {
           const arrived = path.move.after.photo_index;
