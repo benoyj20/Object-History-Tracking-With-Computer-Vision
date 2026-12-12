@@ -549,3 +549,20 @@ test("most moves first puts the busiest step first, ties in time order", () => {
     ],
   );
 });
+
+test("the mark may cover a badge before a tag is left out", () => {
+  const gaps = { gapY: 0.02, insideY: 0.01 };
+  const box = { left: 0.4, top: 0.4, right: 0.5, bottom: 0.6 };
+  // A badge over everything: only covering spots exist, and only the mark
+  // is small enough to fit inside the photo.
+  const [spot] = layoutTags(
+    [box],
+    [{ width: 1.2, height: 0.04 }],
+    gaps,
+    [{ width: 1.1, height: 0.04 }],
+    [{ left: 0, top: 0, right: 1, bottom: 1 }],
+    { width: 0.04, height: 0.04 },
+  );
+  assert.equal(spot.hidden, false);
+  assert.equal(spot.markOnly, true);
+});

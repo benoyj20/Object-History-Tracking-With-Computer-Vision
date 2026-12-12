@@ -406,9 +406,10 @@ export function layoutTags(
     // Clear of the badges first: full size, short, then the mark alone (a
     // badge's number matches the In photo list, so it outranks the name,
     // which the caption also gives). Then, allowing a badge to be covered,
-    // short first, as it covers less. With no free spot at all a tag is left
-    // out rather than drawn over another tag (the box's glow and the caption
-    // remain).
+    // the short tag, then the mark. (The full tag needs no try there: where
+    // the short one meets another tag, the longer one does too.) With no
+    // free spot at all a tag is left out rather than drawn over another tag
+    // (the box's glow and the caption remain).
     const short = compactSizes[i] ?? { width: 0, height: 0 };
     const tries = [
       { size: sizes[i], compact: false, markOnly: false, clear: true },
@@ -417,7 +418,9 @@ export function layoutTags(
         ? []
         : [{ size: markSize, compact: true, markOnly: true, clear: true }]),
       { size: short, compact: true, markOnly: false, clear: false },
-      { size: sizes[i], compact: false, markOnly: false, clear: false },
+      ...(markSize === null
+        ? []
+        : [{ size: markSize, compact: true, markOnly: true, clear: false }]),
     ];
     for (const { size, compact, markOnly, clear } of tries) {
       const spot = freeSpot(box, size, clear);

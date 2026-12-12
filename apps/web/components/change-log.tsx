@@ -301,7 +301,7 @@ export function ChangeLog({
           entries.length > 0
             ? `Choose one to see the first photo that shows it.${
                 anyNearCertain
-                  ? " Unless a change says otherwise, the service estimates a 99% or higher chance that it really happened."
+                  ? " Unless a change says otherwise, the service estimates it is about 99% likely or more to have really happened."
                   : ""
               }${
                 anyLabelled
@@ -429,7 +429,8 @@ export function ChangeLog({
             </li>
           );
         })}
-        {newestFirst && !bySureness ? startRow : null}
+        {/* Least sure first keeps the start too, after the changes. */}
+        {newestFirst || bySureness ? startRow : null}
       </ol>
       {entries.length === 0 ? (
         <p className="text-sm text-graphite">
