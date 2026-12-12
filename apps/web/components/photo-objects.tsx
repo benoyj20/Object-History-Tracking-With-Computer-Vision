@@ -3,7 +3,7 @@
 import { ClassGlyph, classColor } from "@/components/class-glyph";
 import { SpotHistory } from "@/components/spot-history";
 import { PanelHeading, PanelSubheading } from "@/components/panel-heading";
-import { countOf, formatClock, regionLabel } from "@/lib/format";
+import { countOf, formatMoment, regionLabel } from "@/lib/format";
 import { boxMoveNotes, type SessionMoves } from "@/lib/moves";
 import type { Snapshot } from "@/lib/schemas";
 
@@ -45,7 +45,7 @@ export function PhotoObjects({
     a.localeCompare(b),
   );
 
-  const shownAt = `Photo ${(snapshot.photo_index ?? 0) + 1} of ${snapshot.session_photo_count ?? "?"} · ${formatClock(photo.captured_at)}`;
+  const shownAt = `Photo ${(snapshot.photo_index ?? 0) + 1} of ${snapshot.session_photo_count ?? "?"} · ${formatMoment(photo.captured_at, true)}`;
 
   return (
     <section aria-labelledby="detected-heading" className="flex flex-col gap-4">

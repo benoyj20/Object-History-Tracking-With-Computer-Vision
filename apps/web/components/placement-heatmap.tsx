@@ -19,8 +19,8 @@ import {
 import {
   capitalise,
   classPlural,
+  clockPair,
   dayAndZone,
-  formatClock,
   formatInterval,
 } from "@/lib/format";
 import { movePath, type SessionMoves } from "@/lib/moves";
@@ -565,7 +565,7 @@ function MoveKey({
               </span>
               <span className="min-w-0 break-words">
                 {sharedDay
-                  ? `${formatClock(ends(path)[0], true)} – ${formatClock(ends(path)[1], true)}`
+                  ? clockPair(...ends(path)).join(" – ")
                   : capitalise(formatInterval(...ends(path)))}{" "}
                 (photo {path.move.before.photo_index + 1} →{" "}
                 {path.move.after.photo_index + 1}): {movePath(path.move)}

@@ -1,6 +1,7 @@
 import { changeLog, type LogEntry } from "./change-log";
 import {
   classPlural,
+  clockPair,
   countOf,
   formatClock,
   formatInterval,
@@ -61,9 +62,8 @@ function spanText(entry: LogEntry, short: boolean): string {
   const after = entry.change.change.happened_after?.captured_at ?? null;
   const by = entry.change.change.happened_by.captured_at;
   if (!short) return formatInterval(after, by);
-  const end = formatClock(by, true);
-  if (after === null) return `before ${end}`;
-  const start = formatClock(after, true);
+  if (after === null) return `before ${formatClock(by, true)}`;
+  const [start, end] = clockPair(after, by);
   const sameHalf = start.slice(-2) === end.slice(-2);
   return `${sameHalf ? start.slice(0, -3) : start}–${end}`;
 }

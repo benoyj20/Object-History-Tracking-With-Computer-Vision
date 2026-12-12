@@ -18,6 +18,7 @@ import {
 import { ZoomablePhoto } from "@/components/zoomable-photo";
 import {
   classPlural,
+  clockPair,
   formatClock,
   formatDay,
   formatOffset,
@@ -302,8 +303,8 @@ export function SnapshotStage({
             aspect={aspect}
             beforeSrc={beforeSrc}
             afterSrc={src}
-            beforeLabel={`Before · ${formatClock(before.captured_at, true)}`}
-            afterLabel={`After · ${formatClock(photo.captured_at, true)}`}
+            beforeLabel={`Before · ${clockPair(before.captured_at, photo.captured_at)[0]}`}
+            afterLabel={`After · ${clockPair(before.captured_at, photo.captured_at)[1]}`}
             beforeLayer={
               showBoxes ? (
                 <>

@@ -17,6 +17,7 @@ import {
 import type { LogEntry } from "@/lib/change-log";
 import {
   capitalise,
+  clockPair,
   dayAndZone,
   formatClock,
   formatInterval,
@@ -138,8 +139,8 @@ export function MarginTime({
   /** The first photo itself (a dot), not a change (a bracket). */
   seen?: boolean;
 }) {
-  const end = formatClock(by, true);
-  const start = after === null ? null : formatClock(after, true);
+  const [start, end] =
+    after === null ? [null, formatClock(by, true)] : clockPair(after, by);
   const startText =
     start !== null && start.slice(-2) === end.slice(-2)
       ? start.slice(0, -3)

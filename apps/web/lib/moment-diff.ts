@@ -190,7 +190,12 @@ export function photoOptionLabel(photos: PhotoRef[], index: number): string {
   const photo = photos[index];
   if (!photo) return `Photo ${index + 1}`;
   const day = oneDay(photos) ? "" : `, ${formatDay(photo.captured_at)}`;
-  return `Photo ${index + 1} · ${formatClock(photo.captured_at, true)}${day}`;
+  // Seconds on every option when any photo has them, so the list lines up
+  // and "1:38 am" never reads as rounded beside "1:38:06 am".
+  const seconds = photos.some((p) => parseLocal(p.captured_at).second !== 0)
+    ? "always"
+    : true;
+  return `Photo ${index + 1} · ${formatClock(photo.captured_at, seconds)}${day}`;
 }
 
 /** Why a change is only partly in the range, in words; null when it is within. */

@@ -3,11 +3,13 @@ import test from "node:test";
 import {
   capitalise,
   classPlural,
+  clockPair,
   countOf,
   formatClock,
   formatInterval,
   formatMoment,
   formatOffset,
+  formatSpan,
   photoValueText,
   dayAndZone,
 } from "../lib/format";
@@ -105,4 +107,44 @@ test("capitalise raises only the first letter", () => {
   assert.equal(capitalise("Cup"), "Cup");
   assert.equal(capitalise("é"), "É");
   assert.equal(capitalise(""), "");
+});
+
+test("a time on the whole minute keeps :00 beside one with seconds", () => {
+  assert.equal(
+    formatInterval("2026-12-09T16:04:57-05:00", "2026-12-09T16:05:00-05:00"),
+    "between 4:04:57 and 4:05:00\u00a0pm, Dec\u00a09 (UTC−5)",
+  );
+  assert.deepEqual(
+    clockPair("2026-12-09T16:04:57-05:00", "2026-12-09T16:05:00-05:00"),
+    ["4:04:57\u00a0pm", "4:05:00\u00a0pm"],
+  );
+  // Both on whole minutes: no seconds at all.
+  assert.deepEqual(
+    clockPair("2026-12-01T09:12:00-05:00", "2026-12-01T09:18:00-05:00"),
+    ["9:12\u00a0am", "9:18\u00a0am"],
+  );
+  assert.equal(
+    formatClock("2026-12-01T09:12:00-05:00", "always"),
+    "9:12:00\u00a0am",
+  );
+  assert.equal(
+    formatInterval("2026-11-30T23:59:30-05:00", "2026-12-01T00:00:00-05:00"),
+    "between 11:59:30\u00a0pm, Nov\u00a030 (UTC−5) and 12:00:00\u00a0am, Dec\u00a01 (UTC−5)",
+  );
+});
+
+test("a run of photos says its zone, and its days when they differ", () => {
+  const nb = (text: string) => text.replace(/\u00a0/g, " ");
+  assert.equal(
+    nb(formatSpan("2026-10-18T10:55:12-04:00", "2026-10-18T11:24:26-04:00")),
+    "10:55 am – 11:24 am (UTC−4)",
+  );
+  assert.equal(
+    nb(formatSpan("2026-12-01T23:55:00-05:00", "2026-12-02T00:30:00-05:00")),
+    "11:55 pm, Dec 1 – 12:30 am, Dec 2 (UTC−5)",
+  );
+  assert.equal(
+    nb(formatSpan("2026-11-01T01:50:00-04:00", "2026-11-01T01:10:00-05:00")),
+    "1:50 am, Nov 1 (UTC−4) – 1:10 am, Nov 1 (UTC−5)",
+  );
 });

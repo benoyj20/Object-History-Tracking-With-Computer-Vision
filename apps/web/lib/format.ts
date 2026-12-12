@@ -62,14 +62,22 @@ export function formatOffset(offset: string): string {
   return minutes === "00" ? `UTC${sign}${h}` : `UTC${sign}${h}:${minutes}`;
 }
 
-/** "9:12 am", or "9:12:30 am" when `seconds` is set and non-zero. */
-export function formatClock(iso: string, seconds = false): string {
+/**
+ * "9:12 am"; with `seconds`, "9:12:30 am" when the seconds are not zero;
+ * with "always", "9:12:00 am" too (see `clockPair`).
+ */
+export function formatClock(
+  iso: string,
+  seconds: boolean | "always" = false,
+): string {
   const t = parseLocal(iso);
   const suffix = t.hour < 12 ? "am" : "pm";
   const hour12 = t.hour % 12 === 0 ? 12 : t.hour % 12;
   const mm = String(t.minute).padStart(2, "0");
   const ss =
-    seconds && t.second !== 0 ? `:${String(t.second).padStart(2, "0")}` : "";
+    seconds === "always" || (seconds && t.second !== 0)
+      ? `:${String(t.second).padStart(2, "0")}`
+      : "";
   return `${hour12}:${mm}${ss} ${suffix}`;
 }
 
@@ -79,8 +87,23 @@ export function formatDay(iso: string): string {
   return `${MONTHS[t.month - 1]} ${t.day}`;
 }
 
+/** Seconds for times shown together: on all when any has them, so a time on
+ * the whole minute ("4:05:00") never reads as rounded beside "4:04:57". */
+function secondsFor(...isos: string[]): true | "always" {
+  return isos.some((iso) => parseLocal(iso).second !== 0) ? "always" : true;
+}
+
+/** Two times with seconds on both or on neither. */
+export function clockPair(a: string, b: string): [string, string] {
+  const seconds = secondsFor(a, b);
+  return [formatClock(a, seconds), formatClock(b, seconds)];
+}
+
 /** "9:12 am, Dec 1 (UTC−5)". */
-export function formatMoment(iso: string, seconds = false): string {
+export function formatMoment(
+  iso: string,
+  seconds: boolean | "always" = false,
+): string {
   return `${formatClock(iso, seconds)}, ${formatDay(iso)} (${formatOffset(parseLocal(iso).offset)})`;
 }
 
@@ -103,14 +126,33 @@ export function formatInterval(after: string | null, by: string): string {
     sameDay(after, by) &&
     parseLocal(after).offset === parseLocal(by).offset
   ) {
-    const start = formatClock(after, true);
-    const end = formatClock(by, true);
+    const [start, end] = clockPair(after, by);
     const startSuffix = start.slice(-2);
     const endSuffix = end.slice(-2);
     const startText = startSuffix === endSuffix ? start.slice(0, -3) : start;
     return `between ${startText} and ${end}, ${formatDay(by)} (${zone})`;
   }
-  return `between ${formatMoment(after, true)} and ${formatMoment(by, true)}`;
+  const seconds = secondsFor(after, by);
+  return `between ${formatMoment(after, seconds)} and ${formatMoment(by, seconds)}`;
+}
+
+/**
+ * When a run of photos was taken, with its zone: "10:55 am – 11:24 am
+ * (UTC−4)"; the day joins each end when they differ ("11:55 pm, Dec 1 –
+ * 12:30 am, Dec 2 (UTC−5)"), and each end keeps its own zone when a clock
+ * change falls between them.
+ */
+export function formatSpan(first: string, last: string): string {
+  const zone = parseLocal(first).offset;
+  if (zone !== parseLocal(last).offset)
+    return `${formatMoment(first)} – ${formatMoment(last)}`;
+  const ends = sameDay(first, last)
+    ? [formatClock(first), formatClock(last)]
+    : [
+        `${formatClock(first)}, ${formatDay(first)}`,
+        `${formatClock(last)}, ${formatDay(last)}`,
+      ];
+  return `${ends[0]} – ${ends[1]} (${formatOffset(zone)})`;
 }
 
 /** The text with its first letter in upper case ("between …" → "Between …"). */

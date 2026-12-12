@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
-import { capitalise, formatClock, photoValueText } from "@/lib/format";
+import { capitalise, formatSpan, photoValueText } from "@/lib/format";
 import type { PhotoRef } from "@/lib/schemas";
 import { nextChange, previousChange } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
@@ -108,8 +108,7 @@ export function PhotoScrubber({
           <span id="scrubber-label" className="text-sm font-medium text-ink">
             Photos in this session
           </span>{" "}
-          {formatClock(photos[0].captured_at)} –{" "}
-          {formatClock(photos[last].captured_at)}
+          {formatSpan(photos[0].captured_at, photos[last].captured_at)}
         </span>
         <span className="hidden sm:inline">
           Keys: <kbd>←</kbd> <kbd>→</kbd> photos · <kbd>Shift</kbd> +{" "}

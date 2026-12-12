@@ -9,7 +9,14 @@ import { HistoryDownload } from "@/components/history-download";
 import { VideoUpload } from "@/components/video-upload";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { getSessionChangeConfidence } from "@/lib/change-confidence-api";
-import { formatClock, formatDay, formatInterval, plural } from "@/lib/format";
+import {
+  formatClock,
+  formatDay,
+  formatInterval,
+  formatOffset,
+  parseLocal,
+  plural,
+} from "@/lib/format";
 import {
   getHealth,
   getSessionDetectedCounts,
@@ -95,8 +102,9 @@ function Shell({
 }
 
 /** "Dec 1, 9:00 am": the session's first photo, as its title. */
+/** "Oct 18, 10:55 am (UTC−4)": sessions span more than one zone. */
 function sessionTitle(iso: string): string {
-  return `${formatDay(iso)}, ${formatClock(iso)}`;
+  return `${formatDay(iso)}, ${formatClock(iso)} (${formatOffset(parseLocal(iso).offset)})`;
 }
 
 export default async function AppPage(props: PageProps<"/app">) {
@@ -275,7 +283,8 @@ export default async function AppPage(props: PageProps<"/app">) {
         sessions={sessionList.map((session) => ({
           id: session.session_id,
           title: sessionTitle(session.first_photo.captured_at),
-          day: formatDay(session.first_photo.captured_at),
+          // The zone with the day, so the menu's groups say it once each.
+          day: `${formatDay(session.first_photo.captured_at)} (${formatOffset(parseLocal(session.first_photo.captured_at).offset)})`,
           time: formatClock(session.first_photo.captured_at),
           name: session.name,
           photos: plural(session.photo_count, "photo"),
