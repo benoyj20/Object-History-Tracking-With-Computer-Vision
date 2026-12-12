@@ -2,19 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { classColor } from "@/components/class-glyph";
-import { formatInterval, regionLabel } from "@/lib/format";
 import {
   arcPath,
-  moveKey,
-  moveShare,
   movesInto,
   moveTrailsSchema,
   moveTrailsUrl,
-  regionOf,
   layoutTags,
   standingPoint,
   tagPlacement,
-  trailOnCounter,
   type Move,
   type MoveTrail,
 } from "@/lib/moves";
@@ -29,7 +24,7 @@ import { cn } from "@/lib/utils";
  * the two, so the service lines the photos up from the counter's own texture
  * (`GET /move-trails`) and only then is the ghost drawn. When they could not
  * be lined up, or the trails could not be loaded, the new box is still
- * tagged and the caption says which. Decorative (aria-hidden): `moveCaption` says it in words.
+ * tagged and the caption says which. Decorative (aria-hidden): `moveCaption` (lib/moves.ts) says it in words.
  */
 
 type Loaded =
@@ -368,39 +363,4 @@ export function MoveTrailsOverlay({
       })}
     </div>
   );
-}
-
-/**
- * The moves into this photo in words, for the caption under it. On the 3D
- * counter, pass the photo's boxes as `counter`: a trail it cannot draw there
- * (lib/moves.ts `trailOnCounter`) is then said to be not drawn.
- */
-export function moveCaption(
-  arrived: Move[],
-  trails: MoveTrail[] | null,
-  ready: boolean,
-  counter: readonly { class_name: string }[] | null = null,
-): string | null {
-  if (arrived.length === 0) return null;
-  const byMove = new Map(
-    (trails ?? []).map((t) => [moveKey(t.move), t] as const),
-  );
-  const parts = arrived.map((move) => {
-    const trail = byMove.get(moveKey(move));
-    const from = regionLabel(regionOf(move.before.position));
-    const base = `the ${move.class_name} from the ${from} of photo ${move.before.photo_index + 1} (${moveShare(move.distance_long_sides)} of the photo’s long side away)`;
-    if (!ready) return base;
-    if (trail?.from_box) {
-      if (counter === null || trailOnCounter(trail, counter) !== null)
-        return base;
-      return `${base}; where it stood is outside this photo's view, so it is not drawn`;
-    }
-    if (trails === null)
-      return `${base}; where it stood could not be loaded, so it is not drawn`;
-    if (trail?.lined_up === "photo_unavailable")
-      return `${base}; its earlier photo is not on this machine, so where it stood is not drawn`;
-    return `${base}; the two photos could not be lined up, so where it stood is not drawn`;
-  });
-  const first = arrived[0];
-  return `Moved here ${formatInterval(first.before.photo.captured_at, first.after.photo.captured_at)}: ${parts.join("; ")}.`;
 }

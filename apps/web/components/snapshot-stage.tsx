@@ -11,11 +11,7 @@ import {
 } from "@/components/change-holograms";
 import { ClassGlyph, classColor } from "@/components/class-glyph";
 import { Counter3D } from "@/components/counter-3d";
-import {
-  moveCaption,
-  MoveTrailsOverlay,
-  useMoveTrails,
-} from "@/components/move-trails";
+import { MoveTrailsOverlay, useMoveTrails } from "@/components/move-trails";
 import { ZoomablePhoto } from "@/components/zoomable-photo";
 import {
   classPlural,
@@ -27,7 +23,7 @@ import {
   secondsForAll,
 } from "@/lib/format";
 import { changesAtPhoto } from "@/lib/change-overlay";
-import type { Move } from "@/lib/moves";
+import { moveCaption, type Move } from "@/lib/moves";
 import { photoUrl } from "@/lib/params";
 import type { CountChange, PhotoRef, Snapshot } from "@/lib/schemas";
 import type { ZoomView } from "@/lib/zoom";

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { regionLabel } from "./format";
+import { formatInterval, regionLabel } from "./format";
 import { referenceBoxSchema } from "./session-boxes";
 import { photoRefSchema, snapshotObjectSchema } from "./schemas";
 import { fetchFromService, query, type ServiceResult } from "./service-client";
@@ -490,4 +490,52 @@ export function arcPath(
   const cx = (from.x + to.x) / 2 - dy * bow;
   const cy = (from.y + to.y) / 2 + dx * bow;
   return `M ${from.x} ${from.y} Q ${cx} ${cy} ${to.x} ${to.y}`;
+}
+
+/**
+ * The moves into this photo in words, for the caption under the photo. The
+ * photo they came from and the unit of distance are said once, not per
+ * object. On the 3D counter, pass the photo's boxes as `counter`: a trail it
+ * cannot draw there (`trailOnCounter`) is then said to be not drawn.
+ */
+export function moveCaption(
+  arrived: Move[],
+  trails: MoveTrail[] | null,
+  ready: boolean,
+  counter: readonly { class_name: string }[] | null = null,
+): string | null {
+  if (arrived.length === 0) return null;
+  const byMove = new Map(
+    (trails ?? []).map((t) => [moveKey(t.move), t] as const),
+  );
+  const fromIndexes = new Set(arrived.map((m) => m.before.photo_index));
+  const oneSource = fromIndexes.size === 1;
+  const parts = arrived.map((move, i) => {
+    const trail = byMove.get(moveKey(move));
+    const from = regionLabel(regionOf(move.before.position));
+    const share = moveShare(move.distance_long_sides);
+    const distance = i === 0 ? `${share} of the photo’s long side away` : share;
+    const source = oneSource ? "" : ` of photo ${move.before.photo_index + 1}`;
+    const base = `the ${move.class_name} from the ${from}${source} (${distance})`;
+    if (!ready) return base;
+    if (trail?.from_box) {
+      if (counter === null || trailOnCounter(trail, counter) !== null)
+        return base;
+      return `${base}, where it stood is outside this photo's view, so it is not drawn`;
+    }
+    if (trails === null)
+      return `${base}, where it stood could not be loaded, so it is not drawn`;
+    if (trail?.lined_up === "photo_unavailable")
+      return `${base}, its earlier photo is not on this machine, so where it stood is not drawn`;
+    return `${base}, the two photos could not be lined up, so where it stood is not drawn`;
+  });
+  const first = arrived[0];
+  const when = formatInterval(
+    first.before.photo.captured_at,
+    first.after.photo.captured_at,
+  );
+  const lead = oneSource
+    ? `Moved here from photo ${first.before.photo_index + 1}, ${when}`
+    : `Moved here ${when}`;
+  return `${lead}: ${parts.join("; ")}.`;
 }

@@ -17,6 +17,7 @@ import {
   sessionMovesSchema,
   standingPoint,
   layoutTags,
+  moveCaption,
   tagPlacement,
   trailOnCounter,
   type Move,
@@ -479,4 +480,34 @@ test("the arrow mark alone is tried before a tag would cover a badge", () => {
   );
   assert.equal(short.markOnly, false);
   assert.equal(short.compact, true);
+});
+
+test("the move caption names the source photo and the unit once", () => {
+  const cup = moved("cup", 3, 4, { distance_long_sides: 0.16 });
+  const spoon = moved("spoon", 3, 4, { distance_long_sides: 0.33 });
+  const text = moveCaption([cup, spoon], [], false) ?? "";
+  assert.match(text, /^Moved here from photo 4, between /);
+  assert.equal(text.match(/photo 4/g)?.length, 1);
+  assert.equal(text.match(/long side/g)?.length, 1);
+  assert.match(
+    text,
+    /the cup from the .+ \(16% of the photo’s long side away\); the spoon from the .+ \(33%\)\.$/,
+  );
+  assert.equal(moveCaption([], [], true), null);
+});
+
+test("the move caption names each source photo when they differ", () => {
+  const text =
+    moveCaption([moved("cup", 2, 4), moved("fork", 3, 4)], [], false) ?? "";
+  assert.match(text, /^Moved here between /);
+  assert.match(text, /the cup from the .+ of photo 3 \(/);
+  assert.match(text, /the fork from the .+ of photo 4 \(/);
+});
+
+test("the move caption says why a trail is not drawn", () => {
+  const text = moveCaption([moved("cup", 3, 4)], null, true) ?? "";
+  assert.match(
+    text,
+    /, where it stood could not be loaded, so it is not drawn\.$/,
+  );
 });

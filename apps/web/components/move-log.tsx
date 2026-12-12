@@ -143,7 +143,7 @@ export function MoveLog({
         id="moves-heading"
         context={
           moves?.status === "recorded" && steps.length > 0
-            ? `${plural(listedMoves, only === null ? "move" : `${only} move`)} between ${plural(steps.length, "pair")} of photos${withinPlace > 0 ? `, ${withinPlace} within one place` : ""}`
+            ? `${plural(listedMoves, only === null ? "move" : `${only} move`)} between ${plural(steps.length, "pair")} of photos${withinPlace > 0 ? `, ${withinPlace} of them shifts within the same part of the counter` : ""}`
             : "Moves"
         }
         title="What moved"
