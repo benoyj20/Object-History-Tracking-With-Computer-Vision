@@ -624,6 +624,18 @@ export function CounterWorkbench({
           highlight={highlight}
           moves={recordedMoves}
           moveClass={steppedClass}
+          onSwipe={(step) => {
+            const target = index + step;
+            if (target >= 0 && target < photos.length) void select(target);
+            else
+              setKeyNote({
+                text:
+                  step > 0
+                    ? "This is the last photo."
+                    : "This is the first photo.",
+                at: index,
+              });
+          }}
         />
         {loadError ? (
           <p

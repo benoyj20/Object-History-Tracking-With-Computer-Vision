@@ -67,6 +67,7 @@ export function SnapshotStage({
   highlight = null,
   moves = null,
   moveClass = null,
+  onSwipe,
 }: {
   snapshot: Snapshot;
   /** The session's confirmed changes, for the holograms on this photo. */
@@ -94,6 +95,11 @@ export function SnapshotStage({
    * the caption counts the rest. Null draws every move.
    */
   moveClass?: string | null;
+  /**
+   * A sideways touch swipe on the photo (1: next, -1: previous), so a phone
+   * need not scroll down to the arrows under it for each photo.
+   */
+  onSwipe?: (step: 1 | -1) => void;
 }) {
   // Per photo: the stage remounts for each, so a wipe never outlives its change.
   const [comparing, setComparing] = useState(false);
@@ -108,17 +114,6 @@ export function SnapshotStage({
       ? moved.trails
       : moved.trails.filter((trail) => trail.move.class_name === moveClass);
   const otherMoves = moved.arrived.length - arrived.length;
-  // A sideways swipe on the photo steps through the session (touch screens),
-  // so a phone need not scroll down to the arrows under it for each photo.
-  const shownAt =
-    photos?.findIndex((p) => p.photo_id === snapshot.photo?.photo_id) ?? -1;
-  const swipeTo =
-    onSelectPhoto && photos && shownAt >= 0
-      ? (step: 1 | -1) => {
-          const next = shownAt + step;
-          if (next >= 0 && next < photos.length) onSelectPhoto(next);
-        }
-      : undefined;
   const photo = snapshot.photo;
   const image = snapshot.image;
 
@@ -366,7 +361,7 @@ export function SnapshotStage({
             onView={onView}
             dimmed={loading}
             plain={!showBoxes}
-            onSwipe={swipeTo}
+            onSwipe={onSwipe}
             fallback={
               image.available
                 ? "The photo could not be loaded. The boxes below are still from the history."
