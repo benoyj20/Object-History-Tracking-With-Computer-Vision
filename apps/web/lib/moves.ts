@@ -288,6 +288,83 @@ export function tagPlacement(box: Box): {
   };
 }
 
+type TagVertical = "above" | "below" | "inside";
+
+export interface TagSpot {
+  vertical: TagVertical;
+  alignRight: boolean;
+  /** No free spot: draw only the arrow mark; the caption names the move. */
+  compact: boolean;
+  /** Where the full tag sits, as shares of the photo. */
+  rect: Box;
+}
+
+function tagRect(
+  box: Box,
+  size: { width: number; height: number },
+  vertical: TagVertical,
+  alignRight: boolean,
+  gaps: { gapY: number; insideY: number },
+): Box {
+  const top =
+    vertical === "above"
+      ? box.top - gaps.gapY - size.height
+      : vertical === "below"
+        ? box.bottom + gaps.gapY
+        : box.top + gaps.insideY;
+  const left = alignRight ? box.right - size.width : box.left;
+  return { left, top, right: left + size.width, bottom: top + size.height };
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return (
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  );
+}
+
+/**
+ * Places the "moved" tags of the boxes moved into one photo so none covers
+ * another or leaves the photo. Each tag tries its usual spot (`tagPlacement`)
+ * first, then the other edge of its box, then below, above and inside it;
+ * one with no free spot is drawn compact. Sizes and gaps are shares of the
+ * photo's width (x) and height (y), as drawn on screen.
+ */
+export function layoutTags(
+  boxes: readonly Box[],
+  sizes: readonly { width: number; height: number }[],
+  gaps: { gapY: number; insideY: number },
+): TagSpot[] {
+  const placed: Box[] = [];
+  return boxes.map((box, i) => {
+    const usual = tagPlacement(box);
+    const verticals: TagVertical[] = [
+      usual.vertical,
+      ...(["above", "below", "inside"] as const).filter(
+        (v) => v !== usual.vertical,
+      ),
+    ];
+    for (const vertical of verticals) {
+      for (const alignRight of [usual.alignRight, !usual.alignRight]) {
+        const rect = tagRect(box, sizes[i], vertical, alignRight, gaps);
+        const inside =
+          rect.left >= 0 &&
+          rect.right <= 1 &&
+          rect.top >= 0 &&
+          rect.bottom <= 1;
+        if (inside && !placed.some((other) => overlaps(rect, other))) {
+          placed.push(rect);
+          return { vertical, alignRight, compact: false, rect };
+        }
+      }
+    }
+    return {
+      ...usual,
+      compact: true,
+      rect: tagRect(box, sizes[i], usual.vertical, usual.alignRight, gaps),
+    };
+  });
+}
+
 /** "back right → front left" style path in words, each end in its own photo. */
 export function movePath(move: Move): string {
   const from = regionOf(move.before.position);

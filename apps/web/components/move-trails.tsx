@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { classColor } from "@/components/class-glyph";
 import { formatInterval } from "@/lib/format";
 import {
@@ -11,6 +11,7 @@ import {
   moveTrailsSchema,
   moveTrailsUrl,
   regionOf,
+  layoutTags,
   standingPoint,
   tagPlacement,
   trailOnCounter,
@@ -76,6 +77,41 @@ export function useMoveTrails(
   };
 }
 
+/*
+ * A tag's size on screen, estimated from its text: `.console-label` is a
+ * monospace 0.72rem face tracked 0.14em (about 8.6 px a character), plus the
+ * tag's padding and border. Gaps match the classes below (mb-4/mt-4, top-1).
+ */
+const TAG_CHAR_PX = 8.6;
+const TAG_EDGES_PX = 16;
+const TAG_HEIGHT_PX = 22;
+const TAG_GAP_PX = 16;
+const TAG_INSIDE_PX = 4;
+
+function tagText(move: Move): string {
+  return `↝ ${move.class_name} moved`;
+}
+
+/** The element's laid-out size (before any zoom transform), kept current. */
+function useLayoutSize(ref: React.RefObject<HTMLElement | null>) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(
+    null,
+  );
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setSize({
+        width: entry.contentRect.width,
+        height: entry.contentRect.height,
+      }),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return size;
+}
+
 export function MoveTrailsOverlay({
   arrived,
   trails,
@@ -92,12 +128,39 @@ export function MoveTrailsOverlay({
 }) {
   const w = width > 0 ? width : 4;
   const h = height > 0 ? height : 3;
+  const root = useRef<HTMLDivElement>(null);
+  const stage = useLayoutSize(root);
+  // Until the overlay is measured, each tag takes its usual spot.
+  const spots = useMemo(
+    () =>
+      stage === null || stage.width <= 0 || stage.height <= 0
+        ? null
+        : layoutTags(
+            arrived.map((move) => move.after.position),
+            arrived.map((move) => ({
+              width:
+                ((tagText(move).length * TAG_CHAR_PX + TAG_EDGES_PX) *
+                  badgeScale) /
+                stage.width,
+              height: (TAG_HEIGHT_PX * badgeScale) / stage.height,
+            })),
+            {
+              gapY: TAG_GAP_PX / stage.height,
+              insideY: TAG_INSIDE_PX / stage.height,
+            },
+          ),
+    [arrived, stage, badgeScale],
+  );
   const drawn = (trails ?? []).filter(
     (t): t is MoveTrail & { from_box: NonNullable<MoveTrail["from_box"]> } =>
       t.from_box !== null,
   );
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+    <div
+      ref={root}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0"
+    >
       <svg
         className="absolute inset-0 size-full overflow-visible"
         viewBox={`0 0 ${w} ${h}`}
@@ -183,7 +246,10 @@ export function MoveTrailsOverlay({
       </svg>
       {arrived.map((move, index) => {
         const { left, top, right, bottom } = move.after.position;
-        const place = tagPlacement(move.after.position);
+        const place = spots?.[index] ?? {
+          ...tagPlacement(move.after.position),
+          compact: false,
+        };
         return (
           <div
             key={`moved-${move.class_name}-${move.after.box}-${index}`}
@@ -216,7 +282,7 @@ export function MoveTrailsOverlay({
               )}
               style={{ scale: badgeScale }}
             >
-              ↝ {move.class_name} moved
+              {place.compact ? "↝" : tagText(move)}
             </span>
           </div>
         );

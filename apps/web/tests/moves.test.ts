@@ -15,6 +15,7 @@ import {
   regionOf,
   sessionMovesSchema,
   standingPoint,
+  layoutTags,
   tagPlacement,
   trailOnCounter,
   type Move,
@@ -280,4 +281,58 @@ test("a moved tag stays inside the photo", () => {
   assert.equal(tagPlacement(box(0.8, 0.5, 0.95, 0.7)).alignRight, true);
   assert.equal(tagPlacement(box(0.55, 0.5, 0.7, 0.7)).alignRight, true);
   assert.equal(tagPlacement(box(0.3, 0.5, 0.6, 0.7)).alignRight, false);
+});
+
+test("tags of moves into one photo never overlap; one with no room shrinks", () => {
+  const box = (left: number, top: number, right: number, bottom: number) => ({
+    left,
+    top,
+    right,
+    bottom,
+  });
+  // Three boxes side by side near the bottom: each tag would go above its
+  // box, from its left edge, and the wide tags would run into each other.
+  const boxes = [
+    box(0.1, 0.6, 0.2, 0.8),
+    box(0.22, 0.6, 0.32, 0.8),
+    box(0.34, 0.6, 0.44, 0.8),
+  ];
+  const tag = { width: 0.3, height: 0.08 };
+  const spots = layoutTags(
+    boxes,
+    boxes.map(() => tag),
+    { gapY: 0.05, insideY: 0.01 },
+  );
+  assert.equal(spots[0].compact, false);
+  assert.deepEqual(
+    { vertical: spots[0].vertical, alignRight: spots[0].alignRight },
+    tagPlacement(boxes[0]),
+  );
+  const rects = spots
+    .map((spot, i) => ({ spot, rect: spot.rect, i }))
+    .filter(({ spot }) => !spot.compact);
+  for (const a of rects)
+    for (const b of rects)
+      if (a.i < b.i)
+        assert.ok(
+          a.rect.right <= b.rect.left ||
+            b.rect.right <= a.rect.left ||
+            a.rect.bottom <= b.rect.top ||
+            b.rect.bottom <= a.rect.top,
+          `tags ${a.i} and ${b.i} overlap`,
+        );
+  for (const { rect } of rects) {
+    assert.ok(rect.left >= 0 && rect.right <= 1);
+    assert.ok(rect.top >= 0 && rect.bottom <= 1);
+  }
+  // A lone box keeps its usual spot.
+  const [alone] = layoutTags([boxes[1]], [tag], { gapY: 0.05, insideY: 0.01 });
+  assert.equal(alone.compact, false);
+  assert.equal(alone.vertical, tagPlacement(boxes[1]).vertical);
+  // A tag wider than the photo has nowhere to go.
+  const [wide] = layoutTags([boxes[0]], [{ width: 1.2, height: 0.08 }], {
+    gapY: 0.05,
+    insideY: 0.01,
+  });
+  assert.equal(wide.compact, true);
 });
