@@ -106,6 +106,14 @@ export function MoveLog({
     [recorded, only],
   );
   const listed = newestFirst ? [...steps].reverse() : steps;
+  // A long list folds after the first few steps, always keeping the step
+  // for the photo on screen (with a line saying how many it skipped).
+  const [showAll, setShowAll] = useState(false);
+  const folded = !showAll && listed.length > MOVE_STEPS_SHOWN;
+  const rows = foldedRows(
+    listed,
+    (step, at) => !folded || at < MOVE_STEPS_SHOWN || step.afterIndex === index,
+  );
   const list = useRef<HTMLOListElement>(null);
   const hasCurrent = steps.some((step) => step.afterIndex === index);
   const listedMoves = steps.reduce((sum, step) => sum + step.moves.length, 0);
@@ -259,7 +267,17 @@ export function MoveLog({
           ) : null}
           {steps.length > 0 ? (
             <ol ref={list} className="-mx-1 flex flex-col border-t border-rule">
-              {listed.map((step) => {
+              {rows.map((row) => {
+                if (row.kind === "gap")
+                  return (
+                    <li
+                      key={`gap-${row.at}`}
+                      className="border-b border-rule py-2 text-center text-xs text-graphite"
+                    >
+                      {plural(row.count, "more pair")} of photos not shown
+                    </li>
+                  );
+                const { step } = row;
                 const selected = step.afterIndex === index;
                 const after = step.before.captured_at;
                 const by = step.after.captured_at;
@@ -358,7 +376,20 @@ export function MoveLog({
                 );
               })}
             </ol>
-          ) : (
+          ) : null}
+          {listed.length > MOVE_STEPS_SHOWN ? (
+            <button
+              type="button"
+              className="min-h-11 self-start text-sm font-medium text-ink underline underline-offset-4"
+              aria-expanded={showAll}
+              onClick={() => setShowAll((all) => !all)}
+            >
+              {showAll
+                ? "Show fewer"
+                : `Show all ${plural(listed.length, "pair")} of photos`}
+            </button>
+          ) : null}
+          {steps.length > 0 ? null : (
             <p className="text-sm text-graphite">
               No move was recorded between photos that could be lined up
               {threshold
@@ -418,4 +449,31 @@ function CompareMoveStep({
       onShowAfter={onShowAfter}
     />
   );
+}
+
+/** Steps listed before "Show all". */
+const MOVE_STEPS_SHOWN = 20;
+
+/**
+ * The items to list, in order, with each run of left-out items replaced by
+ * one gap that counts them (a trailing run is left to "Show all").
+ */
+function foldedRows<T>(
+  items: readonly T[],
+  keep: (item: T, at: number) => boolean,
+): ({ kind: "item"; step: T } | { kind: "gap"; at: number; count: number })[] {
+  const rows: (
+    { kind: "item"; step: T } | { kind: "gap"; at: number; count: number }
+  )[] = [];
+  let skipped = 0;
+  items.forEach((item, at) => {
+    if (!keep(item, at)) {
+      skipped += 1;
+      return;
+    }
+    if (skipped > 0) rows.push({ kind: "gap", at, count: skipped });
+    skipped = 0;
+    rows.push({ kind: "item", step: item });
+  });
+  return rows;
 }
