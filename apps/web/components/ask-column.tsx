@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { AskPanel } from "@/components/ask-panel";
+import { announceNavigation } from "@/components/use-console-address";
 import { selectionHref } from "@/lib/params";
 
 /*
@@ -26,6 +27,7 @@ export function AskColumn({
   const router = useRouter();
   const jump = useCallback(
     (session: string, at: string, className: string | null) => {
+      announceNavigation();
       router.push(selectionHref({ session, at, focus: className }), {
         scroll: false,
       });

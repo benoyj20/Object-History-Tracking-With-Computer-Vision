@@ -55,6 +55,16 @@ function followsLink(event: MouseEvent): boolean {
   );
 }
 
+const NAVIGATION_EVENT = "console-navigation";
+
+/**
+ * Says a navigation not made by a link (`router.push`) has started, so the
+ * console holds its address writes until the new page arrives.
+ */
+export function announceNavigation() {
+  window.dispatchEvent(new Event(NAVIGATION_EVENT));
+}
+
 /** Whether Next's router has marked the current history entry as its own. */
 function routerOwnsEntry(state: unknown): boolean {
   return typeof state === "object" && state !== null && "__NA" in state;
@@ -90,9 +100,16 @@ export function useConsoleAddress({
     function onClick(event: MouseEvent) {
       if (followsLink(event)) linkLoadingSince.current = Date.now();
     }
+    function onNavigation() {
+      linkLoadingSince.current = Date.now();
+    }
     // Capture, so the time is noted before the router starts the navigation.
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    window.addEventListener(NAVIGATION_EVENT, onNavigation);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener(NAVIGATION_EVENT, onNavigation);
+    };
   }, []);
 
   // A view taken on a new page, written by the effect below in the same
