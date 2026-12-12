@@ -74,7 +74,9 @@ export function OutlinedThumb({
           side stay level and a narrow one never runs past its edge. */}
       <span className="font-readout flex flex-col text-[0.68rem] text-graphite tabular">
         <span>{label}</span>
-        <span className="whitespace-nowrap">{formatClock(capturedAt)}</span>
+        <span className="whitespace-nowrap">
+          {formatClock(capturedAt, true)}
+        </span>
       </span>
     </span>
   );

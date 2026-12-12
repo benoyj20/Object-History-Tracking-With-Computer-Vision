@@ -116,7 +116,7 @@ export function PhotoScrubber({
           <kbd>←</kbd> <kbd>→</kbd> changes ·{" "}
           {moveIndexes.length > 0 ? (
             <>
-              <kbd>M</kbd> {moveKind}s ·{" "}
+              <kbd>M</kbd> / <kbd>Shift</kbd> + <kbd>M</kbd> {moveKind}s ·{" "}
             </>
           ) : null}
           <kbd>B</kbd> boxes · <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> zoom

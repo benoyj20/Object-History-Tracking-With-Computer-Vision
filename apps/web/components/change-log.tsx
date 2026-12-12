@@ -70,7 +70,7 @@ function Thumb({ photo, label }: { photo: PhotoRef; label: string }) {
       <span className="font-readout flex flex-col text-[0.68rem] text-graphite tabular">
         <span>{label}</span>
         <span className="whitespace-nowrap">
-          {formatClock(photo.captured_at)}
+          {formatClock(photo.captured_at, true)}
         </span>
       </span>
     </span>
