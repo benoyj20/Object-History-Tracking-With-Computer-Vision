@@ -67,11 +67,11 @@ test("the demo's still camera keeps every photo, and cups sit at middle left", (
   ]);
   assert.equal(
     describePlacement(placementSummary(framed, "cup")),
-    "Cups were mostly at middle left (10 of 10 photos) and top centre (3 photos).",
+    "Cups were seen at middle left in 10 of 10 photos and top centre in 3. A photo with cups in more than one place counts for each.",
   );
   assert.equal(
     describePlacement(placementSummary(framed, "spoon")),
-    "Spoons were seen in 4 of 10 photos, at bottom right (4 photos).",
+    "Spoons were seen in 4 of 10 photos: at bottom right in 4.",
   );
   assert.deepEqual(describeLeftOut(framed), []);
 });
@@ -221,7 +221,7 @@ test("ties between regions go in reading order", () => {
   ]);
   assert.equal(
     describePlacement(placementSummary(framed, "cup")),
-    "Cups were mostly at top left (1 of 2 photos) and bottom right (1 photo).",
+    "Cups were seen at top left in 1 of 2 photos and bottom right in 1.",
   );
 });
 
@@ -235,7 +235,7 @@ test("more than three regions are summed up", () => {
   ]);
   assert.equal(
     describePlacement(placementSummary(framed, "fork")),
-    "Forks were mostly at top left (1 of 5 photos), top centre (1 photo), top right (1 photo) and 2 other places.",
+    "Forks were seen at top left in 1 of 5 photos, top centre in 1, top right in 1 and 2 other places.",
   );
 });
 

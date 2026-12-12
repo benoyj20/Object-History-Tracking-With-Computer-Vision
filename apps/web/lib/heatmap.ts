@@ -483,7 +483,7 @@ function listText(items: string[]): string {
 }
 
 /**
- * "Cups were mostly at middle left (9 of 10 photos) and top centre (3 photos)."
+ * "Cups were seen at middle left in 9 of 10 photos and top centre in 3."
  * A photo with two cups in one region counts once for it, so the photo counts
  * can add up to more than the photos considered.
  */
@@ -500,14 +500,22 @@ export function describePlacement(summary: PlacementSummary): string {
   const allPhotos = summary.photosWithClass === total;
   const parts = named.map(({ region, photos }, i) =>
     i === 0 && allPhotos
-      ? `${placeName(region)} (${photos} of ${photosText(total)})`
-      : `${placeName(region)} (${photosText(photos)})`,
+      ? `${placeName(region)} in ${photos} of ${photosText(total)}`
+      : `${placeName(region)} in ${photos}`,
   );
   if (rest > 0) parts.push(`${rest} other ${rest === 1 ? "place" : "places"}`);
-  const where = `${summary.regions.length > 1 ? "mostly " : ""}at ${listText(parts)}`;
+  const where = `at ${listText(parts)}`;
+  // Two of a class in different places put one photo under both, so the
+  // numbers can add up to more than the photos: say so rather than let
+  // them read as shares.
+  const counted = summary.regions.reduce((sum, r) => sum + r.photos, 0);
+  const overlap =
+    counted > summary.photosWithClass
+      ? ` A photo with ${classPlural(summary.className)} in more than one place counts for each.`
+      : "";
   return allPhotos
-    ? `${name} were ${where}.`
-    : `${name} were seen in ${summary.photosWithClass} of ${photosText(total)}, ${where}.`;
+    ? `${name} were seen ${where}.${overlap}`
+    : `${name} were seen in ${summary.photosWithClass} of ${photosText(total)}: ${where}.${overlap}`;
 }
 
 /** What was left out of the drawing, in words; empty when nothing was. */

@@ -475,7 +475,7 @@ function RangeMoves({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h3 id={headingId} className="console-label text-graphite">
-        Moves between them, oldest first
+        Moves between them
       </h3>
       {moves === null ? (
         <p className="text-sm text-graphite">
@@ -513,7 +513,7 @@ function RangeMoves({
                 ? found.length === 1
                   ? "Show the move"
                   : `Show the ${found.length} moves`
-                : `Show all ${found.length} moves (${steps.length} pairs of photos)`}
+                : `Show all ${found.length} moves, oldest first (${steps.length} pairs of photos)`}
               <DisclosureMark />
             </summary>
             <ol className="flex flex-col gap-2 border-t border-rule p-3">
