@@ -35,9 +35,10 @@ import { cn } from "@/lib/utils";
  * the console's Compare tab, so both are always shown.
  *
  * "From" starts at the first photo. "To" follows the photo shown on the page
- * until the person picks one, swaps, or jumps to a photo from the list; after
- * that it stays put, so the comparison never shifts under them. A reversed
- * pair is compared in time order with a note, not silently swapped.
+ * until the person picks one or jumps to a photo from the list; after that it
+ * stays put, so the comparison never shifts under them. A reversed pair is
+ * compared in time order with a note, so there is no swap button: the order
+ * of the two never changes the answer.
  */
 
 const pill =
@@ -157,7 +158,7 @@ function MomentComparison({
     <div className="flex flex-col gap-4">
       {/* Side by side only where each select can show "Photo 12 · 4:18:50 pm"
           whole; in the side panel they stack. */}
-      <div className="grid items-end gap-2 @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="grid items-end gap-2 @md:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1">
           <label
             htmlFor={`${id}-from`}
@@ -174,21 +175,6 @@ function MomentComparison({
             {options}
           </select>
         </div>
-        <button
-          type="button"
-          className={cn(
-            pill,
-            "min-w-11 justify-self-start px-0 text-base @md:justify-self-auto",
-          )}
-          onClick={() => {
-            setFromChoice(to);
-            setToChoice(from);
-          }}
-          title="Swap From and To"
-        >
-          <span aria-hidden="true">⇄</span>
-          <span className="sr-only">Swap From and To</span>
-        </button>
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-to`} className="text-sm font-medium text-ink">
             To
@@ -291,14 +277,16 @@ function summaryText(
         ? "1 count differs"
         : `${differing} counts differ`;
   const listed =
-    diff.changes.length === 1
-      ? "1 change listed"
-      : `${diff.changes.length} changes listed`;
+    diff.changes.length === 0
+      ? "no change listed"
+      : diff.changes.length === 1
+        ? "1 change listed"
+        : `${diff.changes.length} changes listed`;
   let moved = "";
   if (rangeMoves !== null) {
     const within = rangeMoves.filter((m) => m.fit === "within").length;
     const partly = rangeMoves.length - within;
-    moved = `, ${within === 1 ? "1 move" : `${within} moves`}${partly > 0 ? ` (and ${partly} that may lie partly outside)` : ""}`;
+    moved = `, ${within === 1 ? "1 move" : `${within} moves`}${partly > 0 ? ` (and ${partly} that may have happened just outside them)` : ""}`;
   }
   return `${counts}, ${listed}${moved}.`;
 }
@@ -497,14 +485,16 @@ function RangeMoves({
                   .join(", ")}.`
               : "No move happened entirely between these photos."}
             {partly > 0
-              ? ` ${partly === 1 ? "1 more move" : `${partly} more moves`} may lie partly outside them; the steps below say which.`
+              ? ` ${partly === 1 ? "1 more move" : `${partly} more moves`} may have happened just before photo ${diff.earlier + 1} or just after photo ${diff.later + 1}; the list below says which.`
               : ""}
           </p>
           <details className="group rounded-[3px] border border-rule bg-surface">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 px-3 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
               {steps.length === 1
-                ? "Show the step"
-                : `Show the ${steps.length} steps`}
+                ? found.length === 1
+                  ? "Show the move"
+                  : `Show the ${found.length} moves`
+                : `Show all ${found.length} moves (${steps.length} pairs of photos)`}
               <DisclosureMark />
             </summary>
             <ol className="flex flex-col gap-2 border-t border-rule p-3">
