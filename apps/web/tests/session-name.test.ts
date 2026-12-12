@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   checkSessionName,
   groupByDay,
+  findSessions,
+  sessionMatches,
   MAX_SESSION_NAME_CHARACTERS,
   sessionHeading,
   sessionLabel,
@@ -64,4 +66,60 @@ test("sessions are grouped by day in the order given, a day only once per run", 
     ],
   );
   assert.deepEqual(groupByDay([]), []);
+});
+
+test("a session is found by the starts of words in its name, day or time", () => {
+  const session = {
+    name: "Breakfast clean-up",
+    day: "Oct 18",
+    // formatClock joins the time and am/pm with a no-break space.
+    time: "10:55\u00a0am",
+  };
+  for (const query of [
+    "",
+    "  ",
+    "breakfast",
+    "CLEAN",
+    "up",
+    "oct 18",
+    "oct 1",
+    "10:55 am",
+    "18 break",
+  ])
+    assert.equal(sessionMatches(session, query), true, query);
+  // "12" and "8" start no word here, though digits like them appear inside.
+  for (const query of ["dinner", "oct 12", "8", "fast", "breakfast dinner"])
+    assert.equal(sessionMatches(session, query), false, query);
+  assert.equal(sessionMatches({ ...session, name: null }, "breakfast"), false);
+});
+
+test("a typed day lists that day's sessions, not others whose time shares a number", () => {
+  const at = (day: string, time: string, name: string | null = null) => ({
+    name,
+    day,
+    time: time.replace(" ", "\u00a0"),
+  });
+  const sessions = [
+    at("Oct 12", "4:18 pm"),
+    at("Oct 12", "11:22 pm", "Dinner"),
+    at("Oct 18", "10:55 am"),
+    at("Oct 24", "12:07 am"),
+  ];
+  const days = (query: string) =>
+    findSessions(sessions, query).map((s) => `${s.day} ${s.time}`);
+  assert.deepEqual(days("oct 12"), [
+    "Oct 12 4:18\u00a0pm",
+    "Oct 12 11:22\u00a0pm",
+  ]);
+  assert.deepEqual(days("Oct 1"), [
+    "Oct 12 4:18\u00a0pm",
+    "Oct 12 11:22\u00a0pm",
+    "Oct 18 10:55\u00a0am",
+  ]);
+  assert.deepEqual(days("12:07"), ["Oct 24 12:07\u00a0am"]);
+  // Not a phrase anywhere: words, in any field.
+  assert.deepEqual(days("dinner 11"), ["Oct 12 11:22\u00a0pm"]);
+  assert.deepEqual(days("pm"), ["Oct 12 4:18\u00a0pm", "Oct 12 11:22\u00a0pm"]);
+  assert.equal(findSessions(sessions, " ").length, 4);
+  assert.deepEqual(findSessions(sessions, "breakfast"), []);
 });

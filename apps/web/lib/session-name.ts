@@ -78,3 +78,53 @@ export function groupByDay<T extends { day: string }>(
   }
   return groups;
 }
+
+/**
+ * Whether a session matches what was typed to find it: every typed word, in
+ * any case, starts a word of its name, day or time, as the menu shows them
+ * ("oct 1" finds Oct 12 and Oct 18, not a time with a 1 in it). An empty
+ * query matches all.
+ */
+export function sessionMatches(
+  session: { name: string | null; day: string; time: string },
+  query: string,
+): boolean {
+  const words = [session.name ?? "", session.day, session.time]
+    .join(" ")
+    .toLowerCase()
+    .split(/[\s\-–—,·/]+/)
+    .filter(Boolean);
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((typed) => words.some((word) => word.startsWith(typed)));
+}
+
+type Findable = { name: string | null; day: string; time: string };
+
+/** Whether the typed text, as one phrase, starts a word of the name, day or time. */
+function phraseMatches(session: Findable, phrase: string): boolean {
+  return [session.name ?? "", session.day, session.time].some((field) => {
+    const text = field.toLowerCase().replace(/\s+/g, " ");
+    return text.startsWith(phrase) || text.includes(` ${phrase}`);
+  });
+}
+
+/**
+ * The sessions to list for what was typed. When it reads as a phrase in
+ * some sessions ("oct 12", a day), only those; otherwise every session
+ * whose words it starts (`sessionMatches`), so "oct 12" does not also list
+ * Oct 24's sessions at 12:07 am.
+ */
+export function findSessions<T extends Findable>(
+  sessions: readonly T[],
+  query: string,
+): T[] {
+  const phrase = query.toLowerCase().trim().replace(/\s+/g, " ");
+  if (phrase === "") return [...sessions];
+  const exact = sessions.filter((session) => phraseMatches(session, phrase));
+  return exact.length > 0
+    ? exact
+    : sessions.filter((session) => sessionMatches(session, query));
+}

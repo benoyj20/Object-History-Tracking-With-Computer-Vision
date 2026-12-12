@@ -11,7 +11,10 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { useShownView } from "@/components/use-console-address";
+import {
+  announceNavigation,
+  useShownView,
+} from "@/components/use-console-address";
 import { selectionHref } from "@/lib/params";
 import { problemSchema, sessionSchema } from "@/lib/schemas";
 import {
@@ -19,6 +22,7 @@ import {
   MAX_SESSION_NAME_CHARACTERS,
   groupByDay,
   sessionHeading,
+  findSessions,
   sessionLabel,
 } from "@/lib/session-name";
 import { cn } from "@/lib/utils";
@@ -68,6 +72,25 @@ export function SessionBar({
   actions?: React.ReactNode;
 }) {
   const menu = useRef<HTMLDivElement>(null);
+  const findBox = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const findId = useId();
+  // Typed into the menu's search box; cleared each time the menu opens.
+  const [query, setQuery] = useState("");
+  const newestFirst = [...sessions].reverse();
+  const found = findSessions(newestFirst, query);
+  // Opening the menu puts the cursor in the search box, so typing finds.
+  useEffect(() => {
+    const popover = menu.current;
+    if (!popover) return;
+    const onToggle = (event: Event) => {
+      if (!(event instanceof ToggleEvent) || event.newState !== "open") return;
+      setQuery("");
+      findBox.current?.focus();
+    };
+    popover.addEventListener("toggle", onToggle);
+    return () => popover.removeEventListener("toggle", onToggle);
+  }, []);
   // Another session opens in the tab and class on screen, so stepping
   // through sessions compares like with like.
   const view = useShownView();
@@ -140,8 +163,46 @@ export function SessionBar({
           <p className="console-label px-2.5 pt-1.5 pb-2 text-graphite">
             Sessions, newest first
           </p>
+          {/* A search box, then the list; Enter opens the first match. */}
+          <div className="px-1 pb-2">
+            <label htmlFor={findId} className="sr-only">
+              Find a session by name, day or time
+            </label>
+            <input
+              ref={findBox}
+              id={findId}
+              type="search"
+              autoComplete="off"
+              placeholder="Find a session…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || found.length === 0) return;
+                event.preventDefault();
+                menu.current?.hidePopover();
+                if (found[0].id === current.id) return;
+                // Hold the console's address writes until the page arrives.
+                announceNavigation();
+                router.push(sessionHref(found[0].id));
+              }}
+              aria-describedby={`${findId}-count`}
+              className="min-h-11 w-full rounded-[3px] border border-rule-strong bg-surface px-3 text-sm text-ink placeholder:text-graphite"
+            />
+            <p id={`${findId}-count`} aria-live="polite" className="sr-only">
+              {query.trim() === ""
+                ? ""
+                : found.length === 0
+                  ? "No session matches."
+                  : `${found.length === 1 ? "1 session matches" : `${found.length} sessions match`}; Enter opens the first.`}
+            </p>
+          </div>
+          {found.length === 0 ? (
+            <p className="px-2.5 pb-2 text-sm text-graphite">
+              No session matches “{query.trim()}”.
+            </p>
+          ) : null}
           <ul className="flex flex-col">
-            {groupByDay([...sessions].reverse()).map((group) => (
+            {groupByDay(found).map((group) => (
               <li key={group.day} className="flex flex-col">
                 {/* A heading per day, so each row needs only its time. */}
                 <p
