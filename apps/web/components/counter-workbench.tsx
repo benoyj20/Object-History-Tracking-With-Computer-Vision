@@ -415,6 +415,7 @@ export function CounterWorkbench({
           onClearFocus={() => setFocus(null)}
           highlight={highlight}
           moves={recordedMoves}
+          moveClass={steppedClass}
         />
         {loadError ? (
           <p

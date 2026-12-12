@@ -67,6 +67,7 @@ export function SnapshotStage({
   onClearFocus = () => {},
   highlight = null,
   moves = null,
+  moveClass = null,
 }: {
   snapshot: Snapshot;
   /** The session's confirmed changes, for the holograms on this photo. */
@@ -89,11 +90,25 @@ export function SnapshotStage({
   highlight?: number | null;
   /** The session's recorded moves; null when not recorded or not loaded. */
   moves?: readonly Move[] | null;
+  /**
+   * The class chosen in the Moves or Where tab: only its moves are drawn, and
+   * the caption counts the rest. Null draws every move.
+   */
+  moveClass?: string | null;
 }) {
   // Per photo: the stage remounts for each, so a wipe never outlives its change.
   const [comparing, setComparing] = useState(false);
   const overlay = useChangeOverlay(changes, snapshot);
   const moved = useMoveTrails(moves, snapshot.photo?.photo_id ?? null);
+  const arrived =
+    moveClass === null
+      ? moved.arrived
+      : moved.arrived.filter((move) => move.class_name === moveClass);
+  const trails =
+    moved.trails === null || moveClass === null
+      ? moved.trails
+      : moved.trails.filter((trail) => trail.move.class_name === moveClass);
+  const otherMoves = moved.arrived.length - arrived.length;
   const photo = snapshot.photo;
   const image = snapshot.image;
 
@@ -118,22 +133,25 @@ export function SnapshotStage({
   const changedFrom =
     changesAtPhoto(changes, photo.photo_id).find((c) => c.happened_after)
       ?.happened_after ?? null;
-  const before = changedFrom ?? moved.arrived[0]?.before.photo ?? null;
+  const before =
+    changedFrom ?? (arrived[0] ?? moved.arrived[0])?.before.photo ?? null;
   // The moves whose old spot is in the photo the wipe shows.
-  const wipedMoves = moved.arrived.filter(
+  const wipedMoves = arrived.filter(
     (move) => move.before.photo.photo_id === before?.photo_id,
   );
-  const movesText =
+  const chosenText =
     mode === "detections"
-      ? moveCaption(moved.arrived, moved.trails, moved.ready)
+      ? moveCaption(arrived, trails, moved.ready)
       : mode === "3d"
-        ? moveCaption(
-            moved.arrived,
-            moved.trails,
-            moved.ready,
-            snapshot.objects,
-          )
+        ? moveCaption(arrived, trails, moved.ready, snapshot.objects)
         : null;
+  // Moves of other classes are left out of the drawing, never unmentioned.
+  const othersText =
+    otherMoves > 0 && (mode === "detections" || mode === "3d")
+      ? `${otherMoves === 1 ? "A move" : `${otherMoves} moves`} of other classes ${otherMoves === 1 ? "arrives" : "arrive"} here too, not drawn while ${moveClass} moves are chosen.`
+      : null;
+  const movesText =
+    [chosenText, othersText].filter((text) => text !== null).join(" ") || null;
   const beforeSrc = before ? photoUrl(before.photo_id, 1280) : null;
   const canCompare =
     mode === "detections" && image.available && beforeSrc !== null;
@@ -274,7 +292,7 @@ export function SnapshotStage({
                     changes,
                     photoId: photo.photo_id,
                     onSelectPhoto,
-                    trails: moved.ready ? moved.trails : null,
+                    trails: moved.ready ? trails : null,
                   }
                 : null
             }
@@ -340,12 +358,12 @@ export function SnapshotStage({
                       badgeScale={badgeScale}
                     />
                   ) : null}
-                  {moved.arrived.length > 0 ? (
+                  {arrived.length > 0 ? (
                     <MoveTrailsOverlay
                       // Remounted when the trails arrive, so the arrow draws in then.
-                      key={`${photo.photo_id}-${moved.trails ? "trails" : "tags"}`}
-                      arrived={moved.arrived}
-                      trails={moved.trails}
+                      key={`${photo.photo_id}-${trails ? "trails" : "tags"}`}
+                      arrived={arrived}
+                      trails={trails}
                       width={image.width_px}
                       height={image.height_px}
                       badgeScale={badgeScale}
