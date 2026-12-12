@@ -209,7 +209,9 @@ export function EvidencePhotos({
           aria-expanded={all}
           onClick={() => setAll((open) => !open)}
         >
-          {all ? "Show fewer photos" : `Show ${more} more ${more === 1 ? "photo" : "photos"}`}
+          {all
+            ? "Show fewer photos"
+            : `Show ${more} more ${more === 1 ? "photo" : "photos"}`}
         </button>
       ) : null}
     </section>
