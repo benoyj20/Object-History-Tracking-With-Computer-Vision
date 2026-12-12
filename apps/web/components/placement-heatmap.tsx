@@ -168,9 +168,15 @@ export function PlacementHeatmap({
             ref={alignBox}
             checked={aligned}
             onChange={(event) => setAligned(event.target.checked)}
+            aria-describedby={`${ids}-align-hint`}
           />
           Correct for camera movement
         </label>
+        <p id={`${ids}-align-hint`} className="-mt-2 text-xs text-graphite">
+          {aligned
+            ? "On: every photo is lined up with the first, so one spot on the map is one spot on the counter. Trust this one if the camera moved."
+            : "Off: each photo's own frame. If the camera moved, the same spot on the counter lands in different places here."}
+        </p>
         {result === undefined ? (
           <p className="text-sm text-graphite" aria-live="polite">
             Loading boxes…

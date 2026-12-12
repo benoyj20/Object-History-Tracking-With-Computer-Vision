@@ -495,8 +495,19 @@ export function describePlacement(summary: PlacementSummary): string {
   if (summary.photosWithClass === 0) {
     return `${name} were not detected in any of the ${photosText(total)}.`;
   }
-  const named = summary.regions.slice(0, REGIONS_NAMED);
-  const rest = summary.regions.length - named.length;
+  // Outside the first photo's view is not a place on the counter: said
+  // apart, after the places.
+  const places = summary.regions.filter((r) => r.region !== OUTSIDE_VIEW);
+  const outside =
+    summary.regions.find((r) => r.region === OUTSIDE_VIEW)?.photos ?? 0;
+  const outsideText =
+    outside > 0
+      ? ` In ${outside} of ${photosText(total)} they were outside what the first photo shows.`
+      : "";
+  if (places.length === 0)
+    return `${name} were seen only outside what the first photo shows, in ${outside} of ${photosText(total)}.`;
+  const named = places.slice(0, REGIONS_NAMED);
+  const rest = places.length - named.length;
   const allPhotos = summary.photosWithClass === total;
   const parts = named.map(({ region, photos }, i) =>
     i === 0 && allPhotos
@@ -514,8 +525,8 @@ export function describePlacement(summary: PlacementSummary): string {
       ? ` A photo with ${classPlural(summary.className)} in more than one place counts for each.`
       : "";
   return allPhotos
-    ? `${name} were seen ${where}.${overlap}`
-    : `${name} were seen in ${summary.photosWithClass} of ${photosText(total)}: ${where}.${overlap}`;
+    ? `${name} were seen ${where}.${outsideText}${overlap}`
+    : `${name} were seen in ${summary.photosWithClass} of ${photosText(total)}: ${where}.${outsideText}${overlap}`;
 }
 
 /** What was left out of the drawing, in words; empty when nothing was. */

@@ -200,6 +200,17 @@ test("a box outside the first photo's view is named as such", () => {
   const density = classDensity(framed, "cup", { columns: 10, rows: 10 });
   assert.equal(density.drawnBoxes, 1);
   assert.equal(density.outsideBoxes, 1);
+  // Not a place on the counter, so said after the places, never among them.
+  assert.equal(
+    describePlacement(summary),
+    "Cups were seen at middle left in 1 of 2 photos. In 1 of 2 photos they were outside what the first photo shows.",
+  );
+  assert.equal(
+    describePlacement(
+      placementSummary(framing([[["cup", 1.1, 0.4, 1.2, 0.5]]]), "cup"),
+    ),
+    "Cups were seen only outside what the first photo shows, in 1 of 1 photo.",
+  );
 });
 
 test("two cups in one region of a photo count that photo once", () => {
