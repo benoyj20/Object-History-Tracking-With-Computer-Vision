@@ -65,6 +65,10 @@ export interface PlacementHeatmapProps {
   mode?: DensityMode;
   /** The session's recorded moves; null when they could not be loaded. */
   moves?: SessionMoves | null;
+  /** The photo on screen, so its move is marked in the list. */
+  index?: number;
+  /** Opens a session photo by index; without it the move list is text. */
+  onSelect?: (index: number) => void;
   className?: string;
 }
 
@@ -74,6 +78,8 @@ export function PlacementHeatmap({
   showImage = true,
   mode = "areas",
   moves = null,
+  index,
+  onSelect,
   className,
 }: PlacementHeatmapProps) {
   // On by default: without it, a camera that moved between photos smears
@@ -184,6 +190,8 @@ export function PlacementHeatmap({
             moves={moves}
             picked={picked}
             onPick={setPicked}
+            index={index}
+            onSelect={onSelect}
             onAlign={() => {
               setAligned(true);
               // The button that called this goes away; keep focus nearby.
@@ -205,6 +213,8 @@ function HeatmapView({
   moves,
   picked,
   onPick,
+  index,
+  onSelect,
   onAlign,
   idPrefix,
 }: {
@@ -215,6 +225,8 @@ function HeatmapView({
   moves: SessionMoves | null;
   picked: string | null;
   onPick: (className: string) => void;
+  index: number | undefined;
+  onSelect: ((index: number) => void) | undefined;
   /** Turns camera correction on. */
   onAlign: () => void;
   idPrefix: string;
@@ -441,7 +453,9 @@ function HeatmapView({
             onAlign={onAlign}
           />
         ) : null}
-        {drawable ? <MoveKey paths={traced.paths} /> : null}
+        {drawable ? (
+          <MoveKey paths={traced.paths} index={index} onSelect={onSelect} />
+        ) : null}
         {leftOut.map((note) => (
           <p key={note} className="text-graphite">
             {note}
@@ -525,7 +539,15 @@ function MovesNote({
 const MOVE_KEY_SHOWN = 8;
 
 /** The numbered arrows in words: when each move happened and where it went. */
-function MoveKey({ paths }: { paths: FramedMove[] }) {
+function MoveKey({
+  paths,
+  index,
+  onSelect,
+}: {
+  paths: FramedMove[];
+  index: number | undefined;
+  onSelect: ((index: number) => void) | undefined;
+}) {
   const [all, setAll] = useState(false);
   const shown = all ? paths : paths.slice(0, MOVE_KEY_SHOWN);
   const ends = (path: FramedMove) =>
@@ -544,22 +566,42 @@ function MoveKey({ paths }: { paths: FramedMove[] }) {
         </p>
       ) : null}
       <ol className="flex flex-col gap-1 text-graphite">
-        {shown.map((path, order) => (
-          <li key={path.key} className="flex items-baseline gap-2">
-            <span className="w-5 shrink-0 text-right font-semibold text-ink tabular">
-              {order + 1}.
-            </span>
-            <span className="min-w-0 break-words">
-              {sharedDay
-                ? `${formatClock(ends(path)[0], true)} – ${formatClock(ends(path)[1], true)}`
-                : formatInterval(...ends(path)).replace(/^./, (c) =>
-                    c.toUpperCase(),
-                  )}{" "}
-              (photo {path.move.before.photo_index + 1} →{" "}
-              {path.move.after.photo_index + 1}): {movePath(path.move)}
-            </span>
-          </li>
-        ))}
+        {shown.map((path, order) => {
+          const arrived = path.move.after.photo_index;
+          const words = (
+            <>
+              <span className="w-5 shrink-0 text-right font-semibold text-ink tabular">
+                {order + 1}.
+              </span>
+              <span className="min-w-0 break-words">
+                {sharedDay
+                  ? `${formatClock(ends(path)[0], true)} – ${formatClock(ends(path)[1], true)}`
+                  : formatInterval(...ends(path)).replace(/^./, (c) =>
+                      c.toUpperCase(),
+                    )}{" "}
+                (photo {path.move.before.photo_index + 1} →{" "}
+                {path.move.after.photo_index + 1}): {movePath(path.move)}
+              </span>
+            </>
+          );
+          return (
+            <li key={path.key}>
+              {onSelect ? (
+                // Opens the photo the move arrived in, like the Moves tab.
+                <button
+                  type="button"
+                  className="flex min-h-11 w-full items-baseline gap-2 rounded-[3px] px-1 py-1.5 text-left hover:bg-sunken aria-[current=true]:bg-sunken"
+                  aria-current={arrived === index ? "true" : undefined}
+                  onClick={() => onSelect(arrived)}
+                >
+                  {words}
+                </button>
+              ) : (
+                <span className="flex items-baseline gap-2">{words}</span>
+              )}
+            </li>
+          );
+        })}
       </ol>
       {paths.length > MOVE_KEY_SHOWN ? (
         <button

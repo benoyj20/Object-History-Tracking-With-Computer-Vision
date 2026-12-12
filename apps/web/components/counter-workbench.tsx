@@ -487,6 +487,8 @@ export function CounterWorkbench({
               sessionId={sessionId}
               firstPhoto={photos[0]}
               moves={moves}
+              index={index}
+              onSelect={selectFromPanel}
             />
           ),
         }}
