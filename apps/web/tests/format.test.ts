@@ -8,6 +8,7 @@ import {
   formatMoment,
   formatOffset,
   photoValueText,
+  dayAndZone,
 } from "../lib/format";
 
 const NBSP = " ";
@@ -68,5 +69,24 @@ test("plurals and slider text", () => {
   assert.equal(
     photoValueText(6, 10, "2026-12-01T09:36:00-05:00", 0, 1, "cup"),
     `Photo 7 of 10, 9:36${NBSP}am, Dec${NBSP}1 (UTC−5), no changes, 1 cup move`,
+  );
+});
+
+test("an interval's day and zone names both zones across a clock change", () => {
+  assert.equal(
+    dayAndZone("2026-12-01T09:30:00-05:00", "2026-12-01T09:36:00-05:00"),
+    `Dec${NBSP}1 (UTC−5)`,
+  );
+  assert.equal(
+    dayAndZone(null, "2026-12-01T09:36:00-05:00"),
+    `Dec${NBSP}1 (UTC−5)`,
+  );
+  assert.equal(
+    dayAndZone("2026-12-01T23:58:00-05:00", "2026-12-02T00:04:00-05:00"),
+    `Dec${NBSP}1 – Dec${NBSP}2 (UTC−5)`,
+  );
+  assert.equal(
+    dayAndZone("2026-11-01T01:58:00-04:00", "2026-11-01T01:04:00-05:00"),
+    `Nov${NBSP}1 (UTC−4) – Nov${NBSP}1 (UTC−5)`,
   );
 });

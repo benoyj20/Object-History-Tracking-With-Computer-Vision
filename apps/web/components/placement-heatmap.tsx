@@ -15,8 +15,12 @@ import {
   placementSummary,
   type DensityMode,
 } from "@/lib/heatmap";
-import { dayAndZone } from "@/components/change-log";
-import { classPlural, formatClock, formatInterval } from "@/lib/format";
+import {
+  classPlural,
+  dayAndZone,
+  formatClock,
+  formatInterval,
+} from "@/lib/format";
 import { arcPath, movePath, type SessionMoves } from "@/lib/moves";
 import { photoUrl } from "@/lib/params";
 import { problemSchema, type PhotoRef } from "@/lib/schemas";

@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { dayAndZone, MarginTime } from "@/components/change-log";
+import { MarginTime } from "@/components/change-log";
 import { ClassGlyph } from "@/components/class-glyph";
 import { OutlinedThumb } from "@/components/outlined-thumb";
 import { DisclosureMark } from "@/components/marks";
 import { PanelHeading } from "@/components/panel-heading";
 import { PickupLog } from "@/components/pickup-log";
-import { formatInterval, plural } from "@/lib/format";
+import { dayAndZone, formatInterval, plural } from "@/lib/format";
 import {
   movePath,
   moveShare,

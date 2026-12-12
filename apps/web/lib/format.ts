@@ -165,3 +165,19 @@ export function joinAnd(items: readonly string[]): string {
 export function regionLabel(region: string): string {
   return region === "middle centre" ? "centre" : region;
 }
+
+/**
+ * The day and time zone an interval's clock times are in: "Dec 1 (UTC−5)",
+ * "Dec 1 – Dec 2 (UTC−5)", or, when a clock change lies between the two
+ * ends, each end's own: "Nov 1 (UTC−4) – Nov 1 (UTC−5)".
+ */
+export function dayAndZone(after: string | null, by: string): string {
+  const zone = formatOffset(parseLocal(by).offset);
+  const day = formatDay(by);
+  if (after === null) return `${day} (${zone})`;
+  const startZone = formatOffset(parseLocal(after).offset);
+  const startDay = formatDay(after);
+  if (startZone !== zone)
+    return `${startDay} (${startZone}) – ${day} (${zone})`;
+  return `${startDay === day ? day : `${startDay} – ${day}`} (${zone})`;
+}

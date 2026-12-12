@@ -14,13 +14,7 @@ import {
   type ChangeConfidenceEntry,
 } from "@/lib/change-confidence";
 import type { LogEntry } from "@/lib/change-log";
-import {
-  formatClock,
-  formatDay,
-  formatInterval,
-  formatOffset,
-  parseLocal,
-} from "@/lib/format";
+import { dayAndZone, formatClock, formatInterval } from "@/lib/format";
 import { photoUrl } from "@/lib/params";
 import type { PhotoRef } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
@@ -150,14 +144,6 @@ export function MarginTime({
       )}
     </span>
   );
-}
-
-/** The day and time zone the margin times are in: "Dec 1 (UTC−5)". */
-export function dayAndZone(after: string | null, by: string): string {
-  const zone = formatOffset(parseLocal(by).offset);
-  const day = formatDay(by);
-  const startDay = after === null ? day : formatDay(after);
-  return `${startDay === day ? day : `${startDay} – ${day}`} (${zone})`;
 }
 
 export function ChangeLog({
