@@ -23,6 +23,11 @@ import {
 /** How long a followed link may load before writes resume anyway. */
 const LINK_LOAD_LIMIT_MS = 15_000;
 
+/** How often to look again for the router's state on a just-loaded page. */
+const ROUTER_WAIT_MS = 100;
+/** Then give up: about five seconds, far past the router's first commit. */
+const ROUTER_WAIT_TRIES = 50;
+
 function currentHref(): string {
   return `${window.location.pathname}${window.location.search}`;
 }
@@ -48,6 +53,11 @@ function followsLink(event: MouseEvent): boolean {
     url.origin === window.location.origin &&
     `${url.pathname}${url.search}` !== currentHref()
   );
+}
+
+/** Whether Next's router has marked the current history entry as its own. */
+function routerOwnsEntry(state: unknown): boolean {
+  return typeof state === "object" && state !== null && "__NA" in state;
 }
 
 export function useConsoleAddress({
@@ -112,30 +122,51 @@ export function useConsoleAddress({
    * Writes `base` (a path and query; the current address when null) with the
    * view, unless a followed link is loading or nothing would change.
    */
-  const write = useCallback((base: string | null, wanted?: ConsoleView) => {
-    const since = linkLoadingSince.current;
-    if (since !== null && Date.now() - since < LINK_LOAD_LIMIT_MS) return;
-    const { sessionId: id, view: shown } = latest.current;
-    const show = wanted ?? shown;
-    const href = currentHref();
-    const next = addressWithView(base ?? href, id, show);
-    if (next === null) return;
-    const saved = savedView(window.history.state);
-    if (
-      next === href &&
-      saved?.tab === show.tab &&
-      saved.moveClass === show.moveClass
-    )
-      return;
-    window.history.replaceState(viewState(show), "", next);
-  }, []);
+  /** Returns false when the write must wait for the router (see below). */
+  const write = useCallback(
+    (base: string | null, wanted?: ConsoleView): boolean => {
+      const since = linkLoadingSince.current;
+      if (since !== null && Date.now() - since < LINK_LOAD_LIMIT_MS)
+        return true;
+      // Until the router has put its own state on the entry (just after the
+      // page first loads), a write would go round it and leave the entry
+      // without that state.
+      if (!routerOwnsEntry(window.history.state)) return false;
+      const { sessionId: id, view: shown } = latest.current;
+      const show = wanted ?? shown;
+      const href = currentHref();
+      const next = addressWithView(base ?? href, id, show);
+      if (next === null) return true;
+      const saved = savedView(window.history.state);
+      if (
+        next === href &&
+        saved?.tab === show.tab &&
+        saved.moveClass === show.moveClass
+      )
+        return true;
+      window.history.replaceState(viewState(show), "", next);
+      return true;
+    },
+    [],
+  );
 
   // After every render: write the view if the address or entry does not say
   // it (a tab or class chosen, a new page, an address that dropped them).
+  // A write that had to wait for the router is tried again shortly, with the
+  // view as it is by then.
   useEffect(() => {
     const wanted = adopted.current ?? view;
     adopted.current = null;
-    write(null, wanted);
+    if (write(null, wanted)) return;
+    let timer = 0;
+    let tries = 0;
+    const retry = () => {
+      tries += 1;
+      if (!write(null) && tries < ROUTER_WAIT_TRIES)
+        timer = window.setTimeout(retry, ROUTER_WAIT_MS);
+    };
+    timer = window.setTimeout(retry, ROUTER_WAIT_MS);
+    return () => window.clearTimeout(timer);
   });
 
   return write;
