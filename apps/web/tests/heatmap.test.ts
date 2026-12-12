@@ -125,7 +125,12 @@ test("the class order stays put when camera correction leaves photos out", () =>
     ...fixture,
     photos: fixture.photos.map((p, i) =>
       i < 7
-        ? { ...p, aligned: false, alignment_inliers: null, reference_boxes: null }
+        ? {
+            ...p,
+            aligned: false,
+            alignment_inliers: null,
+            reference_boxes: null,
+          }
         : p,
     ),
   };
@@ -357,6 +362,21 @@ test("framedMoves leaves out moves whose photo is not drawn, and counts them", (
 
   assert.equal(paths.length, 1);
   assert.equal(leftOut, 1);
+});
+
+test("framedMoves numbers a class's moves oldest first, each with its move", () => {
+  const framed = framing([
+    [["glass", 0.6, 0.2, 0.8, 0.4]],
+    [["glass", 0.1, 0.5, 0.3, 0.7]],
+    [["glass", 0.5, 0.5, 0.7, 0.7]],
+  ]);
+  const later = move("glass", [1, 0], [2, 0]);
+  const earlier = move("glass", [0, 0], [1, 0]);
+  const { paths } = framedMoves(framed, [later, earlier], "glass");
+  assert.deepEqual(
+    paths.map((path) => path.move),
+    [earlier, later],
+  );
 });
 
 test("framedMoves refuses a box index the photo does not have", () => {

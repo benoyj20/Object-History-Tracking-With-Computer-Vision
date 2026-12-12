@@ -86,11 +86,14 @@ export interface FramedMove {
   key: string;
   from: { x: number; y: number };
   to: { x: number; y: number };
+  /** The recorded move, for its times and photos. */
+  move: Move;
 }
 
 /**
- * One class's recorded moves in the framing's frame, each from the standing
- * point of the box it left to that of the box it arrived as. A move whose
+ * One class's recorded moves in the framing's frame, oldest first (so they can
+ * be numbered in time order), each from the standing point of the box it left
+ * to that of the box it arrived as. A move whose
  * photos are not drawn (not aligned, size unknown) is left out and counted,
  * never placed by guesswork.
  */
@@ -118,8 +121,14 @@ export function framedMoves(
       key: `${move.before.photo_index}:${move.before.box}→${move.after.photo_index}:${move.after.box}`,
       from: standingPoint(from),
       to: standingPoint(to),
+      move,
     });
   }
+  paths.sort(
+    (a, b) =>
+      a.move.after.photo_index - b.move.after.photo_index ||
+      a.move.before.photo_index - b.move.before.photo_index,
+  );
   return { paths, leftOut };
 }
 

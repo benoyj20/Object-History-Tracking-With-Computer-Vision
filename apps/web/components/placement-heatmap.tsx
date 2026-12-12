@@ -11,11 +11,13 @@ import {
   framePhotos,
   framedMoves,
   gridFor,
+  type FramedMove,
   placementSummary,
   type DensityMode,
 } from "@/lib/heatmap";
-import { classPlural } from "@/lib/format";
-import { arcPath, type SessionMoves } from "@/lib/moves";
+import { dayAndZone } from "@/components/change-log";
+import { classPlural, formatClock, formatInterval } from "@/lib/format";
+import { arcPath, movePath, type SessionMoves } from "@/lib/moves";
 import { photoUrl } from "@/lib/params";
 import { problemSchema, type PhotoRef } from "@/lib/schemas";
 import {
@@ -218,10 +220,7 @@ function HeatmapView({
   idPrefix: string;
 }) {
   const framing = useMemo(() => framePhotos(data), [data]);
-  const classes = useMemo(
-    () => classesIn(framing, data),
-    [framing, data],
-  );
+  const classes = useMemo(() => classesIn(framing, data), [framing, data]);
   const first = data.photos[0];
   const aspect =
     first.width_px > 0 && first.height_px > 0
@@ -403,6 +402,23 @@ function HeatmapView({
             })}
           </svg>
         ) : null}
+        {/* Each arrow's number on the spot it left, matching the list below. */}
+        {drawable && shown
+          ? traced.paths.map((path, order) => (
+              <span
+                key={`number-${path.key}`}
+                className="absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-stone text-[11px] font-semibold text-ink tabular"
+                style={{
+                  left: `${path.from.x * 100}%`,
+                  top: `${path.from.y * 100}%`,
+                  // Theme colours keep the number readable; the ring is the class.
+                  borderColor: classColor(shown),
+                }}
+              >
+                {order + 1}
+              </span>
+            ))
+          : null}
       </div>
 
       <div className="flex flex-col gap-1 text-sm text-ink" aria-live="polite">
@@ -425,6 +441,7 @@ function HeatmapView({
             onAlign={onAlign}
           />
         ) : null}
+        {drawable ? <MoveKey paths={traced.paths} /> : null}
         {leftOut.map((note) => (
           <p key={note} className="text-graphite">
             {note}
@@ -502,4 +519,58 @@ function MovesNote({
         ? "The arrow runs from where it stood to where it went."
         : "Each arrow runs from where one stood to where it went.";
   return <p>{`${moved} ${drawn}`}</p>;
+}
+
+/** At most this many numbered moves show before "Show all". */
+const MOVE_KEY_SHOWN = 8;
+
+/** The numbered arrows in words: when each move happened and where it went. */
+function MoveKey({ paths }: { paths: FramedMove[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? paths : paths.slice(0, MOVE_KEY_SHOWN);
+  const ends = (path: FramedMove) =>
+    [
+      path.move.before.photo.captured_at,
+      path.move.after.photo.captured_at,
+    ] as const;
+  // Said once when every move shares a day and time zone; else per line.
+  const days = new Set(paths.map((path) => dayAndZone(...ends(path))));
+  const sharedDay = days.size === 1 ? [...days][0] : null;
+  return (
+    <div className="flex flex-col gap-1">
+      {sharedDay ? (
+        <p className="text-graphite">
+          Each happened between the two times shown, {sharedDay}:
+        </p>
+      ) : null}
+      <ol className="flex flex-col gap-1 text-graphite">
+        {shown.map((path, order) => (
+          <li key={path.key} className="flex items-baseline gap-2">
+            <span className="w-5 shrink-0 text-right font-semibold text-ink tabular">
+              {order + 1}.
+            </span>
+            <span className="min-w-0 break-words">
+              {sharedDay
+                ? `${formatClock(ends(path)[0], true)} – ${formatClock(ends(path)[1], true)}`
+                : formatInterval(...ends(path)).replace(/^./, (c) =>
+                    c.toUpperCase(),
+                  )}{" "}
+              (photo {path.move.before.photo_index + 1} →{" "}
+              {path.move.after.photo_index + 1}): {movePath(path.move)}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {paths.length > MOVE_KEY_SHOWN ? (
+        <button
+          type="button"
+          className="min-h-11 self-start font-medium text-ink underline underline-offset-4"
+          aria-expanded={all}
+          onClick={() => setAll((open) => !open)}
+        >
+          {all ? "Show fewer moves" : `Show all ${paths.length} moves`}
+        </button>
+      ) : null}
+    </div>
+  );
 }
