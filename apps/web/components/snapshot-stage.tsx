@@ -279,7 +279,7 @@ export function SnapshotStage({
             href="#console-panel"
             className="inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-rule-strong bg-surface px-3 text-sm font-medium text-ink hover:bg-sunken lg:hidden"
           >
-            Ask &amp; lists
+            Ask &amp; tabs
             <span aria-hidden="true">↓</span>
           </a>
           <p className="text-sm text-graphite" aria-live="polite">
