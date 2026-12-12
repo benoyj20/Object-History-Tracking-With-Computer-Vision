@@ -167,7 +167,10 @@ export function SnapshotStage({
           <h2 id="snapshot-heading" className="sr-only">
             Photo
           </h2>
-          <p className="console-label text-graphite">Photo</p>
+          {/* The heading above already says "Photo" to screen readers. */}
+          <p aria-hidden="true" className="console-label text-graphite">
+            Photo
+          </p>
           <p className="font-display text-3xl leading-none font-extrabold text-ink tabular">
             {formatClock(photo.captured_at, true)}
           </p>
