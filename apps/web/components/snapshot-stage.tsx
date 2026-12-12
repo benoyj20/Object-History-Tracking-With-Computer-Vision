@@ -197,7 +197,7 @@ export function SnapshotStage({
                 type="button"
                 aria-pressed={mode === value}
                 onClick={() => onMode(value)}
-                className="stage-mode inline-flex min-h-10 min-w-12 items-center justify-center rounded-[2px] px-3 text-sm font-medium"
+                className="stage-mode inline-flex min-h-11 min-w-12 items-center justify-center rounded-[2px] px-3 text-sm font-medium"
               >
                 {label}
               </button>
