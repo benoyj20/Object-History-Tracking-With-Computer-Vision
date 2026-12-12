@@ -171,7 +171,10 @@ test("a slip that reaches the end gives each photo its own reason", () => {
 test("a reason every slip shares is said once, not on each", () => {
   const ignored = stripSlips(row([1, 0, 1, 1, 0, 1, 1], [1, 1, 1, 1, 1, 1, 1]));
   assert.equal(ignored.length, 2);
-  assert.match(sharedSlipReason(ignored) ?? "", /^In each, the new number did not hold/);
+  assert.match(
+    sharedSlipReason(ignored) ?? "",
+    /^In each, the new number did not hold/,
+  );
   assert.equal(
     slipText(ignored[0]!, false),
     "Photo 2: the detector saw 0 forks; the history kept 1.",
