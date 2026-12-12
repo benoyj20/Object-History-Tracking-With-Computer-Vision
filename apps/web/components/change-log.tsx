@@ -47,7 +47,7 @@ function ConfidenceBar({ share, low }: { share: number; low: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className="block h-1 w-24 overflow-hidden rounded-full bg-rule"
+      className="block h-1 w-12 shrink-0 overflow-hidden rounded-full bg-rule"
     >
       <span
         className={cn("block h-full", low ? "bg-warn" : "bg-signal")}
@@ -274,7 +274,7 @@ export function ChangeLog({
           entries.length > 0
             ? `Choose one to see the first photo that shows it.${
                 anyNearCertain
-                  ? " Unless a change says otherwise, the service estimates it is over 99% likely to have really happened."
+                  ? " Unless a change says otherwise, the service estimates a 99% or higher chance that it really happened."
                   : ""
               }`
             : undefined
@@ -349,8 +349,10 @@ export function ChangeLog({
                               {detectorErrorLabel(estimate)}
                             </span>
                           ) : null}
-                          <ConfidenceBar {...level} />
-                          <span>{confidencePhrase(estimate)}</span>
+                          <span className="inline-flex items-center gap-2 rounded-[2px] border border-rule bg-sunken/60 px-1.5 py-0.5 text-xs font-medium text-ink">
+                            <ConfidenceBar {...level} />
+                            {confidencePhrase(estimate)}
+                          </span>
                         </span>
                       ) : null}
                     </span>

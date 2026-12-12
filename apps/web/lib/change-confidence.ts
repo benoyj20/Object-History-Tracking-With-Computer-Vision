@@ -85,22 +85,23 @@ export function confidenceByChange(
   return new Map(entries.map((entry) => [confidenceKey(entry), entry]));
 }
 
-/** "about 97%", never 0% or 100%: the model is never certain. */
 /** Above this an estimate reads "over 99%". */
-const NEAR_CERTAIN_ABOVE = 0.99;
+const OVER_99_ABOVE = 0.99;
 
+/** "about 97%", never 0% or 100%: the model is never certain. */
 export function percentText(value: number): string {
-  if (value > NEAR_CERTAIN_ABOVE) return "over 99%";
+  if (value > OVER_99_ABOVE) return "over 99%";
   if (value < 0.01) return "under 1%";
   return `about ${Math.round(value * 100)}%`;
 }
 
 /**
- * An estimate that reads "over 99%". The change log says that once for the
- * list rather than on every such entry, and words only the others.
+ * An estimate that reads "about 99%" or "over 99%". The change log says that
+ * once for the list ("99% or more") rather than on every such entry, and words
+ * only the others, which then read 98% or less and so stand apart from it.
  */
 export function isNearCertain(entry: ChangeConfidenceEntry): boolean {
-  return entry.probability_real > NEAR_CERTAIN_ABOVE;
+  return Math.round(entry.probability_real * 100) >= 99;
 }
 
 export function isLikelyDetectorError(entry: ChangeConfidenceEntry): boolean {
