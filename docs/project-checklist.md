@@ -172,8 +172,9 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   was recorded, never that nothing moved. Tested with synthetic
   histories and stubbed tool calls only; no live answers about moves have been evaluated.
   A Download CSV button in the session bar saves the session (`apps/web/lib/history-csv.ts`):
-  one row per change and move with both photo times, and marker rows when moves were not
-  recorded or the changes were cut short.
+  one row per change and move with the session, both photo times (local clock times a
+  spreadsheet reads, plus their UTC offset) and photo numbers, and marker rows when moves were
+  not recorded or the changes were cut short.
   Uploaded videos record moves too. Browser
   check on the synthetic demo at 1440x900 and 390x844, and on the real history by reading the
   page (no screenshots of real photos).

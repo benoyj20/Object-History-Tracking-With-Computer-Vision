@@ -73,17 +73,22 @@ function rows(csv: string): string[][] {
 }
 
 test("one row per change and move, by when it happened, with its interval", () => {
-  const [header, ...body] = rows(historyCsv(CHANGES, recorded([MOVE]), PHOTOS));
+  const [header, ...body] = rows(
+    historyCsv(SESSION, CHANGES, recorded([MOVE]), PHOTOS),
+  );
   assert.deepEqual(header, [...HISTORY_CSV_COLUMNS]);
   assert.deepEqual(body, [
     // Already there: placed at an unknown time, so no "after" photo.
+    // Its count before is unknown, not 0.
     [
+      SESSION,
       "present_at_first_photo",
       "cup",
-      "0",
+      "",
       "2",
       "",
-      "2026-12-01T09:00:00-05:00",
+      "2026-12-01 09:00:00",
+      "UTC-05:00",
       "",
       "1",
       "",
@@ -91,25 +96,29 @@ test("one row per change and move, by when it happened, with its interval", () =
       "",
     ],
     [
+      SESSION,
       "moved",
       "glass",
       "",
       "",
-      "2026-12-01T09:00:00-05:00",
-      "2026-12-01T09:06:00-05:00",
+      "2026-12-01 09:00:00",
+      "2026-12-01 09:06:00",
+      "UTC-05:00",
       "1",
       "2",
       "top left",
       "bottom right",
-      "0.75",
+      "75",
     ],
     [
+      SESSION,
       "removed",
       "cup",
       "2",
       "1",
-      "2026-12-01T09:06:00-05:00",
-      "2026-12-01T09:12:00-05:00",
+      "2026-12-01 09:06:00",
+      "2026-12-01 09:12:00",
+      "UTC-05:00",
       "2",
       "3",
       "",
@@ -130,14 +139,14 @@ test("moves that were not recorded are marked, never left out silently", () => {
     } satisfies SessionMoves,
     null,
   ]) {
-    const body = rows(historyCsv([], moves, PHOTOS)).slice(1);
+    const body = rows(historyCsv(SESSION, [], moves, PHOTOS)).slice(1);
     assert.deepEqual(
-      body.map((row) => row[0]),
+      body.map((row) => row[1]),
       [moves === null ? "moves_not_loaded" : "moves_not_recorded"],
     );
   }
   // Recorded with none: no marker, since no move was recorded.
-  assert.equal(rows(historyCsv([], recorded([]), PHOTOS)).length, 1);
+  assert.equal(rows(historyCsv(SESSION, [], recorded([]), PHOTOS)).length, 1);
 });
 
 test("cells are quoted when needed and cannot start a spreadsheet formula", () => {
@@ -151,7 +160,33 @@ test("cells are quoted when needed and cannot start a spreadsheet formula", () =
 
 test("a cut-off list of changes is marked, so the file never looks complete", () => {
   const body = rows(
-    historyCsv(CHANGES, recorded([]), PHOTOS, { changesTruncated: true }),
+    historyCsv(SESSION, CHANGES, recorded([]), PHOTOS, {
+      changesTruncated: true,
+    }),
   ).slice(1);
-  assert.equal(body.at(-1)?.[0], "changes_truncated");
+  assert.deepEqual(body.at(-1)?.slice(0, 2), [SESSION, "changes_truncated"]);
+});
+
+test("times are plain local times a spreadsheet reads, with their offset", () => {
+  const dst: PhotoRef[] = [
+    photo(0, "2026-11-01T01:58:00.722000-04:00"),
+    photo(1, "2026-11-01T01:04:00-05:00"),
+  ];
+  const move: Move = {
+    ...MOVE,
+    before: { ...MOVE.before, photo: dst[0] },
+    after: { ...MOVE.after, photo: dst[1] },
+    distance_long_sides: 0.3184,
+  };
+  const [, row] = rows(historyCsv(SESSION, [], recorded([move]), dst));
+  const cell = (name: string) =>
+    row[
+      HISTORY_CSV_COLUMNS.indexOf(name as (typeof HISTORY_CSV_COLUMNS)[number])
+    ];
+  // Fractions are kept, without trailing zeros; nothing is rounded.
+  assert.equal(cell("earliest_time"), "2026-11-01 01:58:00.722");
+  assert.equal(cell("latest_time"), "2026-11-01 01:04:00");
+  // Across a clock change each end keeps its own offset.
+  assert.equal(cell("utc_offset"), "UTC-04:00 to UTC-05:00");
+  assert.equal(cell("distance_pct_of_long_side"), "31.8");
 });

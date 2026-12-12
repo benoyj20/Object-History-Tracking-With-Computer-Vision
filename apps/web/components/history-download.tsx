@@ -40,12 +40,12 @@ export function HistoryDownload({
   return (
     <button
       type="button"
-      className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[3px] border border-rule-strong bg-surface px-4 text-sm font-medium text-ink hover:bg-sunken lg:px-0"
+      className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[3px] border border-rule-strong bg-surface px-4 text-sm font-medium text-ink hover:bg-sunken lg:px-3"
       title="Download this session as CSV: every change and move, each with the two photos it happened between"
       onClick={() =>
         saveFile(
           `${sessionId}-history.csv`,
-          historyCsv(changes, moves, photos, { changesTruncated }),
+          historyCsv(sessionId, changes, moves, photos, { changesTruncated }),
           "text/csv;charset=utf-8",
         )
       }
@@ -60,9 +60,11 @@ export function HistoryDownload({
           strokeLinejoin="round"
         />
       </svg>
-      {/* Where the session bar is one row (from lg) only the icon
-          shows, leaving the session's summary its room; the name stays. */}
-      <span className="lg:sr-only">Download CSV</span>
+      {/* Where the session bar is one row (from lg) it is shortened to
+          "CSV", leaving the session's summary its room; the name stays. */}
+      <span>
+        <span className="lg:sr-only">Download </span>CSV
+      </span>
     </button>
   );
 }
