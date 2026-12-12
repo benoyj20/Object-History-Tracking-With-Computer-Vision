@@ -5,6 +5,7 @@ import { CounterWorkbench } from "@/components/counter-workbench";
 import { EmptyCounter } from "@/components/empty-counter";
 import { NoticePanel } from "@/components/notice-panel";
 import { SessionBar } from "@/components/session-bar";
+import { SkipLink } from "@/components/skip-link";
 import { HistoryDownload } from "@/components/history-download";
 import { VideoUpload } from "@/components/video-upload";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
@@ -80,28 +81,26 @@ function Shell({
           fitScreen && "console-fit lg:h-[max(100dvh,50rem)] lg:flex-none",
         )}
       >
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-[3px] focus:bg-ink focus:px-4 focus:py-3 focus:text-stone"
-        >
+        <SkipLink href="#main" focus="#main">
           Skip to content
-        </a>
+        </SkipLink>
         {fitScreen ? (
           // The tabs come after the photo, its controls and the slider
-          // (24 Tab presses at 1440 px); following the link starts the next
-          // Tab from the panel, at its open tab.
-          <a
+          // (24 Tab presses at 1440 px): this focuses the open tab.
+          <SkipLink
             href="#console-panel"
-            className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-[3px] focus:bg-ink focus:px-4 focus:py-3 focus:text-stone"
+            focus='#console-panel [role="tab"][aria-selected="true"]'
           >
             Skip to the console tabs
-          </a>
+          </SkipLink>
         ) : null}
         <SiteHeader health={health} />
         <main
           id="main"
+          // Focused by the skip link; not in the Tab order.
+          tabIndex={-1}
           className={cn(
-            "mx-auto flex w-full max-w-[90rem] flex-1 flex-col px-4 sm:px-6 lg:px-10",
+            "mx-auto flex w-full max-w-[90rem] flex-1 flex-col px-4 outline-none sm:px-6 lg:px-10",
             fitScreen
               ? "gap-4 pt-4 pb-8 lg:min-h-0 lg:gap-3 lg:pb-4"
               : "gap-8 pt-8 pb-12 lg:pt-10",
