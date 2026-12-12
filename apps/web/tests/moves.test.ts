@@ -361,7 +361,7 @@ test("a shrunk tag also finds a free spot, clear of the full tags", () => {
       { width: 1.5, height: 0.05 },
     ],
     gaps,
-    compact,
+    [compact, compact],
   );
   assert.equal(spots[0].compact, false);
   assert.equal(spots[1].compact, true);
@@ -385,7 +385,10 @@ test("a mark with no free spot is left out, never drawn over a tag", () => {
       { width: 1.5, height: 0.05 },
     ],
     { gapY: 0.02, insideY: 0.01 },
-    { width: 0.6, height: 0.05 },
+    [
+      { width: 0.6, height: 0.05 },
+      { width: 0.6, height: 0.05 },
+    ],
   );
   assert.equal(spots[0].hidden, false);
   assert.equal(spots[1].hidden, true);
@@ -403,7 +406,7 @@ test("tags keep clear of the boxes' number badges where they can", () => {
     [box],
     [{ width: 0.2, height: 0.05 }],
     gaps,
-    compact,
+    [compact],
     [usualRect],
   );
   assert.equal(moved.compact, false);
@@ -427,7 +430,7 @@ test("tags keep clear of the boxes' number badges where they can", () => {
     [narrow],
     [{ width: 0.2, height: 0.05 }],
     gaps,
-    compact,
+    [compact],
     around,
   );
   assert.equal(shrunk.hidden, false);
@@ -438,9 +441,42 @@ test("tags keep clear of the boxes' number badges where they can", () => {
     [box],
     [{ width: 0.2, height: 0.05 }],
     gaps,
-    compact,
+    [compact],
     [{ left: 0, top: 0, right: 1, bottom: 1 }],
   );
   assert.equal(over.hidden, false);
-  assert.equal(over.compact, false);
+  // Over a badge, the short form, which covers less of it.
+  assert.equal(over.compact, true);
+});
+
+test("the arrow mark alone is tried before a tag would cover a badge", () => {
+  const gaps = { gapY: 0.02, insideY: 0.01 };
+  const box = { left: 0.4, top: 0.4, right: 0.5, bottom: 0.6 };
+  // Badges everywhere a tag 0.12 wide could go, leaving room only for a
+  // 0.04-wide mark at the box's top right, inside it.
+  const badges = [
+    { left: 0, top: 0, right: 1, bottom: 0.405 },
+    { left: 0, top: 0.6, right: 1, bottom: 1 },
+    { left: 0, top: 0.405, right: 0.455, bottom: 0.6 },
+  ];
+  const [mark] = layoutTags(
+    [box],
+    [{ width: 0.2, height: 0.04 }],
+    gaps,
+    [{ width: 0.12, height: 0.04 }],
+    badges,
+    { width: 0.04, height: 0.04 },
+  );
+  assert.equal(mark.hidden, false);
+  assert.equal(mark.markOnly, true);
+  // Without a mark size, the short tag is drawn over a badge instead.
+  const [short] = layoutTags(
+    [box],
+    [{ width: 0.2, height: 0.04 }],
+    gaps,
+    [{ width: 0.12, height: 0.04 }],
+    badges,
+  );
+  assert.equal(short.markOnly, false);
+  assert.equal(short.compact, true);
 });

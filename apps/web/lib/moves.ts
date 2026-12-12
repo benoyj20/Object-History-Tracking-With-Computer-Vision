@@ -294,8 +294,13 @@ type TagVertical = "above" | "below" | "inside";
 export interface TagSpot {
   vertical: TagVertical;
   alignRight: boolean;
-  /** No free spot: draw only the arrow mark; the caption names the move. */
+  /** No free spot for the full tag: draw the short one ("↝ cup"). */
   compact: boolean;
+  /**
+   * Neither tag fits clear of the number badges, but the arrow mark alone
+   * does: draw only that, in the object's colour; the caption names it.
+   */
+  markOnly: boolean;
   /** Not even the mark fits: no tag (the box's glow and the caption stay). */
   hidden: boolean;
   /** Where the full tag sits, as shares of the photo. */
@@ -329,7 +334,7 @@ function overlaps(a: Box, b: Box): boolean {
  * Places the "moved" tags of the boxes moved into one photo so none covers
  * another or leaves the photo. Each tag tries its usual spot (`tagPlacement`)
  * first, then the other edge of its box, then below, above and inside it;
- * one with no free spot is drawn compact. Spots that also keep clear of
+ * one with no free spot is drawn in its short form (the class name alone). Spots that also keep clear of
  * `avoid` (the boxes' number badges, which match the In photo list) come
  * first, even if the tag must shrink for one; a tag covers a badge only when
  * nothing else is free. Sizes and gaps are shares of the photo's width (x)
@@ -339,16 +344,18 @@ export function layoutTags(
   boxes: readonly Box[],
   sizes: readonly { width: number; height: number }[],
   gaps: { gapY: number; insideY: number },
-  /** The arrow mark a tag shrinks to when it has no free spot. */
-  compactSize: { width: number; height: number } = { width: 0, height: 0 },
+  /** Each tag's short form ("↝ cup"), used when the full tag has no free spot. */
+  compactSizes: readonly { width: number; height: number }[] = [],
   avoid: readonly Box[] = [],
+  /** The arrow mark alone, tried before any tag would cover a badge. */
+  markSize: { width: number; height: number } | null = null,
 ): TagSpot[] {
   const placed: Box[] = [];
   const freeSpot = (
     box: Box,
     size: { width: number; height: number },
     clearOfBadges: boolean,
-  ): Omit<TagSpot, "compact" | "hidden"> | null => {
+  ): Omit<TagSpot, "compact" | "markOnly" | "hidden"> | null => {
     const usual = tagPlacement(box);
     const verticals: TagVertical[] = [
       usual.vertical,
@@ -375,28 +382,42 @@ export function layoutTags(
     return null;
   };
   return boxes.map((box, i) => {
-    // Clear of the badges first, full size then the mark; then the same
-    // allowing a badge to be covered.
-    for (const clearOfBadges of [true, false]) {
-      const full = freeSpot(box, sizes[i], clearOfBadges);
-      if (full !== null) {
-        placed.push(full.rect);
-        return { ...full, compact: false, hidden: false };
-      }
-      // The mark looks for a free spot too; with none it is left out rather
-      // than drawn over another tag (the box's glow and the caption remain).
-      const mark = freeSpot(box, compactSize, clearOfBadges);
-      if (mark !== null) {
-        placed.push(mark.rect);
-        return { ...mark, compact: true, hidden: false };
+    // Clear of the badges first: full size, short, then the mark alone (a
+    // badge's number matches the In photo list, so it outranks the name,
+    // which the caption also gives). Then, allowing a badge to be covered,
+    // short first, as it covers less. With no free spot at all a tag is left
+    // out rather than drawn over another tag (the box's glow and the caption
+    // remain).
+    const short = compactSizes[i] ?? { width: 0, height: 0 };
+    const tries = [
+      { size: sizes[i], compact: false, markOnly: false, clear: true },
+      { size: short, compact: true, markOnly: false, clear: true },
+      ...(markSize === null
+        ? []
+        : [{ size: markSize, compact: true, markOnly: true, clear: true }]),
+      { size: short, compact: true, markOnly: false, clear: false },
+      { size: sizes[i], compact: false, markOnly: false, clear: false },
+    ];
+    for (const { size, compact, markOnly, clear } of tries) {
+      const spot = freeSpot(box, size, clear);
+      if (spot !== null) {
+        placed.push(spot.rect);
+        return { ...spot, compact, markOnly, hidden: false };
       }
     }
     const usual = tagPlacement(box);
     return {
       ...usual,
       compact: true,
+      markOnly: false,
       hidden: true,
-      rect: tagRect(box, compactSize, usual.vertical, usual.alignRight, gaps),
+      rect: tagRect(
+        box,
+        compactSizes[i] ?? { width: 0, height: 0 },
+        usual.vertical,
+        usual.alignRight,
+        gaps,
+      ),
     };
   });
 }

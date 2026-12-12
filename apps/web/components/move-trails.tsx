@@ -115,6 +115,11 @@ function tagText(move: Move): string {
   return `↝ ${move.class_name} moved`;
 }
 
+/** The tag where the full one does not fit: still names the object. */
+function shortTagText(move: Move): string {
+  return `↝ ${move.class_name}`;
+}
+
 /** The element's laid-out size (before any zoom transform), kept current. */
 function useLayoutSize(ref: React.RefObject<HTMLElement | null>) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(
@@ -174,10 +179,13 @@ export function MoveTrailsOverlay({
               gapY: TAG_GAP_PX / stage.height,
               insideY: TAG_INSIDE_PX / stage.height,
             },
-            {
-              width: ((TAG_CHAR_PX + TAG_EDGES_PX) * badgeScale) / stage.width,
+            arrived.map((move) => ({
+              width:
+                ((shortTagText(move).length * TAG_CHAR_PX + TAG_EDGES_PX) *
+                  badgeScale) /
+                stage.width,
               height: (TAG_HEIGHT_PX * badgeScale) / stage.height,
-            },
+            })),
             [
               ...badgeCorners.map(({ left, top }) => {
                 const halfHeight = (BADGE_HEIGHT_PX * badgeScale) / 2;
@@ -199,6 +207,10 @@ export function MoveTrailsOverlay({
                   ]
                 : []),
             ],
+            {
+              width: ((TAG_CHAR_PX + TAG_EDGES_PX) * badgeScale) / stage.width,
+              height: (TAG_HEIGHT_PX * badgeScale) / stage.height,
+            },
           ),
     [arrived, stage, badgeScale, badgeCorners],
   );
@@ -313,6 +325,7 @@ export function MoveTrailsOverlay({
         const place = spots?.[index] ?? {
           ...tagPlacement(move.after.position),
           compact: false,
+          markOnly: false,
           hidden: false,
         };
         return place.hidden ? null : (
@@ -344,7 +357,11 @@ export function MoveTrailsOverlay({
               )}
               style={{ scale: badgeScale }}
             >
-              {place.compact ? "↝" : tagText(move)}
+              {place.markOnly
+                ? "↝"
+                : place.compact
+                  ? shortTagText(move)
+                  : tagText(move)}
             </span>
           </div>
         );
