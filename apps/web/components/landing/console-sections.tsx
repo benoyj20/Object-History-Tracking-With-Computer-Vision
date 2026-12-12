@@ -23,9 +23,6 @@ import { MAX_ZOOM } from "@/lib/zoom";
 
 const CLASSES = ["cup", "glass", "plate", "fork", "knife", "spoon"] as const;
 
-/** The demo morning's date, shown on every numbered section. */
-const ARCHIVE_DATE = DEMO_PHOTOS[0]?.iso.slice(0, 10) ?? "";
-
 export const revealDelay = (ms: number): CSSProperties => ({
   "--reveal-delay": `${ms}ms`,
 });
@@ -55,8 +52,9 @@ export function PageColumn({
           aria-hidden="true"
           className="console-label absolute top-5 right-5 text-graphite tabular lg:top-7 lg:right-12"
         >
-          <span className="text-signal">[{String(page).padStart(2, "0")}]</span>{" "}
-          {ARCHIVE_DATE}
+          {/* The number only: a date here read as the log's date, and
+              section 02 can show a live session from another day. */}
+          <span className="text-signal">[{String(page).padStart(2, "0")}]</span>
         </p>
       )}
       {children}
