@@ -123,12 +123,19 @@ export function framedMoves(
   return { paths, leftOut };
 }
 
-/** Classes with at least one box, most photos first, then by name. */
-export function classesIn(framing: Framing): string[] {
+/**
+ * Classes with at least one drawn box, ordered by how many of the session's
+ * photos saw them (then by name). The order counts every photo, drawn or not,
+ * so it stays put when camera correction leaves some photos out.
+ */
+export function classesIn(framing: Framing, data: SessionBoxes): string[] {
+  const drawn = new Set(
+    framing.photos.flatMap((photo) => photo.boxes.map((box) => box.className)),
+  );
   const photosWith = new Map<string, number>();
-  for (const photo of framing.photos) {
-    for (const name of new Set(photo.boxes.map((box) => box.className))) {
-      photosWith.set(name, (photosWith.get(name) ?? 0) + 1);
+  for (const entry of data.photos) {
+    for (const name of new Set(entry.objects.map((item) => item.class_name))) {
+      if (drawn.has(name)) photosWith.set(name, (photosWith.get(name) ?? 0) + 1);
     }
   }
   return [...photosWith.entries()]

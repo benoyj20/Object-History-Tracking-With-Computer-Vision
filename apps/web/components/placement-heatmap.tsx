@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ClassGlyph, classColor } from "@/components/class-glyph";
 import { PanelHeading } from "@/components/panel-heading";
 import {
@@ -74,13 +74,16 @@ export function PlacementHeatmap({
   moves = null,
   className,
 }: PlacementHeatmapProps) {
-  const [aligned, setAligned] = useState(false);
+  // On by default: without it, a camera that moved between photos smears
+  // each spot across the frame and no move can be drawn.
+  const [aligned, setAligned] = useState(true);
   const [results, setResults] = useState<ReadonlyMap<string, Loaded>>(
     () => new Map(),
   );
   const [picked, setPicked] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const ids = useId();
+  const alignBox = useRef<HTMLInputElement>(null);
 
   const key = `${sessionId}|${aligned}`;
   const result = results.get(key);
@@ -142,6 +145,7 @@ export function PlacementHeatmap({
           <input
             type="checkbox"
             className="size-5 accent-[var(--ink)]"
+            ref={alignBox}
             checked={aligned}
             onChange={(event) => setAligned(event.target.checked)}
           />
@@ -179,6 +183,11 @@ export function PlacementHeatmap({
             moves={moves}
             picked={picked}
             onPick={setPicked}
+            onAlign={() => {
+              setAligned(true);
+              // The button that called this goes away; keep focus nearby.
+              alignBox.current?.focus();
+            }}
             idPrefix={ids}
           />
         )}
@@ -196,6 +205,7 @@ function HeatmapView({
   moves,
   picked,
   onPick,
+  onAlign,
   idPrefix,
 }: {
   data: SessionBoxes;
@@ -206,10 +216,15 @@ function HeatmapView({
   moves: SessionMoves | null;
   picked: string | null;
   onPick: (className: string) => void;
+  /** Turns camera correction on. */
+  onAlign: () => void;
   idPrefix: string;
 }) {
   const framing = useMemo(() => framePhotos(data), [data]);
-  const classes = useMemo(() => classesIn(framing), [framing]);
+  const classes = useMemo(
+    () => classesIn(framing, data),
+    [framing, data],
+  );
   const first = data.photos[0];
   const aspect =
     first.width_px > 0 && first.height_px > 0
@@ -410,6 +425,7 @@ function HeatmapView({
             traced={traced}
             shown={showMoves}
             className={shown}
+            onAlign={onAlign}
           />
         ) : null}
         {leftOut.map((note) => (
@@ -435,6 +451,7 @@ function MovesNote({
   traced,
   shown,
   className,
+  onAlign,
 }: {
   moves: SessionMoves | null;
   /** The class's recorded moves; null when not recorded or not loaded. */
@@ -444,6 +461,7 @@ function MovesNote({
   /** Whether the arrows are switched on. */
   shown: boolean;
   className: string;
+  onAlign: () => void;
 }) {
   if (moves === null || count === null) {
     return moves?.status === "not_recorded" ? (
@@ -457,11 +475,25 @@ function MovesNote({
       </p>
     );
   const moved = `${classPlural(className).replace(/^./, (c) => c.toUpperCase())} moved ${count === 1 ? "once" : `${count} times`}.`;
-  let drawn: string;
   if (traced === null)
-    drawn =
-      "Correct for camera movement to draw where: an arrow needs both of its photos in one frame.";
-  else if (traced.paths.length === 0)
+    return (
+      <p>
+        {moved}{" "}
+        <button
+          type="button"
+          className="min-h-11 font-medium underline underline-offset-4"
+          onClick={onAlign}
+        >
+          Correct for camera movement to draw where
+        </button>
+        <span className="text-graphite">
+          {" "}
+          (an arrow needs both of its photos in one frame).
+        </span>
+      </p>
+    );
+  let drawn: string;
+  if (traced.paths.length === 0)
     drawn =
       "None can be drawn: a photo at one end of each could not be placed in this frame.";
   else if (!shown) drawn = "Their arrows are switched off.";

@@ -163,7 +163,7 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   an arrow, drawn only when the two photos line up. The Compare tab lists the moves between any
   two photos, marking those that may lie partly outside them; the session summary counts them by
   class; In photo tells a moved box where it came from or goes; Where draws a class's moves over
-  its density with camera correction on, leaving out (and counting) moves whose photos are not in
+  its density with camera correction on (the tab's default), leaving out (and counting) moves whose photos are not in
   that frame; and the 3D counter draws the old spot and an arc when it lies in view.
   The assistant has a read-only `class_moves` tool (prompt v6): it answers per class with each
   move's regions and interval, and says moves are unknown, not absent, for sessions without a

@@ -57,7 +57,7 @@ test("the demo's still camera keeps every photo, and cups sit at middle left", (
   assert.equal(framed.aligned, true);
   assert.equal(framed.photos.length, 10);
   assert.deepEqual(framed.notAligned, []);
-  assert.deepEqual(classesIn(framed).slice(0, 4), [
+  assert.deepEqual(classesIn(framed, fixture).slice(0, 4), [
     "cup",
     "fork",
     "glass",
@@ -107,6 +107,36 @@ test("aligned photos use the mapped boxes; unaligned ones are left out and count
   assert.deepEqual(describeLeftOut(framed), [
     "1 photo of 3 could not be aligned with the first photo and is left out (photo 3).",
   ]);
+});
+
+test("the class order stays put when camera correction leaves photos out", () => {
+  const unaligned: SessionBoxes = {
+    ...fixture,
+    aligned: false,
+    alignment: null,
+    photos: fixture.photos.map((p) => ({
+      ...p,
+      aligned: null,
+      alignment_inliers: null,
+      reference_boxes: null,
+    })),
+  };
+  const someLeftOut: SessionBoxes = {
+    ...fixture,
+    photos: fixture.photos.map((p, i) =>
+      i < 7
+        ? { ...p, aligned: false, alignment_inliers: null, reference_boxes: null }
+        : p,
+    ),
+  };
+  const corrected = framePhotos(someLeftOut);
+  assert.equal(corrected.photos.length, 3);
+  const correctedOrder = classesIn(corrected, someLeftOut);
+  const plainOrder = classesIn(framePhotos(unaligned), unaligned);
+  assert.deepEqual(
+    correctedOrder,
+    plainOrder.filter((name) => correctedOrder.includes(name)),
+  );
 });
 
 test("without alignment every photo's own boxes are used", () => {
