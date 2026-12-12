@@ -14,6 +14,16 @@ import { PANEL_TABS, tabAfterKey, type PanelTab } from "@/lib/console-panel";
  * someone opens it.
  */
 
+/** A tab's count: shown as `text`, said as `label`. */
+export interface TabBadge {
+  text: string;
+  label: string;
+  /** A part of a whole, as "/152" after the text, where the panel has room. */
+  total?: string;
+  /** The colour of the class the count is for, as a dot before it. */
+  color?: string;
+}
+
 export function ConsolePanel({
   active,
   onActive,
@@ -24,7 +34,7 @@ export function ConsolePanel({
   active: PanelTab;
   onActive: (tab: PanelTab) => void;
   /** A short count shown on a tab ("7"), with its meaning for screen readers. */
-  badges?: Partial<Record<PanelTab, { text: string; label: string }>>;
+  badges?: Partial<Record<PanelTab, TabBadge>>;
   panels: Record<PanelTab, React.ReactNode>;
   /** The scrolling element, for keeping the current entry in view. */
   scrollRef?: Ref<HTMLDivElement>;
@@ -73,12 +83,27 @@ export function ConsolePanel({
               tabIndex={selected ? 0 : -1}
               onClick={() => onActive(tab.id)}
               onKeyDown={(event) => onKeyDown(event, index)}
-              className="console-tab inline-flex min-h-12 flex-auto items-center justify-center gap-1.5 px-1.5 text-sm font-medium whitespace-nowrap"
+              className="console-tab inline-flex min-h-12 flex-auto flex-wrap content-center items-center justify-center gap-x-1.5 px-1.5 text-sm font-medium whitespace-nowrap"
             >
+              {/* On the narrowest phones the badge drops under the label
+                  rather than past the tab's edge (flex-wrap). */}
               {tab.label}
               {badge ? (
                 <span className="console-tab-badge tabular">
-                  <span aria-hidden="true">{badge.text}</span>
+                  <span aria-hidden="true">
+                    {badge.color ? (
+                      <span
+                        className="mr-1 inline-block size-1.5 rounded-full align-middle"
+                        style={{ backgroundColor: badge.color }}
+                      />
+                    ) : null}
+                    {badge.text}
+                    {badge.total ? (
+                      <span className="hidden @[26rem]:inline">
+                        {badge.total}
+                      </span>
+                    ) : null}
+                  </span>
                   {/* Its own box, so names read "In photo (7 boxes)": a
                       comma here came out as "In photo , 7 boxes". */}
                   <span className="sr-only">({badge.label})</span>

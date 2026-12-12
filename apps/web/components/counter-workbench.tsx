@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChangeLog } from "@/components/change-log";
-import { ConsolePanel } from "@/components/console-panel";
+import { classColor } from "@/components/class-glyph";
+import { ConsolePanel, type TabBadge } from "@/components/console-panel";
 import { CountStrip } from "@/components/count-strip";
 import { AttentionMark } from "@/components/marks";
 import { MomentDiff } from "@/components/moment-diff";
@@ -753,12 +754,16 @@ export function CounterWorkbench({
 function movesBadge(
   moves: readonly { class_name: string }[],
   className: string | null,
-): { text: string; label: string } {
+): TabBadge {
   if (className === null)
     return { text: String(moves.length), label: plural(moves.length, "move") };
   const shown = moves.filter((move) => move.class_name === className).length;
+  // A dot in the class's colour, and "/152" where the tab has room, so the
+  // badge shows it counts one class's part of the session's moves.
   return {
     text: String(shown),
+    total: `/${moves.length}`,
+    color: classColor(className),
     label: `${plural(shown, `${className} move`)} of ${moves.length}`,
   };
 }
