@@ -17,6 +17,7 @@ import { useConsoleAddress } from "@/components/use-console-address";
 import type { ChangeConfidenceEntry } from "@/lib/change-confidence";
 import {
   keyBelongsToTarget,
+  PANEL_TABS,
   revealScrollTop,
   type KeyTarget,
   type PanelTab,
@@ -227,6 +228,10 @@ export function CounterWorkbench({
   // Words for a photo as things stand; set after each render (below).
   const describePhoto = useRef<(index: number) => string>(() => "");
   const [tab, setTab] = useState<PanelTab>(initialTab ?? "ask");
+  // Below lg, choosing an entry in a list jumps up to the photo; this tab's
+  // list is then offered as the way back, until used or another tab opens.
+  const [returnTab, setReturnTab] = useState<PanelTab | null>(null);
+  const returnTarget = useRef<HTMLElement | null>(null);
   // While Moves shows a chosen class, or Where maps one (the chosen class or
   // else its commonest, which it reports), stepping by move follows that
   // class; elsewhere no class is in sight, so stepping covers every move.
@@ -549,6 +554,10 @@ export function CounterWorkbench({
     if (!column) return;
     const top = column.getBoundingClientRect().top;
     if (top >= 0 && top <= window.innerHeight / 2) return;
+    // The entry chosen, for the way back: the list is far below the photo.
+    const chosen = document.activeElement;
+    returnTarget.current = chosen instanceof HTMLElement ? chosen : null;
+    setReturnTab(tab);
     // A jump, not a glide: the new photo's render cuts a glide short, and
     // "instant" rather than "auto", which would follow the page's
     // scroll-behavior: smooth.
@@ -556,6 +565,18 @@ export function CounterWorkbench({
       column.scrollIntoView({ behavior: "instant", block: "start" }),
     );
   };
+  function backToList() {
+    const target = returnTarget.current;
+    setReturnTab(null);
+    if (!target?.isConnected) {
+      document
+        .getElementById("console-panel")
+        ?.scrollIntoView({ behavior: "instant", block: "start" });
+      return;
+    }
+    target.scrollIntoView({ behavior: "instant", block: "center" });
+    target.focus({ preventScroll: true });
+  }
   const boxCount = snapshot.objects.length;
   const slipNotes = photoSlipNotes(strip, shownIndex);
 
@@ -652,6 +673,16 @@ export function CounterWorkbench({
             {keyNote?.at === index ? keyNote.text : null}
           </p>
         </div>
+        {returnTab !== null && returnTab === tab ? (
+          <button
+            type="button"
+            onClick={backToList}
+            className="inline-flex min-h-11 items-center gap-2 self-start rounded-[3px] border border-rule-strong bg-surface px-4 text-sm font-medium text-ink hover:bg-sunken lg:hidden"
+          >
+            <span aria-hidden="true">↓</span>
+            Back to the {tabLabel(returnTab)} list
+          </button>
+        ) : null}
       </div>
 
       <ConsolePanel
@@ -766,4 +797,8 @@ function movesBadge(
     color: classColor(className),
     label: `${plural(shown, `${className} move`)} of ${moves.length}`,
   };
+}
+
+function tabLabel(tab: PanelTab): string {
+  return PANEL_TABS.find((candidate) => candidate.id === tab)?.label ?? tab;
 }
