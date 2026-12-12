@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   askReducer,
+  CONVERSATION_IDLE_MS,
   conversationKey,
   failureMessage,
   initialAskState,
@@ -114,7 +115,8 @@ test("answered turns are kept and come back; pending and failed ones are not", (
     saved?.turns.map((turn) => turn.question),
     ["One?"],
   );
-  const read = readConversation(JSON.stringify(saved));
+  const minuteLater = Date.parse(answer.asked_at) + 60_000;
+  const read = readConversation(JSON.stringify(saved), minuteLater);
   assert.ok(read);
   const restored = askReducer(initialAskState, {
     type: "restore",
@@ -125,6 +127,7 @@ test("answered turns are kept and come back; pending and failed ones are not", (
     [[1, "One?", "answered"]],
   );
   assert.equal(restored.conversationId, answer.conversation_id);
+  assert.equal(restored.notice, null);
   assert.equal(restored.nextId, 2);
   // Never over a conversation already started here.
   const started = askReducer(initialAskState, {
@@ -135,17 +138,41 @@ test("answered turns are kept and come back; pending and failed ones are not", (
 });
 
 test("stored conversations that do not parse are ignored", () => {
-  assert.equal(readConversation(null), null);
-  assert.equal(readConversation("not json"), null);
-  assert.equal(readConversation(JSON.stringify({ turns: [] })), null);
+  const now = Date.parse(answer.asked_at);
+  assert.equal(readConversation(null, now), null);
+  assert.equal(readConversation("not json", now), null);
+  assert.equal(
+    readConversation(JSON.stringify({ conversationId: null, turns: [] }), now),
+    null,
+  );
   assert.equal(
     readConversation(
       JSON.stringify({
         conversationId: null,
         turns: [{ question: "One?", answer: { text: "made up" } }],
       }),
+      now,
     ),
     null,
   );
   assert.notEqual(conversationKey("a"), conversationKey("b"));
+});
+
+test("answers older than the service keeps a conversation come back without it, and say so", () => {
+  let state = askReducer(initialAskState, { type: "submit", question: "One?" });
+  state = askReducer(state, { type: "answered", id: 1, answer });
+  const raw = JSON.stringify(saveConversation(state));
+  const answered = Date.parse(answer.asked_at);
+  const fresh = readConversation(raw, answered + CONVERSATION_IDLE_MS);
+  assert.equal(fresh?.conversationId, answer.conversation_id);
+  const stale = readConversation(raw, answered + CONVERSATION_IDLE_MS + 1);
+  assert.ok(stale);
+  assert.equal(stale.conversationId, null);
+  const restored = askReducer(initialAskState, {
+    type: "restore",
+    saved: stale,
+  });
+  assert.equal(restored.turns.length, 1);
+  assert.equal(restored.conversationId, null);
+  assert.match(restored.notice ?? "", /starts a new conversation/);
 });

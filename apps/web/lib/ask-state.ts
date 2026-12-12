@@ -125,6 +125,11 @@ export function askReducer(state: AskState, action: AskAction): AskState {
         turns,
         conversationId: action.saved.conversationId,
         nextId: state.nextId + turns.length,
+        // The answers are back but the service no longer has them.
+        notice:
+          action.saved.conversationId === null
+            ? "These answers are from earlier; the assistant no longer has them, so your next question starts a new conversation."
+            : null,
       };
     }
     case "reset":
@@ -203,6 +208,13 @@ export function conversationKey(sessionId: string): string {
   return `counterlog.ask.v1:${sessionId}`;
 }
 
+/**
+ * How long the history service keeps an idle conversation
+ * (`CONVERSATION_IDLE_SECONDS` in packages/service/.../conversations.py).
+ * A saved one older than this is shown but not continued.
+ */
+export const CONVERSATION_IDLE_MS = 2 * 60 * 60 * 1000;
+
 /** What to keep of the state, or null when there is no answer to keep. */
 export function saveConversation(state: AskState): SavedConversation | null {
   const turns = state.turns.flatMap((turn) =>
@@ -215,12 +227,27 @@ export function saveConversation(state: AskState): SavedConversation | null {
     : null;
 }
 
-/** A stored conversation, validated; null when missing or unreadable. */
-export function readConversation(raw: string | null): SavedConversation | null {
+/**
+ * A stored conversation, validated; null when missing or unreadable. One
+ * whose newest answer is older than the service keeps an idle conversation
+ * comes back without its id, so the next question starts a new
+ * conversation rather than failing. (The answers' own times, not a save
+ * time, which every reload would renew.)
+ */
+export function readConversation(
+  raw: string | null,
+  now: number,
+): SavedConversation | null {
   if (raw === null) return null;
   try {
     const parsed = savedConversationSchema.safeParse(JSON.parse(raw));
-    return parsed.success && parsed.data.turns.length > 0 ? parsed.data : null;
+    if (!parsed.success || parsed.data.turns.length === 0) return null;
+    const lastAnswered = Math.max(
+      ...parsed.data.turns.map((turn) => Date.parse(turn.answer.asked_at)),
+    );
+    return !(now - lastAnswered <= CONVERSATION_IDLE_MS)
+      ? { ...parsed.data, conversationId: null }
+      : parsed.data;
   } catch {
     // Not JSON: stored by something else under our key. Start empty.
     return null;

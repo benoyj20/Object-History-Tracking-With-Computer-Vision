@@ -351,6 +351,7 @@ export function AskPanel({
     try {
       saved = readConversation(
         window.sessionStorage.getItem(conversationKey(sessionId)),
+        Date.now(),
       );
     } catch {
       return;
