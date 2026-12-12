@@ -542,8 +542,13 @@ function FadeView({
   return (
     <div className="flex flex-col gap-3">
       <div
-        className="relative w-full overflow-hidden rounded-[3px] border border-rule bg-sunken"
-        style={{ aspectRatio: photoAspect(before.image) }}
+        className="relative mx-auto w-full overflow-hidden rounded-[3px] border border-rule bg-sunken"
+        style={{
+          aspectRatio: photoAspect(before.image),
+          // No taller than 60% of the screen, so the slider below stays in
+          // view while the photos fade.
+          maxWidth: `calc(60dvh * ${photoAspect(before.image)})`,
+        }}
       >
         {beforeSrc !== null ? (
           // eslint-disable-next-line @next/next/no-img-element -- served by our own relay, already resized
