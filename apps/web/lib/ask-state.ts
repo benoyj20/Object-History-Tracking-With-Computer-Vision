@@ -40,6 +40,7 @@ export type AskAction =
   | { type: "submit"; question: string }
   | { type: "answered"; id: number; answer: AskResponse }
   | { type: "failed"; id: number; failure: AskFailure }
+  | { type: "retry" }
   | { type: "reset" };
 
 export function askReducer(state: AskState, action: AskAction): AskState {
@@ -88,6 +89,24 @@ export function askReducer(state: AskState, action: AskAction): AskState {
             ? { ...turn, status: "failed", failure: action.failure }
             : turn,
         ),
+      };
+    }
+    case "retry": {
+      // The failed question is asked again in its own place, not added
+      // below it, under a new id so a late reply to the failed attempt
+      // cannot land on the new one.
+      const question = retryQuestion(state);
+      if (question === null) return state;
+      const id = state.nextId;
+      return {
+        ...state,
+        turns: [
+          ...state.turns.slice(0, -1),
+          { id, question, status: "pending" },
+        ],
+        pendingId: id,
+        nextId: id + 1,
+        notice: null,
       };
     }
     case "reset":

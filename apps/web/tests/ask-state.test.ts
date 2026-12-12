@@ -53,6 +53,30 @@ test("a lost conversation starts over and says so", () => {
   assert.equal(retryQuestion(state), "Two?");
 });
 
+test("asking again replaces the failed turn instead of adding one", () => {
+  let state = askReducer(initialAskState, { type: "submit", question: "One?" });
+  state = askReducer(state, { type: "answered", id: 1, answer });
+  state = askReducer(state, { type: "submit", question: "Two?" });
+  state = askReducer(state, {
+    type: "failed",
+    id: 2,
+    failure: { kind: "unreachable", message: "No server." },
+  });
+  state = askReducer(state, { type: "retry" });
+  assert.deepEqual(
+    state.turns.map((turn) => [turn.question, turn.status]),
+    [
+      ["One?", "answered"],
+      ["Two?", "pending"],
+    ],
+  );
+  assert.equal(state.pendingId, 3);
+  // A late reply to the failed attempt does not land on the new one.
+  assert.equal(askReducer(state, { type: "answered", id: 2, answer }), state);
+  // Nothing to ask again while it is pending.
+  assert.equal(askReducer(state, { type: "retry" }), state);
+});
+
 test("each failure says what to do", () => {
   const unconfigured = problemSchema.parse(
     fixture("problem-assistant-unconfigured.json"),

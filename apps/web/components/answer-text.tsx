@@ -1,4 +1,5 @@
 import { parseAnswer, splitMentions, type TextRun } from "@/lib/answer-text";
+import { capitalise } from "@/lib/format";
 
 /*
  * Renders an assistant answer as text; see lib/answer-text.ts for the subset.
@@ -10,6 +11,8 @@ import { parseAnswer, splitMentions, type TextRun } from "@/lib/answer-text";
 interface Pointing {
   mentions: string[];
   onMention: (className: string) => void;
+  /** What a word's button opens, said on hover and to screen readers. */
+  mentionLabel: (className: string) => string;
 }
 
 function Text({ text, pointing }: { text: string; pointing: Pointing }) {
@@ -22,10 +25,13 @@ function Text({ text, pointing }: { text: string; pointing: Pointing }) {
         key={i}
         type="button"
         className="answer-mention"
+        title={capitalise(pointing.mentionLabel(piece.mention))}
         onClick={() => pointing.onMention(piece.mention ?? "")}
       >
         {piece.text}
-        <span className="sr-only"> (show in the photo)</span>
+        <span className="sr-only">
+          {` (${pointing.mentionLabel(piece.mention)})`}
+        </span>
       </button>
     ),
   );
@@ -49,12 +55,14 @@ export function AnswerText({
   text,
   mentions = [],
   onMention = () => {},
+  mentionLabel = () => "show in the photo",
 }: {
   text: string;
   mentions?: string[];
   onMention?: (className: string) => void;
+  mentionLabel?: (className: string) => string;
 }) {
-  const pointing = { mentions, onMention };
+  const pointing = { mentions, onMention, mentionLabel };
   return (
     <div className="flex flex-col gap-2 text-ink break-words">
       {parseAnswer(text).map((block, i) =>

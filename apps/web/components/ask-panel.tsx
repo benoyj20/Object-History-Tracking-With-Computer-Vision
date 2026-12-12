@@ -147,7 +147,8 @@ function TurnView({
 }: {
   turn: Turn;
   onJump: (session: string, at: string, className: string | null) => void;
-  onRetry: () => void;
+  /** Null where the question cannot be asked again (any turn but the last). */
+  onRetry: (() => void) | null;
 }) {
   const [pendingSince] = useState(() => Date.now());
   const photos = turn.answer
@@ -189,6 +190,15 @@ function TurnView({
             onMention={(name) => {
               const photo = pointers.get(name);
               if (photo) onJump(photo.session, photo.at, name);
+            }}
+            // Names the photo the word opens (the newest change or move of
+            // that class the lookups found), which may not be the photo a
+            // sentence is about, such as the latest one.
+            mentionLabel={(name) => {
+              const photo = pointers.get(name);
+              return photo
+                ? `show the photo at ${formatMoment(photo.at, true)}: ${photo.title}`
+                : "show in the photo";
             }}
           />
           {check ? (
@@ -281,7 +291,7 @@ function FailureView({
   onRetry,
 }: {
   failure: AskFailure;
-  onRetry: () => void;
+  onRetry: (() => void) | null;
 }) {
   const message = failureMessage(failure);
   return (
@@ -291,7 +301,7 @@ function FailureView({
     >
       <p className="font-medium text-ink">{message.title}</p>
       <p className="text-sm text-graphite break-words">{message.detail}</p>
-      {message.retry ? (
+      {message.retry && onRetry ? (
         <button
           type="button"
           onClick={onRetry}
@@ -341,11 +351,24 @@ export function AskPanel({
     const id = state.nextId;
     dispatch({ type: "submit", question: trimmed });
     setDraft("");
+    await send(id, trimmed);
+  }
+
+  /** Asks the failed last question again, in its own place. */
+  function askAgain() {
+    const question = retryQuestion(state);
+    if (question === null) return;
+    const id = state.nextId;
+    dispatch({ type: "retry" });
+    void send(id, question);
+  }
+
+  async function send(id: number, question: string) {
     const abort = new AbortController();
     controller.current = abort;
     try {
       const result = await sendQuestion(
-        trimmed,
+        question,
         state.conversationId,
         sessionId,
         abort.signal,
@@ -372,8 +395,6 @@ export function AskPanel({
       void ask(draft);
     }
   }
-
-  const retry = retryQuestion(state);
 
   return (
     <section
@@ -452,12 +473,12 @@ export function AskPanel({
                 </div>
               </div>
             ) : (
-              state.turns.map((turn) => (
+              state.turns.map((turn, at) => (
                 <TurnView
                   key={turn.id}
                   turn={turn}
                   onJump={onJump}
-                  onRetry={() => retry && void ask(retry)}
+                  onRetry={at === state.turns.length - 1 ? askAgain : null}
                 />
               ))
             )}
