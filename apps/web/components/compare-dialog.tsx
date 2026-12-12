@@ -242,6 +242,8 @@ function CompareBody({
   const [attempt, setAttempt] = useState(0);
   const [mode, setMode] = useState<"side" | "fade">("side");
   const [fadePercent, setFadePercent] = useState(50);
+  // Boxes can cover what changed; B toggles them here as on the main photo.
+  const [showBoxes, setShowBoxes] = useState(true);
   const [failedSrcs, setFailedSrcs] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -278,7 +280,21 @@ function CompareBody({
     setFailedSrcs((prev) => new Set(prev).add(src));
 
   return (
-    <div className="flex flex-col gap-5 p-4 sm:p-6">
+    <div
+      className="flex flex-col gap-5 p-4 sm:p-6"
+      onKeyDown={(event) => {
+        if (
+          (event.key === "b" || event.key === "B") &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          mode === "side"
+        ) {
+          event.preventDefault();
+          setShowBoxes((shown) => !shown);
+        }
+      }}
+    >
       <header className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           {focusClass !== null ? (
@@ -306,32 +322,49 @@ function CompareBody({
         </button>
       </header>
 
-      <div
-        role="group"
-        aria-label="Comparison view"
-        className="inline-flex w-fit flex-wrap gap-1 rounded-[3px] border border-rule bg-sunken p-1"
-      >
-        {(
-          [
-            ["side", "Side by side"],
-            ["fade", "Overlay / fade"],
-          ] as const
-        ).map(([value, label]) => (
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label="Comparison view"
+          className="inline-flex w-fit flex-wrap gap-1 rounded-[3px] border border-rule bg-sunken p-1"
+        >
+          {(
+            [
+              ["side", "Side by side"],
+              ["fade", "Overlay / fade"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={mode === value}
+              onClick={() => setMode(value)}
+              className={cn(
+                "inline-flex min-h-11 items-center rounded-[3px] px-4 text-sm font-medium",
+                mode === value
+                  ? "bg-ink text-stone"
+                  : "text-ink hover:bg-surface",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {/* The fade view never draws boxes, so the toggle is for side by side. */}
+        {mode === "side" ? (
           <button
-            key={value}
             type="button"
-            aria-pressed={mode === value}
-            onClick={() => setMode(value)}
-            className={cn(
-              "inline-flex min-h-11 items-center rounded-[3px] px-4 text-sm font-medium",
-              mode === value
-                ? "bg-ink text-stone"
-                : "text-ink hover:bg-surface",
-            )}
+            aria-pressed={showBoxes}
+            title="Show boxes (B)"
+            onClick={() => setShowBoxes((shown) => !shown)}
+            className={cn(pill, showBoxes && "border-ink bg-sunken")}
           >
-            {label}
+            Boxes
+            <kbd className="text-xs text-graphite" aria-hidden="true">
+              B
+            </kbd>
           </button>
-        ))}
+        ) : null}
       </div>
 
       <div aria-live="polite" className="text-sm text-graphite">
@@ -362,6 +395,7 @@ function CompareBody({
               <ComparePhoto
                 label={sideLabels.before}
                 snapshot={load.before}
+                showBoxes={showBoxes}
                 focusClass={focusClass}
                 failedSrcs={failedSrcs}
                 onFailed={markFailed}
@@ -369,6 +403,7 @@ function CompareBody({
               <ComparePhoto
                 label={sideLabels.after}
                 snapshot={load.after}
+                showBoxes={showBoxes}
                 focusClass={focusClass}
                 failedSrcs={failedSrcs}
                 onFailed={markFailed}
@@ -451,12 +486,14 @@ function OpenOriginal({ snapshot }: { snapshot: Snapshot }) {
 function ComparePhoto({
   label,
   snapshot,
+  showBoxes,
   focusClass,
   failedSrcs,
   onFailed,
 }: {
   label: string;
   snapshot: Snapshot;
+  showBoxes: boolean;
   focusClass: string | null;
   failedSrcs: ReadonlySet<string>;
   onFailed: (src: string) => void;
@@ -491,7 +528,9 @@ function ComparePhoto({
             {unavailableText(snapshot)} Its boxes are still listed below.
           </p>
         )}
-        <BoxOverlay objects={snapshot.objects} focusClass={focusClass} />
+        {showBoxes ? (
+          <BoxOverlay objects={snapshot.objects} focusClass={focusClass} />
+        ) : null}
       </div>
       <figcaption className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-col">
