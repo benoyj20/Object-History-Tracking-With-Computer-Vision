@@ -149,6 +149,11 @@ test("a session is found by its date written in other common ways", () => {
     "october 24",
     "10/24",
     "Oct 24",
+    "10/24/2026",
+    "10/24/26",
+    "2026/10/24",
+    "Oct 24, 2026",
+    "October 24 2026",
   ])
     assert.deepEqual(days(query), ["Oct 24"], query);
   assert.deepEqual(days("2026-09-04"), ["Sep 4 "]);

@@ -135,8 +135,9 @@ const MONTH_NAMES = [
 
 /**
  * Dates typed the way they are written elsewhere ("2026-10-24", as in the
- * address and the CSV; "10/24"; "October 24") rewritten the way the menu
- * shows them ("oct 24"), so they find the same sessions.
+ * address and the CSV; "10/24", "10/24/2026", "2026/10/24"; "October 24",
+ * "Oct 24, 2026") rewritten the way the menu shows them ("oct 24"), so they
+ * find the same sessions. The menu shows no year, so a typed one is dropped.
  */
 function datesAsShown(query: string): string {
   const monthDay = (month: number, day: number, whole: string) =>
@@ -145,17 +146,26 @@ function datesAsShown(query: string): string {
       : whole;
   return query
     .toLowerCase()
-    .replace(/\b\d{4}-(\d{1,2})-(\d{1,2})\b/g, (whole, m: string, d: string) =>
-      monthDay(Number(m), Number(d), whole),
+    .replace(
+      /\b\d{4}[-/](\d{1,2})[-/](\d{1,2})\b/g,
+      (whole, m: string, d: string) => monthDay(Number(m), Number(d), whole),
     )
-    .replace(/\b(\d{1,2})\/(\d{1,2})\b/g, (whole, m: string, d: string) =>
-      monthDay(Number(m), Number(d), whole),
+    .replace(
+      /\b(\d{1,2})\/(\d{1,2})(?:\/(?:\d{4}|\d{2}))?\b/g,
+      (whole, m: string, d: string) => monthDay(Number(m), Number(d), whole),
     )
     .replace(/\b[a-z]+\b/g, (word) => {
       const month = MONTH_NAMES.indexOf(word);
       if (month >= 0) return MONTH_ABBREVIATIONS[month];
       return word === "sept" ? "sep" : word;
-    });
+    })
+    .replace(
+      new RegExp(
+        `\\b(${MONTH_ABBREVIATIONS.join("|")}) (\\d{1,2}),? \\d{4}\\b`,
+        "g",
+      ),
+      "$1 $2",
+    );
 }
 
 type Findable = { name: string | null; day: string; time: string };
