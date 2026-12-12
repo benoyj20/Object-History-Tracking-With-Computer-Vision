@@ -159,8 +159,10 @@ The console's address names the view, so it can be bookmarked or opened again la
 `/app?session=<id>&photo=<id>&tab=moves&class=cup` opens that session and photo with the Moves
 tab filtered to cups (`tab` is one of `photo`, `changes`, `moves`, `compare`, `detector`,
 `where`; Ask is the default). In the Compare tab, `from` and `to` name its two photos by number
-(`&tab=compare&from=3&to=60`; without `to` it follows the photo shown). Stepping to another
-session keeps the tab and class. Back and Forward return to each view as it was left.
+(`&tab=compare&from=3&to=60`; without `to` it follows the photo shown), and `&stage=3d` shows
+the 3D counter instead of the photo. Stepping to another session keeps the tab, class and 3D
+view. Back and Forward return to each view as it was left. Answers from the assistant stay
+with their session in the browser tab until **New conversation**.
 
 ### Add a session from a phone video
 
