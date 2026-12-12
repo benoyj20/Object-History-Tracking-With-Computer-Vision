@@ -32,7 +32,10 @@ export interface Pickup {
   setDown: CountChange;
 }
 
-/** Each class's removals paired, item by item, with its next additions. */
+/**
+ * Each class's removals paired, item by item, with its next additions,
+ * in the order they were taken away.
+ */
 export function pickups(changes: readonly CountChange[]): Pickup[] {
   const open = new Map<string, { change: CountChange; left: number }[]>();
   const paired: Pickup[] = [];
@@ -68,10 +71,12 @@ export function pickups(changes: readonly CountChange[]): Pickup[] {
       }
     }
   }
+  // In the order things were taken away, as the list's time column reads
+  // (it starts at the taking away); ties by when one was put down.
+  const at = (change: CountChange) =>
+    Date.parse(change.happened_by.captured_at);
   return paired.sort(
-    (a, b) =>
-      Date.parse(a.setDown.happened_by.captured_at) -
-      Date.parse(b.setDown.happened_by.captured_at),
+    (a, b) => at(a.lifted) - at(b.lifted) || at(a.setDown) - at(b.setDown),
   );
 }
 

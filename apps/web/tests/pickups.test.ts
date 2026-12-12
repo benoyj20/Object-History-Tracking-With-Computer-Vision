@@ -163,3 +163,17 @@ test("when the boxes do not say which cup left, no spot is given", () => {
   assert.equal(spots.from, null);
   assert.equal(spots.sameSpot, null);
 });
+
+test("pairs are listed in the order things were taken away", () => {
+  // The knife goes first but comes back last.
+  const pairs = pickups([
+    change("knife", "removed", 1, 0, 1),
+    change("spoon", "removed", 1, 0, 2),
+    change("spoon", "added", 0, 1, 3),
+    change("knife", "added", 0, 1, 5),
+  ]);
+  assert.deepEqual(
+    pairs.map((pair) => pair.className),
+    ["knife", "spoon"],
+  );
+});
