@@ -441,6 +441,7 @@ function HeatmapView({
           <MoveKey
             key={shown}
             paths={traced.paths}
+            onMap={showMoves}
             index={index}
             onSelect={onSelect}
             onHover={setHovered}
@@ -526,11 +527,14 @@ const MOVE_KEY_SHOWN = 8;
 /** The numbered arrows in words: when each move happened and where it went. */
 function MoveKey({
   paths,
+  onMap,
   index,
   onSelect,
   onHover,
 }: {
   paths: FramedMove[];
+  /** Whether the map draws the moves (numbered), or they are off. */
+  onMap: boolean;
   index: number | undefined;
   onSelect: ((index: number) => void) | undefined;
   /** The move under the pointer or focus, to pick out on the map. */
@@ -559,11 +563,14 @@ function MoveKey({
   const sharedDay = days.size === 1 ? [...days][0] : null;
   return (
     <div className="flex flex-col gap-1">
-      {sharedDay ? (
-        <p className="text-graphite">
-          Each happened between the two times shown, {sharedDay}:
-        </p>
-      ) : null}
+      {/* The map's numbers are these moves, not photos: said here, where
+          the list starts. */}
+      <p className="text-graphite">
+        {onMap ? "The numbers on the map are these moves" : "The moves"}
+        {sharedDay
+          ? `; each happened between the two times shown, ${sharedDay}:`
+          : ":"}
+      </p>
       <ol className="flex flex-col gap-1 text-graphite">
         {shown.map(({ path, order }) => {
           const arrived = path.move.after.photo_index;
