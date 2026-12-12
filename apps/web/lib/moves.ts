@@ -262,6 +262,34 @@ export function regionOf(box: Box): string {
     : `${down} ${across}`;
 }
 
+/**
+ * Room a tag needs beside a box, as a share of the photo's height: about
+ * 36 px of tag and gap on a phone stage some 200 px tall.
+ */
+const TAG_ROOM = 0.2;
+
+/**
+ * Where a box's "moved" tag goes so the photo does not cut it off: above the
+ * box when there is room, else below, else inside its top. It grows toward
+ * the wider side of the photo (from the box's right edge when the box's
+ * centre is in the right half), so a tag up to half the photo's width never
+ * runs off it, even on a narrow portrait photo.
+ */
+export function tagPlacement(box: Box): {
+  vertical: "above" | "below" | "inside";
+  alignRight: boolean;
+} {
+  return {
+    vertical:
+      box.top >= TAG_ROOM
+        ? "above"
+        : box.bottom <= 1 - TAG_ROOM
+          ? "below"
+          : "inside",
+    alignRight: (box.left + box.right) / 2 > 0.5,
+  };
+}
+
 /** "back right → front left" style path in words, each end in its own photo. */
 export function movePath(move: Move): string {
   const from = regionOf(move.before.position);

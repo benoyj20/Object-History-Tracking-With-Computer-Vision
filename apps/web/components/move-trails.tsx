@@ -12,10 +12,12 @@ import {
   moveTrailsUrl,
   regionOf,
   standingPoint,
+  tagPlacement,
   trailOnCounter,
   type Move,
   type MoveTrail,
 } from "@/lib/moves";
+import { cn } from "@/lib/utils";
 
 /*
  * Where the objects that moved into this photo came from, drawn over it: a
@@ -181,6 +183,7 @@ export function MoveTrailsOverlay({
       </svg>
       {arrived.map((move, index) => {
         const { left, top, right, bottom } = move.after.position;
+        const place = tagPlacement(move.after.position);
         return (
           <div
             key={`moved-${move.class_name}-${move.after.box}-${index}`}
@@ -195,7 +198,22 @@ export function MoveTrailsOverlay({
             }}
           >
             <span
-              className="move-mark-tag console-label absolute bottom-full left-0 mb-4 origin-bottom-left whitespace-nowrap"
+              className={cn(
+                "move-mark-tag console-label absolute whitespace-nowrap",
+                {
+                  above: "bottom-full mb-4",
+                  below: "top-full mt-4",
+                  inside: "top-1",
+                }[place.vertical],
+                // Whole class names, so Tailwind finds them in the source.
+                place.vertical === "above"
+                  ? place.alignRight
+                    ? "right-0 origin-bottom-right"
+                    : "left-0 origin-bottom-left"
+                  : place.alignRight
+                    ? "right-0 origin-top-right"
+                    : "left-0 origin-top-left",
+              )}
               style={{ scale: badgeScale }}
             >
               ↝ {move.class_name} moved

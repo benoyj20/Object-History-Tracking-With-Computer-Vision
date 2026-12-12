@@ -15,6 +15,7 @@ import {
   regionOf,
   sessionMovesSchema,
   standingPoint,
+  tagPlacement,
   trailOnCounter,
   type Move,
 } from "../lib/moves";
@@ -256,4 +257,27 @@ test("trailOnCounter draws only a lined-up old spot inside the view", () => {
     ),
     null,
   );
+});
+
+test("a moved tag stays inside the photo", () => {
+  const box = (left: number, top: number, right: number, bottom: number) => ({
+    left,
+    top,
+    right,
+    bottom,
+  });
+  // Room above: the tag sits over the box, from its left edge.
+  assert.deepEqual(tagPlacement(box(0.1, 0.5, 0.2, 0.7)), {
+    vertical: "above",
+    alignRight: false,
+  });
+  // Near the top: below the box instead.
+  assert.deepEqual(tagPlacement(box(0.1, 0.05, 0.2, 0.3)).vertical, "below");
+  // Near the top and the bottom: inside the box.
+  assert.deepEqual(tagPlacement(box(0.1, 0.02, 0.2, 0.95)).vertical, "inside");
+  // In the right half: from the box's right edge, growing left, so it does
+  // not run off a narrow portrait photo.
+  assert.equal(tagPlacement(box(0.8, 0.5, 0.95, 0.7)).alignRight, true);
+  assert.equal(tagPlacement(box(0.55, 0.5, 0.7, 0.7)).alignRight, true);
+  assert.equal(tagPlacement(box(0.3, 0.5, 0.6, 0.7)).alignRight, false);
 });
