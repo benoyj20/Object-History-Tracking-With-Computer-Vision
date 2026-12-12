@@ -102,14 +102,23 @@ export function CounterWorkbench({
   const changeIdx = useMemo(() => changeIndexes(lanes), [lanes]);
   const log = useMemo(() => changeLog(lanes, photos), [lanes, photos]);
   const recordedMoves = moves?.status === "recorded" ? moves.moves : null;
-  // The Moves tab's class filter, kept with its session so another session
-  // starts unfiltered; null shows every class.
+  // The class chosen in Moves (its filter) or Where (its map), shared so the
+  // two tabs follow the same thing. Kept with its session so another session
+  // starts unfiltered; null shows every class in Moves and the commonest in
+  // Where.
   const [moveFilter, setMoveFilter] = useState<{
     sessionId: string;
     className: string;
   } | null>(null);
   const moveClass =
     moveFilter?.sessionId === sessionId ? moveFilter.className : null;
+  // Moves filters by the choice only when that class moved: a class picked in
+  // Where that never moved leaves Moves showing every move.
+  const movedClass =
+    moveClass !== null &&
+    recordedMoves?.some((move) => move.class_name === moveClass)
+      ? moveClass
+      : null;
   const chooseMoveClass = useCallback(
     (className: string | null) =>
       setMoveFilter(className === null ? null : { sessionId, className }),
@@ -135,14 +144,9 @@ export function CounterWorkbench({
   // The box the "In photo" list points at, drawn highlighted on the photo.
   const [highlight, setHighlight] = useState<number | null>(null);
   const [tab, setTab] = useState<PanelTab>(initialTab ?? "ask");
-  // While the Moves tab shows one class, stepping by move follows that class;
-  // elsewhere the filter is out of sight, so stepping covers every move.
-  const steppedClass =
-    tab === "moves" &&
-    moveClass !== null &&
-    recordedMoves?.some((move) => move.class_name === moveClass)
-      ? moveClass
-      : null;
+  // While Moves or Where shows a chosen class, stepping by move follows that
+  // class; elsewhere the choice is out of sight, so stepping covers every move.
+  const steppedClass = tab === "moves" || tab === "where" ? movedClass : null;
   const moveIdx = useMemo(
     () =>
       recordedMoves
@@ -474,7 +478,7 @@ export function CounterWorkbench({
               photos={photos}
               index={index}
               onSelect={selectFromPanel}
-              only={moveClass}
+              only={movedClass}
               onOnlyChange={chooseMoveClass}
             />
           ),
@@ -506,6 +510,8 @@ export function CounterWorkbench({
               moves={moves}
               index={index}
               onSelect={selectFromPanel}
+              picked={moveClass}
+              onPick={chooseMoveClass}
             />
           ),
         }}

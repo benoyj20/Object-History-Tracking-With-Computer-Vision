@@ -73,6 +73,12 @@ export interface PlacementHeatmapProps {
   index?: number;
   /** Opens a session photo by index; without it the move list is text. */
   onSelect?: (index: number) => void;
+  /**
+   * The class to map, when the parent shares the choice with other views;
+   * null maps the commonest. Without `onPick` the map keeps its own choice.
+   */
+  picked?: string | null;
+  onPick?: (className: string) => void;
   className?: string;
 }
 
@@ -84,6 +90,8 @@ export function PlacementHeatmap({
   moves = null,
   index,
   onSelect,
+  picked: sharedPick = null,
+  onPick,
   className,
 }: PlacementHeatmapProps) {
   // On by default: without it, a camera that moved between photos smears
@@ -92,7 +100,9 @@ export function PlacementHeatmap({
   const [results, setResults] = useState<ReadonlyMap<string, Loaded>>(
     () => new Map(),
   );
-  const [picked, setPicked] = useState<string | null>(null);
+  const [ownPick, setOwnPick] = useState<string | null>(null);
+  const picked = onPick ? sharedPick : ownPick;
+  const pick = onPick ?? setOwnPick;
   const [imageFailed, setImageFailed] = useState(false);
   const ids = useId();
   const alignBox = useRef<HTMLInputElement>(null);
@@ -193,7 +203,7 @@ export function PlacementHeatmap({
             mode={mode}
             moves={moves}
             picked={picked}
-            onPick={setPicked}
+            onPick={pick}
             index={index}
             onSelect={onSelect}
             onAlign={() => {
