@@ -19,6 +19,8 @@ import { sessionSnapshotCache } from "@/lib/snapshot-cache";
 import {
   arrivalMs,
   planeTransform,
+  turnLabel,
+  turnText,
   wallOpacity,
   type Point2,
 } from "@/lib/stage-3d";
@@ -1313,11 +1315,7 @@ export function Counter3D({
           aria-valuemin={0}
           aria-valuemax={359}
           aria-valuenow={shown}
-          aria-valuetext={
-            shown === 0
-              ? "From the front, as the photo was taken"
-              : `Turned ${shown} degrees from the photo's view`
-          }
+          aria-valuetext={turnText(shown)}
           className={`counter-3d absolute inset-0 touch-pan-y select-none ${
             hovered?.target.kind === "gone"
               ? "cursor-pointer"
@@ -1385,7 +1383,7 @@ export function Counter3D({
             aria-hidden="true"
             className="console-label stage-3d-label pointer-events-none absolute top-2 left-3 tabular"
           >
-            3D · {shown === 0 ? "photo's view" : `${shown}°`}
+            3D · {turnLabel(shown)}
           </p>
           {replayOn ? (
             <p
@@ -1559,11 +1557,10 @@ export function Counter3D({
         ) : null}
       </div>
       <figcaption className="text-xs text-graphite">
-        Rendered models on an illustrated counter, not the photo: choose
-        Detections to see the photo itself.
+        Models on a drawn counter, not the photo (Detections shows the photo).
         {replayOn
           ? " Replay: the first photo's detections, then each confirmed change in order, placed by the boxes of its two photos (ringed: put down; amber: taken away), so places are approximate; a change the boxes cannot place is told, not drawn."
-          : ` Each object stands where its box sits in the photo, so places are approximate and turns are not known${
+          : ` Each stands where its box is in the photo: places are approximate, and which way it faces is not known${
               ghosts > 0
                 ? `; the ${ghosts === 1 ? "cyan hologram is a detection" : `${ghosts} cyan holograms are detections`} under ${Math.round(GHOST_BELOW_CONFIDENCE * 100)}%`
                 : ""
@@ -1573,9 +1570,9 @@ export function Counter3D({
                 : ""
             }${
               trails.length > 0
-                ? ` A dashed ring is where a moved object stood in the photo before; the arc runs to where it is now.`
+                ? ` A dashed ring is where a moved object stood before; the arc runs to where it is now.`
                 : ""
-            } Point at an object to name it; numbers match the list. Drag, or use the slider, to turn the counter.`}
+            } Point at an object to name it (its number is the In photo tab's). Drag, or use the Turn buttons, to turn the counter.`}
       </figcaption>
     </figure>
   );

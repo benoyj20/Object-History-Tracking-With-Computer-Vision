@@ -85,3 +85,28 @@ export function arrivalMs(count: number): number {
     ARRIVAL.solidifyMs
   );
 }
+
+/** The view's 0-359 degrees as a turn either way: 315 is 45 to the left. */
+function signedTurn(degrees: number): number {
+  const turned = ((Math.round(degrees) % 360) + 360) % 360;
+  return turned > 180 ? turned - 360 : turned;
+}
+
+/**
+ * The 3D view's turn in words, the way it was turned: the view keeps 0-359
+ * degrees, so one press of Turn left is 315, said as "45° left".
+ */
+export function turnText(degrees: number): string {
+  const turn = signedTurn(degrees);
+  if (turn === 0) return "From the front, as the photo was taken";
+  if (turn === 180) return "Turned 180°, looking from the back";
+  return `Turned ${Math.abs(turn)}° ${turn > 0 ? "right" : "left"} of the photo's view`;
+}
+
+/** The same, short, for the view's label: "45° left". */
+export function turnLabel(degrees: number): string {
+  const turn = signedTurn(degrees);
+  if (turn === 0) return "photo's view";
+  if (turn === 180) return "180°";
+  return `${Math.abs(turn)}° ${turn > 0 ? "right" : "left"}`;
+}
