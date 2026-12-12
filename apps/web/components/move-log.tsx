@@ -400,7 +400,8 @@ function CompareMoveStep({
         .join("; ")}`}
       focusClass={classes.size === 1 ? step.moves[0].class_name : null}
       triggerLabel="Compare"
-      triggerDescription={`the photos before and after: ${title}`}
+      // Photo numbers tell apart buttons whose titles repeat ("Cup moved").
+      triggerDescription={`the photos before and after: ${title} (photos ${step.beforeIndex + 1} and ${step.afterIndex + 1})`}
       showAfterLabel="Show the after photo"
       onShowAfter={onShowAfter}
     />

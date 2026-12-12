@@ -76,7 +76,12 @@ export function CompareChange({
       }
       focusClass={change.class_name}
       triggerLabel="Compare"
-      triggerDescription={`the photos before and after: ${entry.title}`}
+      // Photo numbers tell apart buttons whose titles repeat.
+      triggerDescription={`the photos before and after: ${entry.title}${
+        entry.change.afterIndex === null
+          ? ""
+          : ` (photos ${entry.change.afterIndex + 1} and ${entry.change.byIndex + 1})`
+      }`}
       showAfterLabel="Show the after photo"
       onShowAfter={onShowAfter}
     />

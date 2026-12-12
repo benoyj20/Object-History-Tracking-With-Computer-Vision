@@ -104,6 +104,9 @@ export function PickupLog({
           const end = pair.setDown.happened_by.captured_at;
           const where = verdict(spots);
           const fromPhoto = pair.lifted.happened_after;
+          const fromIndex = fromPhoto
+            ? (photoIndex.get(fromPhoto.photo_id) ?? null)
+            : null;
           const title = `${capitalise(pair.className)} taken away, later one put down`;
           return (
             <li
@@ -201,7 +204,11 @@ export function PickupLog({
                         after: "After one was put down",
                       }}
                       triggerLabel="Compare"
-                      triggerDescription={`the photos before and after: ${title}`}
+                      triggerDescription={`the photos before and after: ${title}${
+                        fromIndex === null
+                          ? ""
+                          : ` (photos ${fromIndex + 1} and ${setDownIndex + 1})`
+                      }`}
                       showAfterLabel="Show the after photo"
                       onShowAfter={() => onSelect(setDownIndex)}
                     />
