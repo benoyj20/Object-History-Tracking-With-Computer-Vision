@@ -446,18 +446,33 @@ export function layoutTags(
 /** "back right → front left" style path in words, each end in its own photo. */
 export function movePath(move: Move): string {
   const to = regionLabel(regionOf(move.after.position));
+  const from = regionLabel(regionOf(move.before.position));
+  if (from !== to) return `${from} → ${to}`;
   return isShiftWithinPlace(move)
     ? `shifted within the ${to}`
-    : `${regionLabel(regionOf(move.before.position))} → ${to}`;
+    : `moved within the ${to}`;
 }
 
 /**
- * Whether both ends of a move fall in the same third of the photo across
- * and down. Such a shift, a little over the threshold, may be the detector's
- * box wobbling rather than the object moving; the Moves tab counts them.
+ * At or above this share of the photo's long side (one region's size), a
+ * move is not called a shift even when both ends name the same region: the
+ * region is the box's centre in each photo's own frame, while the distance
+ * is between standing points after lining the photos up, so a box that
+ * grew, or a camera that moved, can keep the name over a long move.
+ */
+const SHIFT_BELOW_LONG_SIDES = 1 / 3;
+
+/**
+ * Whether a move is a short shift with both ends in the same third of the
+ * photo across and down. Such a shift, a little over the threshold, may be
+ * the detector's box wobbling rather than the object moving; the Moves tab
+ * counts them.
  */
 export function isShiftWithinPlace(move: Move): boolean {
-  return regionOf(move.before.position) === regionOf(move.after.position);
+  return (
+    move.distance_long_sides < SHIFT_BELOW_LONG_SIDES &&
+    regionOf(move.before.position) === regionOf(move.after.position)
+  );
 }
 
 /**

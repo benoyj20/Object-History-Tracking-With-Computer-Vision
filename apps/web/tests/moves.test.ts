@@ -163,6 +163,7 @@ test("the demo glass goes from the top right to the middle left", () => {
   const sameRegion = moved("cup", 1, 2, {
     before: { ...glass.after },
     after: { ...glass.after },
+    distance_long_sides: 0.1,
   });
   assert.equal(movePath(sameRegion), "shifted within the middle left");
   assert.equal(isShiftWithinPlace(sameRegion), true);
@@ -172,9 +173,14 @@ test("the demo glass goes from the top right to the middle left", () => {
   const inCentre = moved("cup", 1, 2, {
     before: { ...glass.after, position: centre },
     after: { ...glass.after, position: centre },
+    distance_long_sides: 0.1,
   });
   assert.equal(regionOf(centre), "middle centre");
   assert.equal(movePath(inCentre), "shifted within the centre");
+  // A long move that keeps the region's name is not called a shift.
+  const long = { ...inCentre, distance_long_sides: 0.4 };
+  assert.equal(movePath(long), "moved within the centre");
+  assert.equal(isShiftWithinPlace(long), false);
 });
 
 test("a move's share of the photo never reads as zero", () => {
