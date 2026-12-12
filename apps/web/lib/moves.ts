@@ -532,9 +532,9 @@ export function arcPath(
 }
 
 /**
- * The moves into this photo in words, for the caption under the photo. The
- * photo they came from and the unit of distance are said once, not per
- * object. On the 3D counter, pass the photo's boxes as `counter`: a trail it
+ * The moves into this photo in words, for the caption under the photo, each
+ * naming its box by the number its badge shows. The photo they came from and
+ * the unit of distance are said once, not per object. On the 3D counter, pass the photo's boxes as `counter`: a trail it
  * cannot draw there (`trailOnCounter`) is then said to be not drawn.
  */
 export function moveCaption(
@@ -555,7 +555,9 @@ export function moveCaption(
     const share = moveShare(move.distance_long_sides);
     const distance = i === 0 ? `${share} of the photo’s long side away` : share;
     const source = oneSource ? "" : ` of photo ${move.before.photo_index + 1}`;
-    const base = `the ${move.class_name} from the ${from}${source} (${distance})`;
+    // The box's number, as its badge and the In photo list show it, says
+    // which box each part is about when a class moved more than once.
+    const base = `the ${move.class_name} in box ${move.after.box + 1}, from the ${from}${source} (${distance})`;
     if (!ready) return base;
     if (trail?.from_box) {
       if (counter === null || trailOnCounter(trail, counter) !== null)

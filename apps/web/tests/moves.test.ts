@@ -498,7 +498,7 @@ test("the move caption names the source photo and the unit once", () => {
   assert.equal(text.match(/long side/g)?.length, 1);
   assert.match(
     text,
-    /the cup from the .+ \(16% of the photo’s long side away\); the spoon from the .+ \(33%\)\.$/,
+    /the cup in box \d+, from the .+ \(16% of the photo’s long side away\); the spoon in box \d+, from the .+ \(33%\)\.$/,
   );
   assert.equal(moveCaption([], [], true), null);
 });
@@ -507,8 +507,8 @@ test("the move caption names each source photo when they differ", () => {
   const text =
     moveCaption([moved("cup", 2, 4), moved("fork", 3, 4)], [], false) ?? "";
   assert.match(text, /^Moved here between /);
-  assert.match(text, /the cup from the .+ of photo 3 \(/);
-  assert.match(text, /the fork from the .+ of photo 4 \(/);
+  assert.match(text, /the cup in box \d+, from the .+ of photo 3 \(/);
+  assert.match(text, /the fork in box \d+, from the .+ of photo 4 \(/);
 });
 
 test("the move caption says why a trail is not drawn", () => {
@@ -565,4 +565,10 @@ test("the mark may cover a badge before a tag is left out", () => {
   );
   assert.equal(spot.hidden, false);
   assert.equal(spot.markOnly, true);
+});
+
+test("the move caption names each box by its badge number", () => {
+  const cup = moved("cup", 3, 4);
+  const text = moveCaption([cup], [], false) ?? "";
+  assert.ok(text.includes(`the cup in box ${cup.after.box + 1}, from the `));
 });
