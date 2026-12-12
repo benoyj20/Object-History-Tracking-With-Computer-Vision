@@ -113,6 +113,11 @@ export function formatInterval(after: string | null, by: string): string {
   return `between ${formatMoment(after, true)} and ${formatMoment(by, true)}`;
 }
 
+/** The text with its first letter in upper case ("between …" → "Between …"). */
+export function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function plural(
   count: number,
   singular: string,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
-import { formatClock, photoValueText } from "@/lib/format";
+import { capitalise, formatClock, photoValueText } from "@/lib/format";
 import type { PhotoRef } from "@/lib/schemas";
 import { nextChange, previousChange } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
@@ -59,7 +59,7 @@ export function PhotoScrubber({
   const previousMove = previousChange(moveIndexes, index);
   const moveKind = moveClass === null ? "move" : `${moveClass} move`;
   // Shown on the buttons, so a class filter from the Moves tab is visible here.
-  const moveLabel = moveKind.replace(/^./, (c) => c.toUpperCase());
+  const moveLabel = capitalise(moveKind);
   const nextMove = nextChange(moveIndexes, index);
   const fraction = last === 0 ? 0 : index / last;
 

@@ -15,7 +15,12 @@ import {
   type ChangeConfidenceEntry,
 } from "@/lib/change-confidence";
 import type { LogEntry } from "@/lib/change-log";
-import { dayAndZone, formatClock, formatInterval } from "@/lib/format";
+import {
+  capitalise,
+  dayAndZone,
+  formatClock,
+  formatInterval,
+} from "@/lib/format";
 import { photoUrl } from "@/lib/params";
 import type { PhotoRef } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
@@ -272,10 +277,7 @@ export function ChangeLog({
                       </span>
                       <span className="text-sm text-graphite">
                         <span className="sr-only">
-                          {formatInterval(after, by).replace(/^./, (c) =>
-                            c.toUpperCase(),
-                          )}
-                          .{" "}
+                          {capitalise(formatInterval(after, by))}.{" "}
                         </span>
                         <span aria-hidden="true">
                           {dayAndZone(after, by)} ·{" "}

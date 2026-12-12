@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { capitalise } from "./format";
 import { photoRefSchema, type CountChange } from "./schemas";
 
 /*
@@ -127,12 +128,8 @@ export function detectorErrorLabel(entry: ChangeConfidenceEntry): string {
  * detector error also gets `detectorErrorLabel`, shown beside this.
  */
 export function confidencePhrase(entry: ChangeConfidenceEntry): string {
-  const percent = capitalize(percentText(entry.probability_real));
+  const percent = capitalise(percentText(entry.probability_real));
   return isLikelyDetectorError(entry)
     ? `${percent} chance it really happened (estimate)`
     : `${percent} sure it really happened (estimate)`;
-}
-
-function capitalize(text: string): string {
-  return text.replace(/^./, (c) => c.toUpperCase());
 }

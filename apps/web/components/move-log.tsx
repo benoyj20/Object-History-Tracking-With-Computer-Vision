@@ -9,7 +9,7 @@ import { JumpToCurrent } from "@/components/jump-to-current";
 import { DisclosureMark } from "@/components/marks";
 import { PanelHeading } from "@/components/panel-heading";
 import { PickupLog } from "@/components/pickup-log";
-import { dayAndZone, formatInterval, plural } from "@/lib/format";
+import { capitalise, dayAndZone, formatInterval, plural } from "@/lib/format";
 import {
   movePath,
   moveShare,
@@ -57,10 +57,6 @@ function stepTitle(moves: Move[]): string {
   if (moves.length === 1) return `${capitalise(moves[0].class_name)} moved`;
   const names = [...new Set(moves.map((m) => m.class_name))];
   return `${moves.length} objects moved: ${names.join(", ")}`;
-}
-
-function capitalise(text: string): string {
-  return text.replace(/^./, (c) => c.toUpperCase());
 }
 
 export function MoveLog({

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  capitalise,
   classPlural,
   countOf,
   formatClock,
@@ -94,4 +95,14 @@ test("an interval's day and zone names both zones across a clock change", () => 
     dayAndZone("2026-10-31T23:50:00-04:00", "2026-11-01T01:10:00-05:00"),
     `Oct${NBSP}31 (UTC−4) – Nov${NBSP}1 (UTC−5)`,
   );
+});
+
+test("capitalise raises only the first letter", () => {
+  assert.equal(
+    capitalise("between 2:10 and 2:25 pm"),
+    "Between 2:10 and 2:25 pm",
+  );
+  assert.equal(capitalise("Cup"), "Cup");
+  assert.equal(capitalise("é"), "É");
+  assert.equal(capitalise(""), "");
 });

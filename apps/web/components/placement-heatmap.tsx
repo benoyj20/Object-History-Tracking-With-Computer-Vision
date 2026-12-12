@@ -20,6 +20,7 @@ import {
   type DensityMode,
 } from "@/lib/heatmap";
 import {
+  capitalise,
   classPlural,
   dayAndZone,
   formatClock,
@@ -639,7 +640,7 @@ function MovesNote({
         No {className} move was recorded between photos that could be lined up.
       </p>
     );
-  const moved = `${classPlural(className).replace(/^./, (c) => c.toUpperCase())} moved ${count === 1 ? "once" : `${count} times`}.`;
+  const moved = `${capitalise(classPlural(className))} moved ${count === 1 ? "once" : `${count} times`}.`;
   if (traced === null)
     return (
       <p>
@@ -727,9 +728,7 @@ function MoveKey({
               <span className="min-w-0 break-words">
                 {sharedDay
                   ? `${formatClock(ends(path)[0], true)} – ${formatClock(ends(path)[1], true)}`
-                  : formatInterval(...ends(path)).replace(/^./, (c) =>
-                      c.toUpperCase(),
-                    )}{" "}
+                  : capitalise(formatInterval(...ends(path)))}{" "}
                 (photo {path.move.before.photo_index + 1} →{" "}
                 {path.move.after.photo_index + 1}): {movePath(path.move)}
               </span>

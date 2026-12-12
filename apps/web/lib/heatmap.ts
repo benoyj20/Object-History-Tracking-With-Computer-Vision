@@ -1,5 +1,5 @@
 import { photoList } from "./count-strip";
-import { classPlural, regionLabel } from "./format";
+import { capitalise, classPlural, regionLabel } from "./format";
 import { standingPoint, type Move } from "./moves";
 import type { SessionBoxes } from "./session-boxes";
 
@@ -482,17 +482,13 @@ function listText(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-function capitalised(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 /**
  * "Cups were mostly at middle left (9 of 10 photos) and top centre (3 photos)."
  * A photo with two cups in one region counts once for it, so the photo counts
  * can add up to more than the photos considered.
  */
 export function describePlacement(summary: PlacementSummary): string {
-  const name = capitalised(classPlural(summary.className));
+  const name = capitalise(classPlural(summary.className));
   const total = summary.photosConsidered;
   if (total === 0)
     return `No photos to place ${classPlural(summary.className)} in.`;

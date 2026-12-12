@@ -6,7 +6,7 @@ import { ClassGlyph } from "@/components/class-glyph";
 import { ComparePhotosDialog } from "@/components/compare-dialog";
 import { OutlinedThumb } from "@/components/outlined-thumb";
 import { PanelSubheading } from "@/components/panel-heading";
-import { formatInterval } from "@/lib/format";
+import { capitalise, formatInterval } from "@/lib/format";
 import { pickups, pickupSpots, type PickupSpots } from "@/lib/pickups";
 import type { CountChange, PhotoRef } from "@/lib/schemas";
 import { sessionBoxesSchema, sessionBoxesUrl } from "@/lib/session-boxes";
@@ -30,10 +30,6 @@ type Boxes =
 function verdict(spots: PickupSpots | null): string | null {
   if (!spots || spots.sameSpot === null) return null;
   return spots.sameSpot ? "at the same spot" : "at another spot";
-}
-
-function capitalise(text: string): string {
-  return text.replace(/^./, (c) => c.toUpperCase());
 }
 
 export function PickupLog({

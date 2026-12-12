@@ -12,7 +12,12 @@ import {
   loadSnapshot,
   photoAspect,
 } from "@/lib/compare";
-import { classPlural, formatClock, formatInterval } from "@/lib/format";
+import {
+  capitalise,
+  classPlural,
+  formatClock,
+  formatInterval,
+} from "@/lib/format";
 import { photoUrl } from "@/lib/params";
 import type { PhotoRef, Snapshot } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
@@ -65,7 +70,7 @@ export function CompareChange({
       before={before}
       after={entry.after}
       title={entry.title}
-      when={interval.replace(/^./, (c) => c.toUpperCase())}
+      when={capitalise(interval)}
       detail={
         <>
           {" · confirmed "}

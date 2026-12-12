@@ -6,7 +6,7 @@ import { ComparePhotosDialog } from "@/components/compare-dialog";
 import { DisclosureMark } from "@/components/marks";
 import { PanelHeading, PanelSubheading } from "@/components/panel-heading";
 import { movesSentence, sessionDigest } from "@/lib/digest";
-import { formatInterval } from "@/lib/format";
+import { capitalise, formatInterval } from "@/lib/format";
 import {
   movePath,
   moveShare,
@@ -54,10 +54,6 @@ const SIDE_LABELS = { before: "Earlier", after: "Later" };
 
 function clampIndex(i: number, count: number): number {
   return Math.min(Math.max(0, i), Math.max(0, count - 1));
-}
-
-function capitalize(text: string): string {
-  return text.replace(/^./, (c) => c.toUpperCase());
 }
 
 export interface MomentDiffProps {
@@ -263,7 +259,7 @@ function MomentComparison({
               before={photos[diff.earlier]}
               after={photos[diff.later]}
               title={`Photo ${diff.earlier + 1} and photo ${diff.later + 1}`}
-              when={capitalize(
+              when={capitalise(
                 formatInterval(
                   photos[diff.earlier].captured_at,
                   photos[diff.later].captured_at,
@@ -392,7 +388,7 @@ function RangeChanges({
                       {c.entry.title}
                     </span>
                     <span className="text-sm text-graphite">
-                      {capitalize(
+                      {capitalise(
                         formatInterval(
                           change.happened_after?.captured_at ?? null,
                           change.happened_by.captured_at,
