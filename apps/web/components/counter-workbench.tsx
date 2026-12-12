@@ -254,15 +254,21 @@ export function CounterWorkbench({
     return () => document.removeEventListener("keydown", onKey);
   }, [changeIdx, photos.length]);
 
-  // With Changes open, keep the entry for the photo on screen in view as the
-  // photo moves. Only the panel scrolls (from lg); on a phone, where the
+  // With Changes or Moves open, keep the entry for the photo on screen in view
+  // as the photo moves. Only the panel scrolls (from lg); on a phone, where the
   // panel is part of the page, nothing moves.
   useEffect(() => {
     const view = panelScroll.current;
-    if (tab !== "changes" || !view || view.scrollHeight <= view.clientHeight)
+    if (
+      (tab !== "changes" && tab !== "moves") ||
+      !view ||
+      view.scrollHeight <= view.clientHeight
+    )
       return;
+    // The first current entry: in Moves, the move list comes before the
+    // pickups, so a move step wins over a pickup at the same photo.
     const entry = view.querySelector<HTMLElement>(
-      '#console-panel-changes [aria-current="true"]',
+      `#console-panel-${tab} [aria-current="true"]`,
     );
     const item = entry?.closest("li");
     if (!item) return;
