@@ -163,13 +163,17 @@
    (a phone held sideways, or 200% zoom): then it is narrowed so the photo
    and the slider under it fit on one screen below the sticky header.
    10.5rem is that header plus the slider's first row; the photo never
-   shrinks below 11rem tall. Tall screens are unaffected. */
-.stage-fit .stage-frame:not(.stage-frame-3d) {
-  width: min(
-    100%,
-    calc(max(11rem, 100svh - 10.5rem) * var(--stage-ratio, 1.3333))
-  );
-  margin-inline: auto;
+   shrinks below 11rem tall. Tall screens are unaffected. Below lg only:
+   from lg the stage fits the photo itself (next rule), and this selector
+   would outrank that one. */
+@media (width < 64rem) {
+  .stage-fit .stage-frame:not(.stage-frame-3d) {
+    width: min(
+      100%,
+      calc(max(11rem, 100svh - 10.5rem) * var(--stage-ratio, 1.3333))
+    );
+    margin-inline: auto;
+  }
 }
 
 @media (min-width: 64rem) {
