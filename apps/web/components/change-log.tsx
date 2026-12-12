@@ -219,7 +219,7 @@ export function ChangeLog({
       {/* The start is the first entry anyway. */}
       {index > 0 && entries.some((entry) => entry.change.byIndex === index) ? (
         <JumpToCurrent list={list}>
-          Go to the change in photo {index + 1}
+          Find photo {index + 1}’s change in the list
         </JumpToCurrent>
       ) : null}
       <ol ref={list} className="-mx-1 flex flex-col border-t border-rule">

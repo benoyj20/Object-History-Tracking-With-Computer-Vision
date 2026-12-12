@@ -14,7 +14,7 @@ export function JumpToCurrent({
   children,
 }: {
   list: RefObject<HTMLElement | null>;
-  /** "Go to the move in photo 18". */
+  /** "Find photo 18’s move in the list". */
   children: React.ReactNode;
 }) {
   return (

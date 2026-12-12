@@ -265,7 +265,7 @@ export function MoveLog({
           ) : null}
           {hasCurrent && steps.length > 1 ? (
             <JumpToCurrent list={list}>
-              Go to the move into photo {index + 1}
+              Find photo {index + 1}’s move in the list
             </JumpToCurrent>
           ) : null}
           {steps.length > 0 ? (
