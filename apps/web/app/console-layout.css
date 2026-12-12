@@ -159,6 +159,19 @@
    height; `--stage-reserve` is room a frame needs below its picture (the 3D
    view's controls and caption). Outside any layer, so it overrides the
    frames' own `w-full` utility. */
+/* Below lg the photo is as wide as the column, unless the screen is short
+   (a phone held sideways, or 200% zoom): then it is narrowed so the photo
+   and the slider under it fit on one screen below the sticky header.
+   10.5rem is that header plus the slider's first row; the photo never
+   shrinks below 11rem tall. Tall screens are unaffected. */
+.stage-fit .stage-frame:not(.stage-frame-3d) {
+  width: min(
+    100%,
+    calc(max(11rem, 100svh - 10.5rem) * var(--stage-ratio, 1.3333))
+  );
+  margin-inline: auto;
+}
+
 @media (min-width: 64rem) {
   .stage-fit {
     container-type: size;
