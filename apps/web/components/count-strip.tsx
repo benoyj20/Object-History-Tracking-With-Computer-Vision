@@ -72,7 +72,7 @@ export function CountStrip({
         id="strip-heading"
         context={`${photoCount === 1 ? "1 photo" : `${photoCount} photos`} checked`}
         title="Where did the detector’s count slip?"
-        hint={`It counts every photo on its own, so now and then it misses an object (a hand in the way) or counts one twice. A count only changes when the new number holds for ${CONFIRMATION_PHOTOS} photos in a row, so a one-photo slip never becomes a change. This check lists only the slips the history ignored, counts that went off without holding for ${CONFIRMATION_PHOTOS} photos in a row: a new number that held became a change, listed in Changes, and a miscount that lasts, an object taken for another class, or a box in the wrong place does not show here.`}
+        hint={`It counts every photo on its own, so now and then it misses an object (a hand in the way) or counts one twice. A count only changes when the new number holds for ${CONFIRMATION_PHOTOS} photos in a row, so a one-photo slip never becomes a change. Listed here: the slips the history ignored. A slip that lasted ${CONFIRMATION_PHOTOS} photos or more did become a change; Changes lists those, and labels the ones more likely a detector mistake. Not seen by this check: a miscount that lasts, an object taken for another class, or a box in the wrong place.`}
       />
 
       <p
@@ -257,7 +257,7 @@ function CountTable({
           </span>
           The history&apos;s count changed in this photo
         </li>
-        <li>Click a photo number or cell to show that photo.</li>
+        <li>Choose a photo number or cell to show that photo.</li>
       </ul>
     </div>
   );

@@ -171,7 +171,7 @@ export function MoveLog({
         title="What moved"
         hint={
           recorded.length > 0
-            ? "Choose one to see where it went; the photo shows where it came from."
+            ? "Choose one to open the photo it moved into; the photo also marks where it came from."
             : undefined
         }
       />

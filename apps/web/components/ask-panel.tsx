@@ -593,7 +593,11 @@ export function AskPanel({
                 {draft.trim() !== "" && !pending ? (
                   <span className="font-medium text-ink">Not sent yet · </span>
                 ) : null}
-                Enter sends · Shift+Enter adds a line
+                Enter sends
+                <span className="pointer-coarse:hidden">
+                  {" "}
+                  · Shift+Enter adds a line
+                </span>
               </p>
               <button
                 type="submit"

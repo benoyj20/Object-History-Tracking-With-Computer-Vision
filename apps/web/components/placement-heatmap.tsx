@@ -158,7 +158,7 @@ export function PlacementHeatmap({
         id={`${ids}-heading`}
         context={`Across the session · over photo 1`}
         title="Where things sit"
-        hint="Where the detector's boxes of one class fell across the session's photos, drawn over the first photo. Darker means more boxes covered that spot."
+        hint="Where the detector's boxes of one class fell across the session's photos, drawn over the first photo. The stronger the colour, the more boxes covered that spot."
       />
       <div className="flex flex-col gap-3">
         <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
