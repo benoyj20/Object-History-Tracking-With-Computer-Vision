@@ -651,7 +651,7 @@ const SIDE_PANEL: Instrument[] = [
     zone: "Tab · Moves",
     tab: "moves",
     title: "Moves",
-    body: "Where things went: each move between its two photos, and on the photo a ghost of the old spot with an arrow to the new one, drawn only when the camera can be lined up. Things lifted and set down again are paired too.",
+    body: "Where things went: each move between its two photos, which open side by side to compare, and on the photo a ghost of the old spot with an arrow to the new one, drawn only when the camera can be lined up. Things lifted and set down again are paired too.",
     art: <MovesArt />,
   },
   {
