@@ -20,10 +20,10 @@ import type { LogEntry } from "@/lib/change-log";
 import {
   capitalise,
   clockPair,
-  plural,
   dayAndZone,
   formatClock,
   formatInterval,
+  plural,
 } from "@/lib/format";
 import { photoUrl } from "@/lib/params";
 import type { PhotoRef } from "@/lib/schemas";

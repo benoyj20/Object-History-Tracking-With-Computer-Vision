@@ -231,7 +231,10 @@ export function CounterWorkbench({
   // Below lg, choosing an entry in a list jumps up to the photo; this tab's
   // list is then offered as the way back, until used or another tab opens.
   const [returnTab, setReturnTab] = useState<PanelTab | null>(null);
-  const returnTarget = useRef<HTMLElement | null>(null);
+  const returnTarget = useRef<{ scrollY: number; entry: HTMLElement | null }>({
+    scrollY: 0,
+    entry: null,
+  });
   // While Moves shows a chosen class, or Where maps one (the chosen class or
   // else its commonest, which it reports), stepping by move follows that
   // class; elsewhere no class is in sight, so stepping covers every move.
@@ -548,15 +551,32 @@ export function CounterWorkbench({
   // From a list in the panel. On a phone the panel is under the photo, so a
   // choice there would change a photo far off screen: bring the photo into
   // view. Where the photo is already in view (from lg, always) nothing moves.
+  // The button last pressed in the panel, seen before its own handler runs.
+  // A click, not focus: Safari does not focus a tapped button.
+  const pressedInPanel = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const panel = panelScroll.current;
+    if (!panel) return;
+    const onPress = (event: MouseEvent) => {
+      pressedInPanel.current =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>("button")
+          : null;
+    };
+    panel.addEventListener("click", onPress, { capture: true });
+    return () => panel.removeEventListener("click", onPress, { capture: true });
+  }, []);
   const selectFromPanel = (i: number) => {
     select(i);
     const column = stageColumn.current;
     if (!column) return;
     const top = column.getBoundingClientRect().top;
     if (top >= 0 && top <= window.innerHeight / 2) return;
-    // The entry chosen, for the way back: the list is far below the photo.
-    const chosen = document.activeElement;
-    returnTarget.current = chosen instanceof HTMLElement ? chosen : null;
+    // Where the list was, for the way back: it is far below the photo.
+    returnTarget.current = {
+      scrollY: window.scrollY,
+      entry: pressedInPanel.current,
+    };
     setReturnTab(tab);
     // A jump, not a glide: the new photo's render cuts a glide short, and
     // "instant" rather than "auto", which would follow the page's
@@ -566,16 +586,14 @@ export function CounterWorkbench({
     );
   };
   function backToList() {
-    const target = returnTarget.current;
+    const { scrollY, entry } = returnTarget.current;
     setReturnTab(null);
-    if (!target?.isConnected) {
-      document
-        .getElementById("console-panel")
-        ?.scrollIntoView({ behavior: "instant", block: "start" });
-      return;
-    }
-    target.scrollIntoView({ behavior: "instant", block: "center" });
-    target.focus({ preventScroll: true });
+    // The entry itself (it may have moved, as the list gains its "Find
+    // photo N's change" button); else where the list was.
+    if (entry?.isConnected) {
+      entry.scrollIntoView({ behavior: "instant", block: "center" });
+      entry.focus({ preventScroll: true });
+    } else window.scrollTo({ top: scrollY, behavior: "instant" });
   }
   const boxCount = snapshot.objects.length;
   const slipNotes = photoSlipNotes(strip, shownIndex);
