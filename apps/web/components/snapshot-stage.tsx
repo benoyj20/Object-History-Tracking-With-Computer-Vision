@@ -402,6 +402,12 @@ export function SnapshotStage({
           />
         )}
       </div>
+      {/* Touch screens only, right where the gesture is made. */}
+      {onSwipe && mode === "detections" && !wiping ? (
+        <p className="-mt-2 hidden text-xs text-graphite pointer-coarse:block">
+          Swipe the photo sideways for the next or previous one.
+        </p>
+      ) : null}
       {wiping && before ? (
         <p className="-mt-2 text-xs text-graphite">
           Drag across the photo, or use the divider&apos;s arrow keys. Left: the
