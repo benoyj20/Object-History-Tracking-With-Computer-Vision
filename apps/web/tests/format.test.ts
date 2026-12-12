@@ -11,6 +11,7 @@ import {
   formatOffset,
   formatSpan,
   photoValueText,
+  secondsForAll,
   dayAndZone,
 } from "../lib/format";
 
@@ -146,5 +147,21 @@ test("a run of photos says its zone, and its days when they differ", () => {
   assert.equal(
     nb(formatSpan("2026-11-01T01:50:00-04:00", "2026-11-01T01:10:00-05:00")),
     "1:50 am, Nov 1 (UTC−4) – 1:10 am, Nov 1 (UTC−5)",
+  );
+});
+
+test("photos shown one after another keep seconds on all when any has them", () => {
+  const onTheMinute = "2026-12-09T16:05:00-05:00";
+  const withSeconds = "2026-12-09T16:05:02-05:00";
+  const seconds = secondsForAll([onTheMinute, withSeconds]);
+  assert.equal(formatClock(onTheMinute, seconds), "4:05:00\u00a0pm");
+  // Photos all on the whole minute stay short.
+  assert.equal(
+    formatClock(onTheMinute, secondsForAll([onTheMinute])),
+    "4:05\u00a0pm",
+  );
+  assert.match(
+    photoValueText(34, 36, onTheMinute, 0, 0, null, seconds),
+    /4:05:00\u00a0pm/,
   );
 });

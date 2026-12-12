@@ -24,6 +24,7 @@ import {
   formatDay,
   formatOffset,
   parseLocal,
+  secondsForAll,
 } from "@/lib/format";
 import { changesAtPhoto } from "@/lib/change-overlay";
 import type { Move } from "@/lib/moves";
@@ -198,7 +199,12 @@ export function SnapshotStage({
             Photo
           </p>
           <p className="font-display text-3xl leading-none font-extrabold text-ink tabular">
-            {formatClock(photo.captured_at, true)}
+            {formatClock(
+              photo.captured_at,
+              // As on every photo of the session, so stepping to a photo on
+              // the whole minute never drops the seconds.
+              photos ? secondsForAll(photos.map((p) => p.captured_at)) : true,
+            )}
           </p>
           <p className="text-sm text-graphite">
             {formatDay(photo.captured_at)} · {offset} · photo{" "}

@@ -87,15 +87,16 @@ export function formatDay(iso: string): string {
   return `${MONTHS[t.month - 1]} ${t.day}`;
 }
 
-/** Seconds for times shown together: on all when any has them, so a time on
- * the whole minute ("4:05:00") never reads as rounded beside "4:04:57". */
-function secondsFor(...isos: string[]): true | "always" {
+/** Seconds for times shown together, or one after another (a session's
+ * photos): on all when any has them, so a time on the whole minute
+ * ("4:05:00") never reads as rounded beside "4:04:57". */
+export function secondsForAll(isos: readonly string[]): true | "always" {
   return isos.some((iso) => parseLocal(iso).second !== 0) ? "always" : true;
 }
 
 /** Two times with seconds on both or on neither. */
 export function clockPair(a: string, b: string): [string, string] {
-  const seconds = secondsFor(a, b);
+  const seconds = secondsForAll([a, b]);
   return [formatClock(a, seconds), formatClock(b, seconds)];
 }
 
@@ -132,7 +133,7 @@ export function formatInterval(after: string | null, by: string): string {
     const startText = startSuffix === endSuffix ? start.slice(0, -3) : start;
     return `between ${startText} and ${end}, ${formatDay(by)} (${zone})`;
   }
-  const seconds = secondsFor(after, by);
+  const seconds = secondsForAll([after, by]);
   return `between ${formatMoment(after, seconds)} and ${formatMoment(by, seconds)}`;
 }
 
@@ -189,13 +190,15 @@ export function photoValueText(
   moves = 0,
   /** The one class `moves` counts, when the moves are filtered to it. */
   moveClass: string | null = null,
+  /** The session's `secondsForAll`, so every photo's time has the same form. */
+  seconds: boolean | "always" = true,
 ): string {
   const changeText = changes === 0 ? "no changes" : plural(changes, "change");
   const moveText =
     moves === 0
       ? ""
       : `, ${plural(moves, moveClass === null ? "move" : `${moveClass} move`)}`;
-  return `Photo ${index + 1} of ${total}, ${formatMoment(iso, true)}, ${changeText}${moveText}`;
+  return `Photo ${index + 1} of ${total}, ${formatMoment(iso, seconds)}, ${changeText}${moveText}`;
 }
 
 /** "a, b and c". */

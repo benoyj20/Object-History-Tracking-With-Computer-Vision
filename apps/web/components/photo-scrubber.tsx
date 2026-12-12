@@ -1,12 +1,18 @@
 "use client";
 
 import {
+  useMemo,
   useRef,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { capitalise, formatSpan, photoValueText } from "@/lib/format";
+import {
+  capitalise,
+  formatSpan,
+  photoValueText,
+  secondsForAll,
+} from "@/lib/format";
 import type { PhotoRef } from "@/lib/schemas";
 import { nextChange, previousChange } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
@@ -68,6 +74,11 @@ export function PhotoScrubber({
   const moveKind = moveClass === null ? "move" : `${moveClass} move`;
   // Shown on the buttons, so a class filter from the Moves tab is visible here.
   const moveLabel = capitalise(moveKind);
+  // One form for every photo's time, so stepping never drops the seconds.
+  const seconds = useMemo(
+    () => secondsForAll(photos.map((photo) => photo.captured_at)),
+    [photos],
+  );
   const nextMove = nextChange(moveIndexes, index);
   const fraction = last === 0 ? 0 : index / last;
 
@@ -190,6 +201,7 @@ export function PhotoScrubber({
             changesAtIndex(index),
             movesAtIndex(index),
             moveClass,
+            seconds,
           )}
           onKeyDown={onKeyDown}
           className="absolute top-1/2 size-7 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border-2 border-surface bg-ink active:cursor-grabbing"
