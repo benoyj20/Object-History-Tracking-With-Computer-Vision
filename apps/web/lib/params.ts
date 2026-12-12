@@ -4,6 +4,8 @@
  * paths from these, so a request can never choose where the server connects.
  */
 
+import { isPanelTab, type PanelTab } from "@/lib/console-panel";
+
 /** Session folder names the dataset tools allow (counter_labels/sessions.py). */
 export const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 export const PHOTO_FILE_PATTERN =
@@ -72,6 +74,8 @@ export interface PageSelection {
   at: string | null;
   /** A class to point at in the photo, from an assistant answer ("cup"). */
   focus: string | null;
+  /** The side panel's open tab; null means the default, Ask. */
+  tab: PanelTab | null;
 }
 
 /** Class names are short lowercase words ("cup", "wine glass"). */
@@ -93,11 +97,13 @@ export function readSelection(params: SearchParams): PageSelection {
   const photo = first(params.photo);
   const at = first(params.at);
   const focus = first(params.focus);
+  const tab = first(params.tab);
   return {
     session: isSessionId(session) ? session : null,
     photo: isPhotoId(photo) ? photo : null,
     at: isIsoWithOffset(at) ? at : null,
     focus: isClassName(focus) ? focus : null,
+    tab: tab !== undefined && isPanelTab(tab) ? tab : null,
   };
 }
 
@@ -110,6 +116,9 @@ export function selectionHref(selection: Partial<PageSelection>): string {
   if (selection.photo) search.set("photo", selection.photo);
   if (selection.at) search.set("at", selection.at);
   if (selection.focus) search.set("focus", selection.focus);
+  // Ask is where the console opens anyway, so its links stay short.
+  if (selection.tab && selection.tab !== "ask")
+    search.set("tab", selection.tab);
   const text = search.toString();
   return text ? `${APP_PATH}?${text}` : APP_PATH;
 }

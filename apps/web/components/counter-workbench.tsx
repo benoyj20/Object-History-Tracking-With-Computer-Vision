@@ -74,6 +74,7 @@ export function CounterWorkbench({
   initialSnapshot,
   confidence = null,
   focusClass = null,
+  initialTab = null,
   aside = null,
   moves = null,
 }: {
@@ -87,6 +88,8 @@ export function CounterWorkbench({
   confidence?: ChangeConfidenceEntry[] | null;
   /** A class an assistant answer pointed at, to pick out in the photo it opened. */
   focusClass?: string | null;
+  /** The side-panel tab the URL asked for; null opens Ask. */
+  initialTab?: PanelTab | null;
   /**
    * The question panel, owned by the page so the conversation outlives a
    * change of photo or session. It is the side panel's Ask tab.
@@ -131,7 +134,7 @@ export function CounterWorkbench({
   const [focus, setFocus] = useState(focusClass);
   // The box the "In photo" list points at, drawn highlighted on the photo.
   const [highlight, setHighlight] = useState<number | null>(null);
-  const [tab, setTab] = useState<PanelTab>("ask");
+  const [tab, setTab] = useState<PanelTab>(initialTab ?? "ask");
   // While the Moves tab shows one class, stepping by move follows that class;
   // elsewhere the filter is out of sight, so stepping covers every move.
   const steppedClass =
@@ -214,7 +217,7 @@ export function CounterWorkbench({
           window.history.replaceState(
             null,
             "",
-            selectionHref({ session: sessionId, photo: photo.photo_id }),
+            selectionHref({ session: sessionId, photo: photo.photo_id, tab }),
           );
         } else {
           const problem = problemSchema.safeParse(body);
@@ -238,8 +241,19 @@ export function CounterWorkbench({
         }
       }
     },
-    [photos, sessionId],
+    [photos, sessionId, tab],
   );
+
+  // Keep the open tab in the address, so a reload or a shared link opens the
+  // same tab. It runs again after a link to another session or photo, whose
+  // address does not name the tab the console kept open.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("tab") === (tab === "ask" ? null : tab)) return;
+    if (tab === "ask") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", tab);
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  }, [tab, resetKey]);
 
   // The latest index and loader, for the document-wide key listener.
   const keyState = useRef({ index, showPhoto, moveIdx });

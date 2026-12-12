@@ -53,8 +53,9 @@ test("malformed URL state is dropped, not forwarded", () => {
       photo: "nope",
       at: "noon",
       focus: "<script>",
+      tab: "settings",
     }),
-    { session: null, photo: null, at: null, focus: null },
+    { session: null, photo: null, at: null, focus: null, tab: null },
   );
   const good = readSelection({
     session: "2026-12-01-0900",
@@ -82,6 +83,18 @@ test("a class to point at survives the URL, and only as a plain class name", () 
   );
   assert.equal(readSelection({ focus: "Cup" }).focus, null);
   assert.equal(readSelection({ focus: "a".repeat(41) }).focus, null);
+});
+
+test("the open side-panel tab survives the URL; Ask, the default, is left out", () => {
+  const opened = readSelection({ session: "2026-12-01-0900", tab: "moves" });
+  assert.equal(opened.tab, "moves");
+  assert.equal(selectionHref(opened), "/app?session=2026-12-01-0900&tab=moves");
+  assert.equal(
+    selectionHref({ session: "2026-12-01-0900", tab: "ask" }),
+    "/app?session=2026-12-01-0900",
+  );
+  assert.equal(readSelection({ tab: "Moves" }).tab, null);
+  assert.equal(readSelection({ tab: ["where", "moves"] }).tab, "where");
 });
 
 test("only same-site browser requests may ask questions", () => {
