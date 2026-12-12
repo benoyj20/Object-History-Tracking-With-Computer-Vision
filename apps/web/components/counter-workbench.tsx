@@ -21,7 +21,7 @@ import {
 } from "@/lib/console-panel";
 import { changeLog, startingCounts } from "@/lib/change-log";
 import { countStrip } from "@/lib/count-strip";
-import { plural } from "@/lib/format";
+import { photoValueText, plural } from "@/lib/format";
 import { moveIndexes, type SessionMoves } from "@/lib/moves";
 import { selectionHref } from "@/lib/params";
 import {
@@ -162,6 +162,10 @@ export function CounterWorkbench({
   const [focus, setFocus] = useState(focusClass);
   // The box the "In photo" list points at, drawn highlighted on the photo.
   const [highlight, setHighlight] = useState<number | null>(null);
+  // The photo a step opened, spoken when the step came from somewhere other
+  // than the slider (which speaks its own value) or the time-lapse (which
+  // keeps its own status).
+  const [announced, setAnnounced] = useState<number | null>(null);
   const [tab, setTab] = useState<PanelTab>(initialTab ?? "ask");
   // While Moves shows a chosen class, or Where maps one (the chosen class or
   // else its commonest, which it reports), stepping by move follows that
@@ -209,6 +213,7 @@ export function CounterWorkbench({
     setShowBoxes(true);
     setView(NO_ZOOM);
     setHighlight(null);
+    setAnnounced(null);
   }
   // Leaving a session or photo (or the page) cancels its pending photo request.
   useEffect(() => () => request.current?.abort(), [resetKey]);
@@ -250,7 +255,7 @@ export function CounterWorkbench({
   });
 
   const showPhoto = useCallback(
-    async (nextIndex: number) => {
+    async (nextIndex: number, announce = true) => {
       const photo = photos[nextIndex];
       if (!photo) return;
       request.current?.abort();
@@ -274,6 +279,12 @@ export function CounterWorkbench({
           setSnapshot(parsed.data);
           setHighlight(null);
           setLoadError(null);
+          setAnnounced(
+            announce &&
+              document.activeElement?.closest('[role="slider"]') === null
+              ? nextIndex
+              : null,
+          );
           writeAddress(
             selectionHref({ session: sessionId, photo: photo.photo_id }),
           );
@@ -372,6 +383,12 @@ export function CounterWorkbench({
   }, [index, tab]);
 
   const select = (i: number) => void showPhoto(i);
+  const movesAt = (i: number) =>
+    recordedMoves?.filter(
+      (move) =>
+        move.after.photo_index === i &&
+        (steppedClass === null || move.class_name === steppedClass),
+    ).length ?? 0;
   // From a list in the panel. On a phone the panel is under the photo, so a
   // choice there would change a photo far off screen: bring the photo into
   // view. Where the photo is already in view (from lg, always) nothing moves.
@@ -440,13 +457,7 @@ export function CounterWorkbench({
             changesAtIndex={(i) => changesAt(lanes, i).length}
             moveIndexes={moveIdx}
             moveClass={steppedClass}
-            movesAtIndex={(i) =>
-              recordedMoves?.filter(
-                (move) =>
-                  move.after.photo_index === i &&
-                  (steppedClass === null || move.class_name === steppedClass),
-              ).length ?? 0
-            }
+            movesAtIndex={movesAt}
             onSelect={select}
           >
             <TimelapsePlayer
@@ -454,11 +465,23 @@ export function CounterWorkbench({
               photoIds={photos.map((photo) => photo.photo_id)}
               index={index}
               loading={loading}
-              onSelect={select}
+              onSelect={(i) => void showPhoto(i, false)}
               failedIndex={loadError?.index ?? null}
               className="sm:ml-2"
             />
           </PhotoScrubber>
+          <p className="sr-only" aria-live="polite">
+            {announced !== null && photos[announced]
+              ? photoValueText(
+                  announced,
+                  photos.length,
+                  photos[announced].captured_at,
+                  changesAt(lanes, announced).length,
+                  movesAt(announced),
+                  steppedClass,
+                )
+              : ""}
+          </p>
         </div>
       </div>
 
