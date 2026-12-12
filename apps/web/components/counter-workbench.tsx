@@ -538,13 +538,9 @@ export function CounterWorkbench({
           },
           // Moves only, like the session line ("0 moves"); the pairs of
           // taken away then put down are listed in the tab, not counted here.
+          // With a class chosen, that class's moves, as the tab lists them.
           ...(recordedMoves
-            ? {
-                moves: {
-                  text: String(recordedMoves.length),
-                  label: plural(recordedMoves.length, "move"),
-                },
-              }
+            ? { moves: movesBadge(recordedMoves, movedClass) }
             : {}),
         }}
         panels={{
@@ -621,4 +617,18 @@ export function CounterWorkbench({
       />
     </div>
   );
+}
+
+/** The Moves tab's count: every move, or the chosen class's out of them. */
+function movesBadge(
+  moves: readonly { class_name: string }[],
+  className: string | null,
+): { text: string; label: string } {
+  if (className === null)
+    return { text: String(moves.length), label: plural(moves.length, "move") };
+  const shown = moves.filter((move) => move.class_name === className).length;
+  return {
+    text: String(shown),
+    label: `${plural(shown, `${className} move`)} of ${moves.length}`,
+  };
 }
