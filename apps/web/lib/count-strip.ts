@@ -171,7 +171,7 @@ export function stripVerdict(
   const photosWithSlip = new Set(rows.flatMap((row) => row.disagreements)).size;
   const unconfirmed = slips.filter((s) => s.outcome === "unconfirmed").length;
   const ignored = slips.length - unconfirmed;
-  const slipped = `The detector slipped in ${photosWithSlip} of ${plural(photoCount, "photo")}.`;
+  const slipped = `The detector's count slipped in ${photosWithSlip} of ${plural(photoCount, "photo")}.`;
   if (unconfirmed === 0)
     return `${slipped} The history ignored ${slips.length === 1 ? "it" : "every one"}, so none became a change.`;
   const atEnd = `${unconfirmed === 1 ? "one" : unconfirmed} at the end of the session could not be confirmed yet`;

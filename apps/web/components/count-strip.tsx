@@ -17,7 +17,7 @@ import { classPlural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /*
- * "Did the detector get each photo right?": a plain-words verdict, one
+ * "Where did the detector's count slip?": a plain-words verdict, one
  * sentence per slip (a photo where the detector's count differs from the
  * count the history kept), and a table of the detector's number in every
  * photo with the slips and the history's real changes marked. The table is a
@@ -68,8 +68,8 @@ export function CountStrip({
       <PanelHeading
         id="strip-heading"
         context={`${photoCount === 1 ? "1 photo" : `${photoCount} photos`} checked`}
-        title="Did the detector get it right?"
-        hint={`It counts every photo on its own, so now and then it misses an object (a hand in the way) or counts one twice. A count only changes when the new number holds for ${CONFIRMATION_PHOTOS} photos in a row, so a one-photo slip never becomes a change.`}
+        title="Where did the detector’s count slip?"
+        hint={`It counts every photo on its own, so now and then it misses an object (a hand in the way) or counts one twice. A count only changes when the new number holds for ${CONFIRMATION_PHOTOS} photos in a row, so a one-photo slip never becomes a change. This check sees only counts that go off and come back: a miscount that lasts, an object taken for another class, or a box in the wrong place does not show here.`}
       />
 
       <p

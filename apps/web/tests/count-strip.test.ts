@@ -117,15 +117,15 @@ test("the verdict says how many photos slipped and what happened", () => {
   );
   assert.equal(
     stripVerdict([row([1, 0, 1, 1], [1, 1, 1, 1])], 4, true),
-    "The detector slipped in 1 of 4 photos. The history ignored it, so none became a change.",
+    "The detector's count slipped in 1 of 4 photos. The history ignored it, so none became a change.",
   );
   assert.equal(
     stripVerdict([row([1, 0, 1, 2], [1, 1, 1, 1])], 4, true),
-    "The detector slipped in 2 of 4 photos. The history ignored one, and one at the end of the session could not be confirmed yet.",
+    "The detector's count slipped in 2 of 4 photos. The history ignored one, and one at the end of the session could not be confirmed yet.",
   );
   assert.equal(
     stripVerdict([row([1, 1, 2], [1, 1, 1])], 3, true),
-    "The detector slipped in 1 of 3 photos. The session ended before a second photo could confirm it, so the history has not counted it.",
+    "The detector's count slipped in 1 of 3 photos. The session ended before a second photo could confirm it, so the history has not counted it.",
   );
   assert.match(stripVerdict([clean], 3, false), /could not be loaded/);
 });
