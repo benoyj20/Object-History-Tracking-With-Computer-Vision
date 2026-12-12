@@ -357,6 +357,17 @@ export function CounterWorkbench({
     keyState.current = { index, showPhoto, moveIdx };
   });
   useEffect(() => {
+    // Home and End also scroll the page (below lg) and the side panel, so
+    // they open the first or last photo only from the photo's column, or
+    // with nothing focused where the console fills one screen.
+    function homeEndMeansPhoto(target: EventTarget | null): boolean {
+      if (target instanceof Node && stageColumn.current?.contains(target))
+        return true;
+      return (
+        target === document.body &&
+        window.matchMedia("(min-width: 64rem)").matches
+      );
+    }
     function onKey(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (keyBelongsToTarget(keyTarget(event.target), event.key)) return;
@@ -371,7 +382,10 @@ export function CounterWorkbench({
           : at + (forward ? 1 : -1);
         if (target !== null && target >= 0 && target < photos.length)
           void show(target);
-      } else if (event.key === "Home" || event.key === "End") {
+      } else if (
+        (event.key === "Home" || event.key === "End") &&
+        homeEndMeansPhoto(event.target)
+      ) {
         const target = event.key === "Home" ? 0 : photos.length - 1;
         if (target !== at) void show(target);
       } else if (event.key === "m" || event.key === "M") {
