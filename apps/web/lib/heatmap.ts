@@ -506,7 +506,12 @@ export function describePlacement(summary: PlacementSummary): string {
       : "";
   if (places.length === 0)
     return `${name} were seen only outside what the first photo shows, in ${outside} of ${photosText(total)}.`;
-  const named = places.slice(0, REGIONS_NAMED);
+  // One place more than the named ones is named too: "1 other place" would
+  // hide it to save no words.
+  const named =
+    places.length === REGIONS_NAMED + 1
+      ? places
+      : places.slice(0, REGIONS_NAMED);
   const rest = places.length - named.length;
   const allPhotos = summary.photosWithClass === total;
   const parts = named.map(({ region, photos }, i) =>

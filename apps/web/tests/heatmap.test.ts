@@ -250,6 +250,19 @@ test("more than three regions are summed up", () => {
   );
 });
 
+test("a single place beyond the named ones is named, not summed up", () => {
+  const framed = framing([
+    [["fork", 0.1, 0.1, 0.12, 0.2]],
+    [["fork", 0.5, 0.1, 0.52, 0.2]],
+    [["fork", 0.9, 0.1, 0.92, 0.2]],
+    [["fork", 0.1, 0.8, 0.12, 0.9]],
+  ]);
+  assert.equal(
+    describePlacement(placementSummary(framed, "fork")),
+    "Forks were seen at top left in 1 of 4 photos, top centre in 1, top right in 1 and bottom left in 1.",
+  );
+});
+
 test("a class never detected, and no photos at all, are said plainly", () => {
   const framed = framing([[["cup", 0.1, 0.1, 0.2, 0.2]]]);
   assert.equal(

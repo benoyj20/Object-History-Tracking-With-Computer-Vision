@@ -358,6 +358,23 @@ function HeatmapView({
         </label>
       ) : null}
 
+      {/* The answer first, under the class it is about, with what the photo
+          counts leave out; the map and the moves follow. */}
+      <div className="flex flex-col gap-1 text-sm">
+        <p className="text-ink" aria-live="polite">
+          {shown !== undefined
+            ? describePlacement(placementSummary(framing, shown))
+            : framing.photos.length === 0
+              ? "No photo could be placed in the first photo's frame."
+              : "The detector found no objects in these photos."}
+        </p>
+        {leftOut.map((note) => (
+          <p key={note} className="text-graphite">
+            {note}
+          </p>
+        ))}
+      </div>
+
       {density !== null && shown !== undefined ? (
         <div className="flex flex-col gap-1.5">
           <WhereMap
@@ -408,15 +425,6 @@ function HeatmapView({
             the list of moves and its buttons. */}
         <div className="flex flex-col gap-1" aria-live="polite">
           {shown !== undefined ? (
-            <p>{describePlacement(placementSummary(framing, shown))}</p>
-          ) : (
-            <p>
-              {framing.photos.length === 0
-                ? "No photo could be placed in the first photo's frame."
-                : "The detector found no objects in these photos."}
-            </p>
-          )}
-          {shown !== undefined ? (
             <MovesNote
               moves={moves}
               count={classMoves}
@@ -438,11 +446,6 @@ function HeatmapView({
             onHover={setHovered}
           />
         ) : null}
-        {leftOut.map((note) => (
-          <p key={note} className="text-graphite">
-            {note}
-          </p>
-        ))}
         <p className="text-xs text-graphite">
           {data.aligned
             ? `Positions are in the frame of photo 1, after correcting each photo for camera movement estimated from its boxes.`
