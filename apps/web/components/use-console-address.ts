@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import {
   addressSession,
   addressWithView,
@@ -63,6 +63,35 @@ const NAVIGATION_EVENT = "console-navigation";
  */
 export function announceNavigation() {
   window.dispatchEvent(new Event(NAVIGATION_EVENT));
+}
+
+/*
+ * The view on screen, for links outside the console (the session bar's steps
+ * and menu) that should open another session in the same tab and class.
+ * Null while no console is mounted.
+ */
+let shownView: ConsoleView | null = null;
+const viewListeners = new Set<() => void>();
+
+function publishView(view: ConsoleView | null) {
+  if (shownView?.tab === view?.tab && shownView?.moveClass === view?.moveClass)
+    return;
+  shownView = view;
+  for (const listener of viewListeners) listener();
+}
+
+function subscribeView(listener: () => void) {
+  viewListeners.add(listener);
+  return () => viewListeners.delete(listener);
+}
+
+/** The console's open tab and chosen class; null on the server and without a console. */
+export function useShownView(): ConsoleView | null {
+  return useSyncExternalStore(
+    subscribeView,
+    () => shownView,
+    () => null,
+  );
 }
 
 /** Whether Next's router has marked the current history entry as its own. */
@@ -166,6 +195,11 @@ export function useConsoleAddress({
     },
     [],
   );
+
+  useEffect(() => {
+    publishView({ tab: view.tab, moveClass: view.moveClass });
+  }, [view.tab, view.moveClass]);
+  useEffect(() => () => publishView(null), []);
 
   // After every render: write the view if the address or entry does not say
   // it (a tab or class chosen, a new page, an address that dropped them).

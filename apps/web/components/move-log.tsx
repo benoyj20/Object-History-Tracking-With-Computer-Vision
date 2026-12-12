@@ -90,7 +90,15 @@ export function MoveLog({
     () => (moves?.status === "recorded" ? moves.moves : []),
     [moves],
   );
-  const classes = useMemo(() => movesPerClass(recorded), [recorded]);
+  // By name, like the Where tab's buttons and every other class list, so a
+  // class keeps its place across tabs and sessions; each shows its count.
+  const classes = useMemo(
+    () =>
+      movesPerClass(recorded).sort((a, b) =>
+        a.className.localeCompare(b.className),
+      ),
+    [recorded],
+  );
   const steps = useMemo(
     () =>
       moveSteps(

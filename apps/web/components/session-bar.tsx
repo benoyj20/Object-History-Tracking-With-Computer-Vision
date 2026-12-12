@@ -11,6 +11,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { useShownView } from "@/components/use-console-address";
 import { selectionHref } from "@/lib/params";
 import { problemSchema, sessionSchema } from "@/lib/schemas";
 import {
@@ -67,6 +68,15 @@ export function SessionBar({
   actions?: React.ReactNode;
 }) {
   const menu = useRef<HTMLDivElement>(null);
+  // Another session opens in the tab and class on screen, so stepping
+  // through sessions compares like with like.
+  const view = useShownView();
+  const sessionHref = (id: string) =>
+    selectionHref({
+      session: id,
+      tab: view?.tab ?? null,
+      moveClass: view?.moveClass ?? null,
+    });
   const at = sessions.findIndex((session) => session.id === currentId);
   const current = sessions[at] ?? sessions[sessions.length - 1];
   const earlier = at > 0 ? sessions[at - 1] : null;
@@ -82,7 +92,7 @@ export function SessionBar({
       <nav aria-label="Sessions" className="flex items-center gap-1">
         {earlier ? (
           <Link
-            href={selectionHref({ session: earlier.id })}
+            href={sessionHref(earlier.id)}
             className={stepClass}
             title={`Earlier session: ${sessionLabel(earlier)}`}
           >
@@ -105,7 +115,7 @@ export function SessionBar({
         </button>
         {later ? (
           <Link
-            href={selectionHref({ session: later.id })}
+            href={sessionHref(later.id)}
             className={stepClass}
             title={`Later session: ${sessionLabel(later)}`}
           >
@@ -147,7 +157,7 @@ export function SessionBar({
                     return (
                       <li key={session.id}>
                         <Link
-                          href={selectionHref({ session: session.id })}
+                          href={sessionHref(session.id)}
                           aria-current={active ? "page" : undefined}
                           className={cn(
                             // Wraps the counts under the time when both do not fit on one line.

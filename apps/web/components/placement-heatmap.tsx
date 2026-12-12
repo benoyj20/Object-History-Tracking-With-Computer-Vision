@@ -260,7 +260,13 @@ function HeatmapView({
   idPrefix: string;
 }) {
   const framing = useMemo(() => framePhotos(data), [data]);
+  // Commonest first: the class shown until one is picked.
   const classes = useMemo(() => classesIn(framing, data), [framing, data]);
+  // The buttons go by name, like the Moves tab's, so a class keeps its place.
+  const byName = useMemo(
+    () => [...classes].sort((a, b) => a.localeCompare(b)),
+    [classes],
+  );
   const first = data.photos[0];
   const aspect =
     first.width_px > 0 && first.height_px > 0
@@ -356,7 +362,7 @@ function HeatmapView({
           <span id={pickerLabel} className="text-sm text-graphite">
             Class:
           </span>
-          {classes.map((name) => (
+          {byName.map((name) => (
             <button
               key={name}
               type="button"
