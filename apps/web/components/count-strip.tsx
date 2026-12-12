@@ -72,7 +72,7 @@ export function CountStrip({
         id="strip-heading"
         context={`${photoCount === 1 ? "1 photo" : `${photoCount} photos`} checked`}
         title="Where did the detector’s count slip?"
-        hint={`It counts every photo on its own, so now and then it misses an object (a hand in the way) or counts one twice. A count only changes when the new number holds for ${CONFIRMATION_PHOTOS} photos in a row, so a one-photo slip never becomes a change. This check sees only counts that go off and come back: a miscount that lasts, an object taken for another class, or a box in the wrong place does not show here.`}
+        hint={`It counts every photo on its own, so now and then it misses an object (a hand in the way) or counts one twice. A count only changes when the new number holds for ${CONFIRMATION_PHOTOS} photos in a row, so a one-photo slip never becomes a change. This check lists only those one-photo slips: a dip that held for ${CONFIRMATION_PHOTOS} photos or more became a change, listed in Changes with how likely it is to be real, and a miscount that lasts, an object taken for another class, or a box in the wrong place does not show here.`}
       />
 
       <p

@@ -10,7 +10,13 @@ import { DisclosureMark } from "@/components/marks";
 import { ClassFilter, OrderToggle } from "@/components/list-filters";
 import { PanelHeading } from "@/components/panel-heading";
 import { PickupLog } from "@/components/pickup-log";
-import { capitalise, dayAndZone, formatInterval, plural } from "@/lib/format";
+import {
+  capitalise,
+  countOf,
+  dayAndZone,
+  formatInterval,
+  plural,
+} from "@/lib/format";
 import {
   isShiftWithinPlace,
   movePath,
@@ -58,7 +64,14 @@ function DistanceBar({ distance }: { distance: number }) {
 
 function stepTitle(moves: Move[]): string {
   if (moves.length === 1) return `${capitalise(moves[0].class_name)} moved`;
-  const names = [...new Set(moves.map((m) => m.class_name))];
+  // "2 cups, fork, knife": the count is said where a class moved more than
+  // once, so the names add up to the number in front.
+  const perClass = new Map<string, number>();
+  for (const m of moves)
+    perClass.set(m.class_name, (perClass.get(m.class_name) ?? 0) + 1);
+  const names = [...perClass].map(([name, n]) =>
+    n > 1 ? countOf(n, name) : name,
+  );
   return `${moves.length} objects moved: ${names.join(", ")}`;
 }
 
@@ -152,7 +165,7 @@ export function MoveLog({
         id="moves-heading"
         context={
           moves?.status === "recorded" && steps.length > 0
-            ? `${plural(listedMoves, only === null ? "move" : `${only} move`)} between ${plural(steps.length, "pair")} of photos${withinPlace > 0 ? `, ${withinPlace} of them shifts within the same part of the counter` : ""}`
+            ? `${plural(listedMoves, only === null ? "move" : `${only} move`)} between ${plural(steps.length, "pair")} of photos${withinPlace > 0 ? `; ${withinPlace} of the moves stayed within one part of the counter` : ""}`
             : "Moves"
         }
         title="What moved"
