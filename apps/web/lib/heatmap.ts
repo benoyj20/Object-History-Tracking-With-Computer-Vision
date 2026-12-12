@@ -132,6 +132,77 @@ export function framedMoves(
   return { paths, leftOut };
 }
 
+/** A map label's numbers: each this wide, this many to a row, in a ring this
+ * thick, kept this far from the next label. Matches the badges' styling. */
+export const LABEL_NUMBER_PX = 18;
+export const LABEL_ROW_PX = 16;
+export const LABELS_PER_ROW = 4;
+export const LABEL_RING_PX = 4;
+const LABEL_GAP_PX = 2;
+
+/** A badge's size for `count` numbers, wrapping after LABELS_PER_ROW. */
+export function labelSize(count: number): { width: number; height: number } {
+  return {
+    width: Math.min(count, LABELS_PER_ROW) * LABEL_NUMBER_PX + LABEL_RING_PX,
+    height: Math.ceil(count / LABELS_PER_ROW) * LABEL_ROW_PX + LABEL_RING_PX,
+  };
+}
+
+/** Labels drawn together as one badge, centred where the first would sit. */
+export interface LabelCluster {
+  x: number;
+  y: number;
+  /** Indexes into the points, in order. */
+  members: number[];
+}
+
+/**
+ * Groups numbered labels (points as fractions of a frame `frame.width` by
+ * `frame.height` pixels) whose badges would cover each other, so several
+ * moves from one spot read "1 3 5" instead of a pile. A merged badge grows,
+ * so merging repeats until no two badges touch. Order-preserving: a badge
+ * keeps its first label's spot and lists its numbers in order.
+ */
+export function clusterLabels(
+  points: readonly { x: number; y: number }[],
+  frame: { width: number; height: number },
+): LabelCluster[] {
+  let clusters: LabelCluster[] = points.map((point, index) => ({
+    x: point.x,
+    y: point.y,
+    members: [index],
+  }));
+  const touch = (a: LabelCluster, b: LabelCluster) => {
+    const sizeA = labelSize(a.members.length);
+    const sizeB = labelSize(b.members.length);
+    return (
+      Math.abs(a.x - b.x) * frame.width <
+        (sizeA.width + sizeB.width) / 2 + LABEL_GAP_PX &&
+      Math.abs(a.y - b.y) * frame.height <
+        (sizeA.height + sizeB.height) / 2 + LABEL_GAP_PX
+    );
+  };
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < clusters.length && !merged; i += 1) {
+      for (let j = i + 1; j < clusters.length; j += 1) {
+        if (!touch(clusters[i], clusters[j])) continue;
+        const members = [...clusters[i].members, ...clusters[j].members].sort(
+          (a, b) => a - b,
+        );
+        const first = points[members[0]];
+        const joined = { x: first.x, y: first.y, members };
+        clusters = clusters.flatMap((cluster, k) =>
+          k === i ? [joined] : k === j ? [] : [cluster],
+        );
+        merged = true;
+        break;
+      }
+    }
+  }
+  return clusters.sort((a, b) => a.members[0] - b.members[0]);
+}
+
 /**
  * Classes with at least one drawn box, ordered by how many of the session's
  * photos saw them (then by name). The order counts every photo, drawn or not,

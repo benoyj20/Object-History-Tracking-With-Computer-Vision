@@ -6,6 +6,10 @@ import { PanelHeading } from "@/components/panel-heading";
 import {
   classDensity,
   classesIn,
+  clusterLabels,
+  LABEL_NUMBER_PX,
+  LABEL_RING_PX,
+  LABELS_PER_ROW,
   describeLeftOut,
   describePlacement,
   framePhotos,
@@ -52,6 +56,10 @@ const MIN_DRAWN_DENSITY = 0.03;
 const MAX_STAGGERED_MOVES = 6;
 /** The densest cell's opacity; below 1 so the photo stays readable under it. */
 const MAX_FILL_OPACITY = 0.8;
+/** Arrows other than the picked-out ones stay visible, but faint. */
+const DIMMED_MOVE_OPACITY = 0.25;
+/** Number badges without a picked-out move: still readable, see-through. */
+const DIMMED_LABEL_OPACITY = 0.45;
 
 const toggleClass =
   "inline-flex min-h-11 items-center gap-2 rounded-[3px] border border-rule bg-surface px-3 text-sm font-medium text-ink hover:border-rule-strong";
@@ -271,6 +279,8 @@ function HeatmapView({
     return () => onShownChange?.(null);
   }, [shown, onShownChange]);
   const [showMoves, setShowMoves] = useState(true);
+  // The move a pointer or focus is on in the list or on the map.
+  const [hovered, setHovered] = useState<string | null>(null);
   const recorded = moves?.status === "recorded" ? moves.moves : null;
   // Arrows only in the first photo's frame: without camera correction each
   // end would be where its own photo saw it, and a camera that moved between
@@ -287,6 +297,47 @@ function HeatmapView({
       ? null
       : recorded.filter((move) => move.class_name === shown).length;
   const drawable = showMoves && traced !== null && traced.paths.length > 0;
+  // The moves to pick out: the one under the pointer or focus, otherwise
+  // those that arrived in the photo on screen. The rest are dimmed.
+  const active = useMemo(() => {
+    const paths = traced?.paths ?? [];
+    const pointed = paths.filter((path) => path.key === hovered);
+    if (pointed.length > 0) return new Set(pointed.map((path) => path.key));
+    return new Set(
+      paths
+        .filter((path) => path.move.after.photo_index === index)
+        .map((path) => path.key),
+    );
+  }, [traced, hovered, index]);
+  // The map's size on screen, so numbers are merged only where their
+  // badges would really cover each other.
+  const mapRef = useRef<HTMLDivElement>(null);
+  const [mapSize, setMapSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setMapSize({
+        width: entry.contentRect.width,
+        height: entry.contentRect.height,
+      }),
+    );
+    observer.observe(map);
+    return () => observer.disconnect();
+  }, []);
+  const labels = useMemo(
+    () =>
+      traced === null || mapSize === null
+        ? []
+        : clusterLabels(
+            traced.paths.map((path) => path.from),
+            mapSize,
+          ),
+    [traced, mapSize],
+  );
   const leftOut = describeLeftOut(framing);
   const filterId = `${idPrefix}-blur`;
   const pickerLabel = `${idPrefix}-classes`;
@@ -336,6 +387,7 @@ function HeatmapView({
       ) : null}
 
       <div
+        ref={mapRef}
         aria-hidden="true"
         className="relative w-full overflow-hidden rounded-[3px] border border-rule bg-sunken"
         style={{ aspectRatio: `${aspect}` }}
@@ -405,7 +457,13 @@ function HeatmapView({
                   key={path.key}
                   className="move-trail"
                   // Staggered like the photo's trails, but never for long.
-                  style={{ "--order": Math.min(order, MAX_STAGGERED_MOVES) }}
+                  style={{
+                    "--order": Math.min(order, MAX_STAGGERED_MOVES),
+                    opacity:
+                      active.size > 0 && !active.has(path.key)
+                        ? DIMMED_MOVE_OPACITY
+                        : undefined,
+                  }}
                 >
                   <path
                     d={d}
@@ -438,20 +496,57 @@ function HeatmapView({
             })}
           </svg>
         ) : null}
-        {/* Each arrow's number on the spot it left, matching the list below. */}
+        {/* Each arrow's number on the spot it left, matching the list below;
+            numbers that would cover each other share one badge. A click
+            opens the photo the move arrived in; keyboards and screen
+            readers use the list, which says the same. */}
         {drawable && shown
-          ? traced.paths.map((path, order) => (
+          ? labels.map((label) => (
               <span
-                key={`number-${path.key}`}
-                className="absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-stone text-[11px] font-semibold text-ink tabular"
+                key={`number-${traced.paths[label.members[0]].key}`}
+                className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-wrap items-center justify-center rounded-[10px] border-2 bg-stone text-[11px] font-semibold text-ink tabular"
                 style={{
-                  left: `${path.from.x * 100}%`,
-                  top: `${path.from.y * 100}%`,
+                  maxWidth: LABELS_PER_ROW * LABEL_NUMBER_PX + LABEL_RING_PX,
+                  left: `${label.x * 100}%`,
+                  top: `${label.y * 100}%`,
                   // Theme colours keep the number readable; the ring is the class.
                   borderColor: classColor(shown),
+                  // Faded like the arrows, so the picked one shows through.
+                  opacity:
+                    active.size > 0 &&
+                    !label.members.some((member) =>
+                      active.has(traced.paths[member].key),
+                    )
+                      ? DIMMED_LABEL_OPACITY
+                      : undefined,
                 }}
               >
-                {order + 1}
+                {label.members.map((member) => {
+                  const path = traced.paths[member];
+                  const numberClass = cn(
+                    "flex h-4 items-center justify-center rounded-full",
+                    active.has(path.key) && "bg-ink text-surface",
+                  );
+                  const width = { width: LABEL_NUMBER_PX };
+                  return onSelect ? (
+                    <button
+                      key={path.key}
+                      style={width}
+                      type="button"
+                      tabIndex={-1}
+                      className={cn(numberClass, "cursor-pointer")}
+                      onPointerEnter={() => setHovered(path.key)}
+                      onPointerLeave={() => setHovered(null)}
+                      onClick={() => onSelect(path.move.after.photo_index)}
+                    >
+                      {member + 1}
+                    </button>
+                  ) : (
+                    <span key={path.key} className={numberClass} style={width}>
+                      {member + 1}
+                    </span>
+                  );
+                })}
               </span>
             ))
           : null}
@@ -489,6 +584,7 @@ function HeatmapView({
             paths={traced.paths}
             index={index}
             onSelect={onSelect}
+            onHover={setHovered}
           />
         ) : null}
         {leftOut.map((note) => (
@@ -578,13 +674,23 @@ function MoveKey({
   paths,
   index,
   onSelect,
+  onHover,
 }: {
   paths: FramedMove[];
   index: number | undefined;
   onSelect: ((index: number) => void) | undefined;
+  /** The move under the pointer or focus, to pick out on the map. */
+  onHover: (key: string | null) => void;
 }) {
   const [all, setAll] = useState(false);
-  const shown = all ? paths : paths.slice(0, MOVE_KEY_SHOWN);
+  // The first few, and always a move into the photo on screen, so a number
+  // clicked on the map has its line here.
+  const shown = paths
+    .map((path, order) => ({ path, order }))
+    .filter(
+      ({ path, order }) =>
+        all || order < MOVE_KEY_SHOWN || path.move.after.photo_index === index,
+    );
   const ends = (path: FramedMove) =>
     [
       path.move.before.photo.captured_at,
@@ -605,7 +711,7 @@ function MoveKey({
         </p>
       ) : null}
       <ol className="flex flex-col gap-1 text-graphite">
-        {shown.map((path, order) => {
+        {shown.map(({ path, order }) => {
           const arrived = path.move.after.photo_index;
           const words = (
             <>
@@ -632,6 +738,10 @@ function MoveKey({
                   className="flex min-h-11 w-full items-baseline gap-2 rounded-[3px] px-1 py-1.5 text-left hover:bg-sunken aria-[current=true]:bg-sunken"
                   aria-current={arrived === index ? "true" : undefined}
                   onClick={() => onSelect(arrived)}
+                  onPointerEnter={() => onHover(path.key)}
+                  onPointerLeave={() => onHover(null)}
+                  onFocus={() => onHover(path.key)}
+                  onBlur={() => onHover(null)}
                 >
                   {words}
                 </button>

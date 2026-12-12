@@ -6,6 +6,8 @@ import {
   OUTSIDE_VIEW,
   blur,
   classDensity,
+  clusterLabels,
+  labelSize,
   classesIn,
   describeLeftOut,
   describePlacement,
@@ -386,4 +388,58 @@ test("framedMoves refuses a box index the photo does not have", () => {
     framedMoves(framed, [move("glass", [0, 0], [1, 0])], "glass"),
     { paths: [], leftOut: 1 },
   );
+});
+
+test("labels whose badges would touch share one badge, in order", () => {
+  const frame = { width: 400, height: 300 };
+  const clusters = clusterLabels(
+    [
+      { x: 0.1, y: 0.1 },
+      { x: 0.8, y: 0.8 },
+      { x: 0.12, y: 0.11 },
+      { x: 0.81, y: 0.79 },
+      { x: 0.5, y: 0.5 },
+    ],
+    frame,
+  );
+  assert.deepEqual(
+    clusters.map((cluster) => cluster.members),
+    [[0, 2], [1, 3], [4]],
+  );
+  // A badge sits where its first label would have.
+  assert.deepEqual({ x: clusters[0].x, y: clusters[0].y }, { x: 0.1, y: 0.1 });
+});
+
+test("a badge that grows by merging takes in the neighbours it now covers", () => {
+  // 30 px apart: two single badges (22 px wide) clear each other, but the
+  // first, once it holds two numbers (40 px), reaches the third.
+  const clusters = clusterLabels(
+    [
+      { x: 0.5, y: 0.5 },
+      { x: 0.5, y: 0.51 },
+      { x: 0.575, y: 0.5 },
+    ],
+    { width: 400, height: 300 },
+  );
+  assert.deepEqual(
+    clusters.map((cluster) => cluster.members),
+    [[0, 1, 2]],
+  );
+});
+
+test("labels far enough apart in pixels keep their own badges", () => {
+  const points = [
+    { x: 0.1, y: 0.5 },
+    { x: 0.13, y: 0.5 },
+  ];
+  // 12 px apart on a 400 px map; 36 px apart on a 1200 px one.
+  assert.equal(clusterLabels(points, { width: 400, height: 300 }).length, 1);
+  assert.equal(clusterLabels(points, { width: 1200, height: 900 }).length, 2);
+  assert.deepEqual(clusterLabels([], { width: 400, height: 300 }), []);
+});
+
+test("badges wrap after four numbers", () => {
+  assert.deepEqual(labelSize(1), { width: 22, height: 20 });
+  assert.deepEqual(labelSize(4), { width: 76, height: 20 });
+  assert.deepEqual(labelSize(6), { width: 76, height: 36 });
 });
