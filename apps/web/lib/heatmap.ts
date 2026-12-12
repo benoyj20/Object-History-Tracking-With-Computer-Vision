@@ -1,5 +1,5 @@
 import { photoList } from "./count-strip";
-import { classPlural } from "./format";
+import { classPlural, regionLabel } from "./format";
 import { standingPoint, type Move } from "./moves";
 import type { SessionBoxes } from "./session-boxes";
 
@@ -135,7 +135,8 @@ export function classesIn(framing: Framing, data: SessionBoxes): string[] {
   const photosWith = new Map<string, number>();
   for (const entry of data.photos) {
     for (const name of new Set(entry.objects.map((item) => item.class_name))) {
-      if (drawn.has(name)) photosWith.set(name, (photosWith.get(name) ?? 0) + 1);
+      if (drawn.has(name))
+        photosWith.set(name, (photosWith.get(name) ?? 0) + 1);
     }
   }
   return [...photosWith.entries()]
@@ -319,6 +320,12 @@ function third(fraction: number): 0 | 1 | 2 {
 }
 
 /** The region of a centre, or null when it lies outside the frame. */
+/** A region in a sentence: "at middle left", but "at the centre". */
+function placeName(region: string): string {
+  const label = regionLabel(region);
+  return label === "centre" ? "the centre" : label;
+}
+
 export function regionOf(x: number, y: number): string | null {
   if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return null;
   return `${VERTICAL[third(y)]} ${HORIZONTAL[third(x)]}`;
@@ -417,8 +424,8 @@ export function describePlacement(summary: PlacementSummary): string {
   const allPhotos = summary.photosWithClass === total;
   const parts = named.map(({ region, photos }, i) =>
     i === 0 && allPhotos
-      ? `${region} (${photos} of ${photosText(total)})`
-      : `${region} (${photosText(photos)})`,
+      ? `${placeName(region)} (${photos} of ${photosText(total)})`
+      : `${placeName(region)} (${photosText(photos)})`,
   );
   if (rest > 0) parts.push(`${rest} other ${rest === 1 ? "place" : "places"}`);
   const where = `${summary.regions.length > 1 ? "mostly " : ""}at ${listText(parts)}`;

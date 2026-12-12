@@ -3,7 +3,7 @@
 import { ClassGlyph, classColor } from "@/components/class-glyph";
 import { SpotHistory } from "@/components/spot-history";
 import { PanelHeading, PanelSubheading } from "@/components/panel-heading";
-import { countOf, formatClock } from "@/lib/format";
+import { countOf, formatClock, regionLabel } from "@/lib/format";
 import { boxMoveNotes, type SessionMoves } from "@/lib/moves";
 import type { Snapshot } from "@/lib/schemas";
 
@@ -93,7 +93,7 @@ export function PhotoObjects({
                     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                       <span className="font-medium text-ink">{item.label}</span>
                       <span className="text-xs text-graphite">
-                        {item.region}
+                        {regionLabel(item.region)}
                       </span>
                     </span>
                     {(moveNotes.get(index) ?? []).map((note, i) => (

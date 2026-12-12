@@ -5,6 +5,7 @@ import {
   formatMoment,
   joinAnd,
   plural,
+  regionLabel,
 } from "./format";
 import { isSessionId } from "./params";
 import { isoWithOffset, type Evidence } from "./schemas";
@@ -108,7 +109,7 @@ function parsedMoves(moves: unknown[]) {
 
 /** "glass, top left → bottom right, between 9:12 and 9:18 am" */
 function describeMove(move: z.infer<typeof toolMove>): string {
-  return `${move.class_name}, ${move.from_region} → ${move.to_region}, ${formatInterval(move.happened_after, move.happened_by)}`;
+  return `${move.class_name}, ${regionLabel(move.from_region)} → ${regionLabel(move.to_region)}, ${formatInterval(move.happened_after, move.happened_by)}`;
 }
 
 /** The class and session filters a lookup was made with, in words. */

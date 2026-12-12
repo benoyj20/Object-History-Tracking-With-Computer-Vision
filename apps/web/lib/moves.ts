@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { regionLabel } from "./format";
 import { referenceBoxSchema } from "./session-boxes";
 import { photoRefSchema, snapshotObjectSchema } from "./schemas";
 import { fetchFromService, query, type ServiceResult } from "./service-client";
@@ -123,12 +124,12 @@ export function boxMoveNotes(
     if (move.after.photo.photo_id === photoId)
       add(
         move.after.box,
-        `Moved here from the ${regionOf(move.before.position)} of photo ${move.before.photo_index + 1}`,
+        `Moved here from the ${regionLabel(regionOf(move.before.position))} of photo ${move.before.photo_index + 1}`,
       );
     if (move.before.photo.photo_id === photoId)
       add(
         move.before.box,
-        `Moves to the ${regionOf(move.after.position)} in photo ${move.after.photo_index + 1}`,
+        `Moves to the ${regionLabel(regionOf(move.after.position))} in photo ${move.after.photo_index + 1}`,
       );
   }
   return notes;
@@ -367,8 +368,8 @@ export function layoutTags(
 
 /** "back right → front left" style path in words, each end in its own photo. */
 export function movePath(move: Move): string {
-  const from = regionOf(move.before.position);
-  const to = regionOf(move.after.position);
+  const from = regionLabel(regionOf(move.before.position));
+  const to = regionLabel(regionOf(move.after.position));
   return from === to ? `shifted within the ${to}` : `${from} → ${to}`;
 }
 

@@ -162,6 +162,14 @@ test("the demo glass goes from the top right to the middle left", () => {
     after: { ...glass.after },
   });
   assert.equal(movePath(sameRegion), "shifted within the middle left");
+  // The middle square reads as the centre; the data keeps "middle centre".
+  const centre = { left: 0.4, top: 0.4, right: 0.6, bottom: 0.6 };
+  const inCentre = moved("cup", 1, 2, {
+    before: { ...glass.after, position: centre },
+    after: { ...glass.after, position: centre },
+  });
+  assert.equal(regionOf(centre), "middle centre");
+  assert.equal(movePath(inCentre), "shifted within the centre");
 });
 
 test("a move's share of the photo never reads as zero", () => {

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { classColor } from "@/components/class-glyph";
-import { formatInterval } from "@/lib/format";
+import { formatInterval, regionLabel } from "@/lib/format";
 import {
   arcPath,
   moveKey,
@@ -308,7 +308,7 @@ export function moveCaption(
   );
   const parts = arrived.map((move) => {
     const trail = byMove.get(moveKey(move));
-    const from = regionOf(move.before.position);
+    const from = regionLabel(regionOf(move.before.position));
     const base = `the ${move.class_name} from the ${from} of photo ${move.before.photo_index + 1} (${moveShare(move.distance_long_sides)} of the photo away)`;
     if (!ready) return base;
     if (trail?.from_box) {

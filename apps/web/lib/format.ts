@@ -151,3 +151,12 @@ export function joinAnd(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
+
+/**
+ * A region of the photo's 3x3 grid as the page says it: the middle square is
+ * just "centre" ("moved within the centre"). Data (the CSV, the service's
+ * answers) keeps the regular "middle centre".
+ */
+export function regionLabel(region: string): string {
+  return region === "middle centre" ? "centre" : region;
+}
