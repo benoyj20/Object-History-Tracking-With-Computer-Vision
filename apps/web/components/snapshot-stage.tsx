@@ -278,6 +278,15 @@ export function SnapshotStage({
               </span>
             </a>
           ) : null}
+          {/* Below lg the tabs come after the photo and its transport, a
+              screen or more down; this goes straight to them. */}
+          <a
+            href="#console-panel"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-rule-strong bg-surface px-3 text-sm font-medium text-ink hover:bg-sunken lg:hidden"
+          >
+            Ask &amp; lists
+            <span aria-hidden="true">↓</span>
+          </a>
           <p className="text-sm text-graphite" aria-live="polite">
             {loading ? "Loading photo…" : null}
           </p>
