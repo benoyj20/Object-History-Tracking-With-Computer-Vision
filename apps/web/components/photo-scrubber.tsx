@@ -1,6 +1,11 @@
 "use client";
 
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useRef,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { capitalise, formatSpan, photoValueText } from "@/lib/format";
 import type { PhotoRef } from "@/lib/schemas";
 import { nextChange, previousChange } from "@/lib/timeline";
@@ -114,9 +119,6 @@ export function PhotoScrubber({
     }
   }
 
-  const buttonClass =
-    "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-[3px] border border-rule bg-surface px-3 text-sm font-medium text-ink hover:border-rule-strong disabled:cursor-not-allowed disabled:opacity-45";
-
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-xs text-graphite tabular">
@@ -126,16 +128,19 @@ export function PhotoScrubber({
           </span>{" "}
           {formatSpan(photos[0].captured_at, photos[last].captured_at)}
         </span>
+        {/* Short, so it shares the label's line where it can: each line
+            here is taken from the photo above. Shift + M and 0 (zoom reset)
+            are in the buttons' titles. */}
         <span className="hidden sm:inline">
-          Keys: <kbd>←</kbd> <kbd>→</kbd> photos · <kbd>Home</kbd>{" "}
-          <kbd>End</kbd> first, last · <kbd>Shift</kbd> + <kbd>←</kbd>{" "}
-          <kbd>→</kbd> changes ·{" "}
+          Keys: <kbd>←</kbd> <kbd>→</kbd> photo · <kbd>Shift</kbd> <kbd>←</kbd>{" "}
+          <kbd>→</kbd> change ·{" "}
           {moveIndexes.length > 0 ? (
             <>
-              <kbd>M</kbd> / <kbd>Shift</kbd> + <kbd>M</kbd> {moveKind}s ·{" "}
+              <kbd>M</kbd> {moveKind} ·{" "}
             </>
           ) : null}
-          <kbd>B</kbd> boxes · <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> zoom
+          <kbd>Home</kbd> <kbd>End</kbd> first, last · <kbd>B</kbd> boxes ·{" "}
+          <kbd>+</kbd> <kbd>−</kbd> zoom
         </span>
       </div>
       <div
@@ -192,36 +197,31 @@ export function PhotoScrubber({
         />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        {/* Each pair wraps as a unit, so a phone never splits a step from its partner. */}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            className={buttonClass}
-            onClick={() => go(index - 1)}
-            disabled={index === 0}
-            aria-label="Earlier photo"
-            title="Earlier photo (←)"
-          >
-            <span aria-hidden="true">‹</span> Photo
-          </button>
+        {/* Each step pair is one stepper, "‹ 17 / 84 ›": the word sits once
+            between its arrows rather than on both buttons, so the transport
+            fits one row beside the photo and the photo keeps that height.
+            Each pair wraps as a unit, so a phone never splits a step from
+            its partner. The buttons carry the full names and keys. */}
+        <Stepper
+          arrows={["‹", "›"]}
+          earlier={{
+            label: "Earlier photo",
+            title: "Earlier photo (←)",
+            onClick: () => go(index - 1),
+            disabled: index === 0,
+          }}
+          later={{
+            label: "Later photo",
+            title: "Later photo (→)",
+            onClick: () => go(index + 1),
+            disabled: index === last,
+          }}
+        >
           {/* The slider speaks the position; this is the same number to see. */}
-          <span
-            aria-hidden="true"
-            className="min-w-[3.5rem] px-1 text-center text-sm text-graphite tabular"
-          >
+          <span className="inline-block min-w-[3.5rem] text-center tabular">
             {index + 1} / {photos.length}
           </span>
-          <button
-            type="button"
-            className={buttonClass}
-            onClick={() => go(index + 1)}
-            disabled={index === last}
-            aria-label="Later photo"
-            title="Later photo (→)"
-          >
-            Photo <span aria-hidden="true">›</span>
-          </button>
-        </div>
+        </Stepper>
         {/* On a phone the extra controls take their own row, after the steps. */}
         {children ? (
           <div className="order-last w-full sm:order-none sm:w-auto">
@@ -230,54 +230,99 @@ export function PhotoScrubber({
         ) : null}
         {/* The change and move steps wrap together, kept at the right. */}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              className={buttonClass}
-              onClick={() => previous !== null && go(previous)}
-              disabled={previous === null}
-              aria-label="Previous change"
-              title="Previous change (Shift + ←)"
-            >
-              <span aria-hidden="true">«</span> Change
-            </button>
-            <button
-              type="button"
-              className={buttonClass}
-              onClick={() => next !== null && go(next)}
-              disabled={next === null}
-              aria-label="Next change"
-              title="Next change (Shift + →)"
-            >
-              Change <span aria-hidden="true">»</span>
-            </button>
-          </div>
+          <Stepper
+            arrows={["«", "»"]}
+            earlier={{
+              label: "Previous change",
+              title: "Previous change (Shift + ←)",
+              onClick: () => previous !== null && go(previous),
+              disabled: previous === null,
+            }}
+            later={{
+              label: "Next change",
+              title: "Next change (Shift + →)",
+              onClick: () => next !== null && go(next),
+              disabled: next === null,
+            }}
+          >
+            Change
+          </Stepper>
           {moveIndexes.length > 0 ? (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                className={buttonClass}
-                onClick={() => previousMove !== null && go(previousMove)}
-                disabled={previousMove === null}
-                aria-label={`Previous ${moveKind}`}
-                title={`Previous ${moveKind} (Shift + M)`}
-              >
-                <span aria-hidden="true">«</span> {moveLabel}
-              </button>
-              <button
-                type="button"
-                className={buttonClass}
-                onClick={() => nextMove !== null && go(nextMove)}
-                disabled={nextMove === null}
-                aria-label={`Next ${moveKind}`}
-                title={`Next ${moveKind} (M)`}
-              >
-                {moveLabel} <span aria-hidden="true">»</span>
-              </button>
-            </div>
+            <Stepper
+              arrows={["«", "»"]}
+              earlier={{
+                label: `Previous ${moveKind}`,
+                title: `Previous ${moveKind} (Shift + M)`,
+                onClick: () => previousMove !== null && go(previousMove),
+                disabled: previousMove === null,
+              }}
+              later={{
+                label: `Next ${moveKind}`,
+                title: `Next ${moveKind} (M)`,
+                onClick: () => nextMove !== null && go(nextMove),
+                disabled: nextMove === null,
+              }}
+            >
+              {moveLabel}
+            </Stepper>
           ) : null}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A 44 px arrow button, as the other console controls. */
+const STEP_BUTTON =
+  "inline-flex size-11 items-center justify-center rounded-[3px] border border-rule bg-surface text-base font-medium text-ink hover:border-rule-strong disabled:cursor-not-allowed disabled:opacity-45";
+
+interface Step {
+  label: string;
+  title: string;
+  onClick: () => void;
+  disabled: boolean;
+}
+
+/** Two arrow buttons with what they step through between them. */
+function Stepper({
+  arrows,
+  earlier,
+  later,
+  children,
+}: {
+  arrows: [string, string];
+  earlier: Step;
+  later: Step;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        className={STEP_BUTTON}
+        onClick={earlier.onClick}
+        disabled={earlier.disabled}
+        aria-label={earlier.label}
+        title={earlier.title}
+      >
+        <span aria-hidden="true">{arrows[0]}</span>
+      </button>
+      <span
+        aria-hidden="true"
+        className="px-1 text-sm font-medium whitespace-nowrap text-ink"
+      >
+        {children}
+      </span>
+      <button
+        type="button"
+        className={STEP_BUTTON}
+        onClick={later.onClick}
+        disabled={later.disabled}
+        aria-label={later.label}
+        title={later.title}
+      >
+        <span aria-hidden="true">{arrows[1]}</span>
+      </button>
     </div>
   );
 }

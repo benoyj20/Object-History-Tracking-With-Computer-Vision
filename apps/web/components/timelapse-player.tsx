@@ -177,19 +177,41 @@ export function TimelapsePlayer({
           className={cn(
             buttonClass,
             "tabular",
-            variant === "bar" && "px-2",
             speed === option &&
               "border-ink bg-sunken font-semibold hover:border-ink",
           )}
-          onClick={() => {
-            setSpeed(option);
-            if (playing) setStatus(`Playing at ${speedLabel(option)}.`);
-          }}
+          onClick={() => chooseSpeed(option)}
         >
           {speedLabel(option)}
         </button>
       ))}
     </div>
+  );
+  function chooseSpeed(option: TimelapseSpeed) {
+    setSpeed(option);
+    if (playing) setStatus(`Playing at ${speedLabel(option)}.`);
+  }
+  // Under the photo one menu instead of four buttons, so the transport stays
+  // one row and the photo keeps that height; "1×" as video players show it.
+  const speedMenu = (
+    <select
+      aria-label="Playback speed"
+      title="Playback speed"
+      className="min-h-11 rounded-[3px] border border-rule bg-surface px-2 text-sm font-medium text-ink tabular hover:border-rule-strong"
+      value={speed}
+      onChange={(event) => {
+        const option = TIMELAPSE_SPEEDS.find(
+          (candidate) => String(candidate) === event.target.value,
+        );
+        if (option !== undefined) chooseSpeed(option);
+      }}
+    >
+      {TIMELAPSE_SPEEDS.map((option) => (
+        <option key={option} value={option}>
+          {speedLabel(option)}
+        </option>
+      ))}
+    </select>
   );
   const loopButton = (
     <button
@@ -204,9 +226,9 @@ export function TimelapsePlayer({
     >
       <span aria-hidden="true">↻</span>
       {variant === "bar" ? (
-        // On a phone the bar shows only the mark, so it fits one row; the
-        // pressed state says whether it is on.
-        <span className="sr-only sm:not-sr-only">Loop</span>
+        // The bar shows only the mark, so the transport fits one row; the
+        // pressed state says whether it is on, the title what it does.
+        <span className="sr-only">Loop</span>
       ) : (
         `Loop ${loop ? "on" : "off"}`
       )}
@@ -238,7 +260,7 @@ export function TimelapsePlayer({
         className={cn("flex flex-wrap items-center gap-1", className)}
       >
         {playButton}
-        {speedButtons}
+        {speedMenu}
         {loopButton}
         {playing && loading ? (
           <span className="text-xs text-graphite">waiting for the photo</span>

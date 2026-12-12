@@ -238,6 +238,7 @@ export function ZoomablePhoto({
         {zoomed ? (
           <ZoomButton
             label="Zoom out"
+            shortcut="−"
             disabled={false}
             onClick={() => onView((current) => zoomAt(current, 1 / ZOOM_STEP))}
           >
@@ -256,6 +257,7 @@ export function ZoomablePhoto({
         <ZoomButton
           ref={zoomIn}
           label="Zoom in"
+          shortcut="+"
           disabled={view.scale >= 5.999}
           onClick={() => onView((current) => zoomAt(current, ZOOM_STEP))}
         >
@@ -265,6 +267,7 @@ export function ZoomablePhoto({
           <button
             type="button"
             onClick={() => onView(() => NO_ZOOM)}
+            title="Reset zoom (0)"
             className="min-h-11 rounded-[3px] px-3 text-xs font-medium text-ink hover:bg-sunken"
           >
             Reset
@@ -283,12 +286,15 @@ export function ZoomablePhoto({
 function ZoomButton({
   ref,
   label,
+  shortcut,
   disabled,
   onClick,
   children,
 }: {
   ref?: Ref<HTMLButtonElement>;
   label: string;
+  /** The key that does the same, said in the tooltip. */
+  shortcut: string;
   disabled: boolean;
   onClick: () => void;
   children: ReactNode;
@@ -298,7 +304,7 @@ function ZoomButton({
       ref={ref}
       type="button"
       aria-label={label}
-      title={label}
+      title={`${label} (${shortcut})`}
       disabled={disabled}
       onClick={onClick}
       className="flex size-11 items-center justify-center rounded-full text-lg font-medium text-ink hover:bg-sunken disabled:opacity-35"
