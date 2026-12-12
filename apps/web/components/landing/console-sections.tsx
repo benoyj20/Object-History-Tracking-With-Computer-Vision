@@ -1572,7 +1572,10 @@ export function ConsoleFooter() {
         <div className="flex flex-col gap-4 border-t border-rule pt-8 text-sm text-graphite sm:flex-row sm:items-center sm:justify-between">
           <Logo markClassName="size-7" />
           <p>Version history for your kitchen counter.</p>
-          <p>Demo photos are drawn. No real kitchen appears on this site.</p>
+          <p>
+            Demo photos are drawn. While your history service runs, “Everything
+            on the counter” shows your own latest session instead.
+          </p>
         </div>
       </div>
     </footer>
