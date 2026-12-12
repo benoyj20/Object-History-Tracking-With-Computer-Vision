@@ -250,16 +250,26 @@ export function addressSession(href: string): string | null {
  * parameters kept, and the session named so the address says whose tab and
  * class these are. Ask and no class are the defaults and are left out. Null
  * when the address is another session's (a link to it is still loading), which
- * must not be rewritten.
+ * must not be rewritten, unless it is `replaced`: the session the page was
+ * asked for but could not show (unknown, or a time in another session), whose
+ * name gives way to the one shown.
  */
 export function addressWithView(
   href: string,
   sessionId: string,
   view: ConsoleView,
+  replaced: string | null = null,
 ): string | null {
   const named = addressSession(href);
-  if (named !== null && named !== sessionId) return null;
+  const giveWay = named !== null && named === replaced && named !== sessionId;
+  if (named !== null && named !== sessionId && !giveWay) return null;
   const url = new URL(href, "http://localhost");
+  if (giveWay) {
+    url.searchParams.set("session", sessionId);
+    const photo = url.searchParams.get("photo");
+    if (photo !== null && splitPhotoId(photo)?.session !== sessionId)
+      url.searchParams.delete("photo");
+  }
   if (!url.searchParams.has("session"))
     url.searchParams.set("session", sessionId);
   const wanted: [string, string | null][] = [

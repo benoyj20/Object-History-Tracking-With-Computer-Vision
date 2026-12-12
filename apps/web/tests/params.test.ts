@@ -199,6 +199,27 @@ test("the address always names its session, and is never rewritten for another",
   assert.equal(addressSession("/app"), null);
 });
 
+test("an address naming a session the page could not show gives way to the one shown", () => {
+  const view = {
+    tab: "moves" as const,
+    moveClass: null,
+    compare: null,
+    stage: "detections" as const,
+  };
+  // An unknown session: the shown one replaces it, and a photo of it goes.
+  assert.equal(
+    addressWithView("/app?session=gone&photo=gone%2F1.jpg", "s1", view, "gone"),
+    "/app?session=s1&tab=moves",
+  );
+  // Named only through its photo.
+  assert.equal(
+    addressWithView("/app?photo=gone%2F1.jpg", "s1", view, "gone"),
+    "/app?session=s1&tab=moves",
+  );
+  // A link to another real session that is still loading is left alone.
+  assert.equal(addressWithView("/app?session=s2", "s1", view, "gone"), null);
+});
+
 test("a view saved in a history entry is read back only when well formed", () => {
   const saved = viewState({
     tab: "where",

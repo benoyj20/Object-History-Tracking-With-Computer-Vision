@@ -118,6 +118,7 @@ export function CounterWorkbench({
   initialMoveClass = null,
   initialCompare = null,
   initialStage = null,
+  replacedSession = null,
   aside = null,
   moves = null,
 }: {
@@ -139,6 +140,8 @@ export function CounterWorkbench({
   initialCompare?: CompareChoice | null;
   /** The photo stage's view the address named (`stage=3d`); null for the photo. */
   initialStage?: StageMode | null;
+  /** The session the address named but the page could not show, if any. */
+  replacedSession?: string | null;
   /**
    * The question panel, owned by the page so the conversation outlives a
    * change of photo or session. It is the side panel's Ask tab.
@@ -297,6 +300,7 @@ export function CounterWorkbench({
   // the address and history entry.
   const writeAddress = useConsoleAddress({
     sessionId,
+    replacedSession,
     // A new object with every server render of the page.
     page: initialSnapshot,
     view: { tab, moveClass, compare, stage: stageMode },

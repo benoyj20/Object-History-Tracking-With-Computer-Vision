@@ -102,12 +102,15 @@ function routerOwnsEntry(state: unknown): boolean {
 
 export function useConsoleAddress({
   sessionId,
+  replacedSession = null,
   page,
   view,
   linked,
   adopt,
 }: {
   sessionId: string;
+  /** A session the address names but the page could not show; see `addressWithView`. */
+  replacedSession?: string | null;
   /**
    * Any value that is new with each server render of the page (a link, Back
    * or Forward, a refresh): the sign that the view may need to change.
@@ -125,9 +128,9 @@ export function useConsoleAddress({
   /** Shows a view the address or history entry asks for. */
   adopt: (next: ConsoleView) => void;
 }) {
-  const latest = useRef({ sessionId, view, linked, adopt });
+  const latest = useRef({ sessionId, replacedSession, view, linked, adopt });
   useEffect(() => {
-    latest.current = { sessionId, view, linked, adopt };
+    latest.current = { sessionId, replacedSession, view, linked, adopt };
   });
 
   const linkLoadingSince = useRef<number | null>(null);
@@ -187,10 +190,14 @@ export function useConsoleAddress({
       // page first loads), a write would go round it and leave the entry
       // without that state.
       if (!routerOwnsEntry(window.history.state)) return false;
-      const { sessionId: id, view: shown } = latest.current;
+      const {
+        sessionId: id,
+        replacedSession: replaced,
+        view: shown,
+      } = latest.current;
       const show = wanted ?? shown;
       const href = currentHref();
-      const next = addressWithView(base ?? href, id, show);
+      const next = addressWithView(base ?? href, id, show, replaced);
       if (next === null) return true;
       const saved = savedView(window.history.state);
       if (next === href && sameView(saved, show)) return true;

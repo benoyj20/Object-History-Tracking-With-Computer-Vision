@@ -223,6 +223,19 @@ export default async function AppPage(props: PageProps<"/app">) {
   if (!sessionId || !sessionList.some((s) => s.session_id === sessionId)) {
     sessionId = sessionList[sessionList.length - 1].session_id;
   }
+  // The session the link named, when another is shown: said on the page, and
+  // the address gives way to the one shown (lib/params.ts addressWithView).
+  const namedSession =
+    selection.session ?? selection.photo?.split("/")[0] ?? null;
+  const replacedSession =
+    namedSession !== null && namedSession !== sessionId ? namedSession : null;
+  if (
+    notice === null &&
+    namedSession !== null &&
+    !sessionList.some((s) => s.session_id === namedSession)
+  ) {
+    notice = `The link names a session the history does not have (${namedSession}), so the latest session is shown.`;
+  }
   const [photos, events, detected, confidence, moves] = await Promise.all([
     getSessionPhotos(sessionId),
     getSessionEvents(sessionId),
@@ -250,6 +263,10 @@ export default async function AppPage(props: PageProps<"/app">) {
     selection.photo && sessionPhotos.some((p) => p.photo_id === selection.photo)
       ? selection.photo
       : null;
+  if (notice === null && selection.photo && !wanted && !selection.at) {
+    notice =
+      "The photo in the link is not in this session, so its last photo is shown.";
+  }
   if (
     !snapshotResult ||
     snapshotResult.kind !== "ok" ||
@@ -356,6 +373,7 @@ export default async function AppPage(props: PageProps<"/app">) {
           initialMoveClass={selection.moveClass}
           initialCompare={selection.compare}
           initialStage={selection.stage}
+          replacedSession={replacedSession}
           // Optional: without it the change log shows no estimates.
           confidence={confidence.kind === "ok" ? confidence.data.changes : null}
           // Optional: without it the Moves tab says the moves could not be loaded.
