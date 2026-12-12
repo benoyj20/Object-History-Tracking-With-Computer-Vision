@@ -169,9 +169,10 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   a list of their times that opens each move's photo, leaving out (and counting) moves whose
   photos are not in that frame (Moves and Where share the chosen class, and the M key follows
   it on both); and the 3D counter draws the old spot and an arc when it lies in view. The open
-  tab, chosen class and Compare tab photos are kept in the page address
-  (`?tab=moves&class=cup`, `?tab=compare&from=3&to=60`) and in each history entry, so reloads,
-  links, Back and Forward keep the view; stepping to another session keeps the tab and class;
+  tab, chosen class, Compare tab photos and the 3D view are kept in the page address
+  (`?tab=moves&class=cup`, `?tab=compare&from=3&to=60`, `&stage=3d`) and in each history entry,
+  so reloads, links, Back and Forward keep the view; stepping to another session keeps the tab,
+  class and 3D view;
   the landing page links to each tab. The Where map picks out the move for the photo shown (or
   the list row pointed at), its numbers open their photos, and "Enlarge map" shows it as
   large as the window allows. Each

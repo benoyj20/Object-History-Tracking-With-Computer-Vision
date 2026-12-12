@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { StageMode } from "@/lib/params";
 import { BeforeAfter } from "@/components/before-after";
 import { BoxOverlay } from "@/components/box-overlay";
 import {
@@ -50,7 +51,7 @@ import type { ZoomView } from "@/lib/zoom";
  * view sits in `.stage-fit`, which sizes it to the room left (app/renders.css).
  */
 
-export type StageMode = "detections" | "3d";
+export type { StageMode };
 
 export function SnapshotStage({
   snapshot,

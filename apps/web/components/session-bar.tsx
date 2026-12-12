@@ -91,7 +91,7 @@ export function SessionBar({
     popover.addEventListener("toggle", onToggle);
     return () => popover.removeEventListener("toggle", onToggle);
   }, []);
-  // Another session opens in the tab and class on screen, so stepping
+  // Another session opens in the tab, class and stage view on screen, so stepping
   // through sessions compares like with like.
   const view = useShownView();
   const sessionHref = (id: string) =>
@@ -99,6 +99,7 @@ export function SessionBar({
       session: id,
       tab: view?.tab ?? null,
       moveClass: view?.moveClass ?? null,
+      stage: view?.stage ?? null,
     });
   const at = sessions.findIndex((session) => session.id === currentId);
   const current = sessions[at] ?? sessions[sessions.length - 1];

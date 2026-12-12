@@ -68,8 +68,8 @@ export function announceNavigation() {
 
 /*
  * The view on screen, for links outside the console (the session bar's steps
- * and menu) that should open another session in the same tab and class
- * (not the Compare tab's photos, which are this session's).
+ * and menu) that should open another session in the same tab, class and
+ * stage view (not the Compare tab's photos, which are this session's).
  * Null while no console is mounted.
  */
 let shownView: ConsoleView | null = null;
@@ -120,6 +120,7 @@ export function useConsoleAddress({
     tab: ConsoleView["tab"] | null;
     moveClass: string | null;
     compare: ConsoleView["compare"];
+    stage: ConsoleView["stage"] | null;
   };
   /** Shows a view the address or history entry asks for. */
   adopt: (next: ConsoleView) => void;
@@ -166,6 +167,7 @@ export function useConsoleAddress({
       tab: asked.tab ?? shown.tab,
       moveClass: asked.moveClass ?? shown.moveClass,
       compare: asked.compare ?? shown.compare,
+      stage: asked.stage ?? shown.stage,
     };
     adopted.current = next;
     latest.current.adopt(next);
@@ -198,7 +200,7 @@ export function useConsoleAddress({
     [],
   );
 
-  const { tab, moveClass } = view;
+  const { tab, moveClass, stage } = view;
   const compareFrom = view.compare?.from ?? null;
   const compareTo = view.compare?.to ?? null;
   useEffect(() => {
@@ -207,8 +209,9 @@ export function useConsoleAddress({
       moveClass,
       compare:
         compareFrom === null ? null : { from: compareFrom, to: compareTo },
+      stage,
     });
-  }, [tab, moveClass, compareFrom, compareTo]);
+  }, [tab, moveClass, compareFrom, compareTo, stage]);
   useEffect(() => () => publishView(null), []);
 
   // After every render: write the view if the address or entry does not say

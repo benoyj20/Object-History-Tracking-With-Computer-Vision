@@ -342,6 +342,7 @@ export default async function AppPage(props: PageProps<"/app">) {
           initialTab={selection.tab}
           initialMoveClass={selection.moveClass}
           initialCompare={selection.compare}
+          initialStage={selection.stage}
           // Optional: without it the change log shows no estimates.
           confidence={confidence.kind === "ok" ? confidence.data.changes : null}
           // Optional: without it the Moves tab says the moves could not be loaded.

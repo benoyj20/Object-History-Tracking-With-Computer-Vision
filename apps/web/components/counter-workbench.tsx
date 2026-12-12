@@ -91,6 +91,7 @@ export function CounterWorkbench({
   initialTab = null,
   initialMoveClass = null,
   initialCompare = null,
+  initialStage = null,
   aside = null,
   moves = null,
 }: {
@@ -110,6 +111,8 @@ export function CounterWorkbench({
   initialMoveClass?: string | null;
   /** The Compare tab's photos the URL chose; null for its defaults. */
   initialCompare?: CompareChoice | null;
+  /** The photo stage's view the address named (`stage=3d`); null for the photo. */
+  initialStage?: StageMode | null;
   /**
    * The question panel, owned by the page so the conversation outlives a
    * change of photo or session. It is the side panel's Ask tab.
@@ -179,7 +182,9 @@ export function CounterWorkbench({
   const [targetIndex, setTargetIndex] = useState<number | null>(null);
   // Kept here, not in the stage, because the stage remounts for every photo.
   const [showBoxes, setShowBoxes] = useState(true);
-  const [stageMode, setStageMode] = useState<StageMode>("detections");
+  const [stageMode, setStageMode] = useState<StageMode>(
+    initialStage ?? "detections",
+  );
   const [view, setView] = useState<ZoomView>(NO_ZOOM);
   const [focus, setFocus] = useState(focusClass);
   // The box the "In photo" list points at, drawn highlighted on the photo.
@@ -262,20 +267,22 @@ export function CounterWorkbench({
       ?.scrollIntoView({ block: "start" });
   }, []);
 
-  // The open tab, chosen class and compared photos live in the address and
-  // history entry.
+  // The open tab, chosen class, compared photos and the stage's view live in
+  // the address and history entry.
   const writeAddress = useConsoleAddress({
     sessionId,
     // A new object with every server render of the page.
     page: initialSnapshot,
-    view: { tab, moveClass, compare },
+    view: { tab, moveClass, compare, stage: stageMode },
     linked: {
       tab: initialTab,
       moveClass: initialMoveClass,
       compare: initialCompare,
+      stage: initialStage,
     },
     adopt: (next) => {
       setTab(next.tab);
+      setStageMode(next.stage);
       chooseCompare(next.compare);
       setMoveFilter(
         next.moveClass === null

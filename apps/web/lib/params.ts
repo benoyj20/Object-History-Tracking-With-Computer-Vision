@@ -80,6 +80,15 @@ export interface PageSelection {
   moveClass: string | null;
   /** The Compare tab's two photos (`from` and `to`); null for its defaults. */
   compare: CompareChoice | null;
+  /** How the photo stage draws the photo (`stage`); null where not named. */
+  stage: StageMode | null;
+}
+
+/** The photo stage's view: the photo with its boxes, or the 3D counter. */
+export type StageMode = "detections" | "3d";
+
+function isStageMode(value: unknown): value is StageMode {
+  return value === "detections" || value === "3d";
 }
 
 /**
@@ -157,6 +166,7 @@ export function readSelection(params: SearchParams): PageSelection {
   const tab = first(params.tab);
   const moveClass = first(params.class);
   const compare = readCompare(first(params.from), first(params.to));
+  const stage = first(params.stage);
   return {
     session: isSessionId(session) ? session : null,
     photo: isPhotoId(photo) ? photo : null,
@@ -165,6 +175,7 @@ export function readSelection(params: SearchParams): PageSelection {
     tab: tab !== undefined && isPanelTab(tab) ? tab : null,
     moveClass: isClassName(moveClass) ? moveClass : null,
     compare,
+    stage: isStageMode(stage) ? stage : null,
   };
 }
 
@@ -183,6 +194,8 @@ export function selectionHref(selection: Partial<PageSelection>): string {
   if (selection.moveClass) search.set("class", selection.moveClass);
   for (const [key, value] of compareParams(selection.compare ?? null))
     if (value !== null) search.set(key, value);
+  // The photo with its boxes is the default, so only 3D is written.
+  if (selection.stage === "3d") search.set("stage", "3d");
   const text = search.toString();
   return text ? `${APP_PATH}?${text}` : APP_PATH;
 }
@@ -199,12 +212,13 @@ function compareParams(
 
 /**
  * What the console shows that its address keeps: the open tab, the chosen
- * class, and the Compare tab's photos.
+ * class, the Compare tab's photos, and the photo stage's view.
  */
 export interface ConsoleView {
   tab: PanelTab;
   moveClass: string | null;
   compare: CompareChoice | null;
+  stage: StageMode;
 }
 
 /** Whether two views show the same thing. */
@@ -217,7 +231,8 @@ export function sameView(
     a.tab === b.tab &&
     a.moveClass === b.moveClass &&
     a.compare?.from === b.compare?.from &&
-    a.compare?.to === b.compare?.to
+    a.compare?.to === b.compare?.to &&
+    a.stage === b.stage
   );
 }
 
@@ -251,6 +266,7 @@ export function addressWithView(
     ["tab", view.tab === "ask" ? null : view.tab],
     ["class", view.moveClass],
     ...compareParams(view.compare),
+    ["stage", view.stage === "3d" ? "3d" : null],
   ];
   for (const [key, value] of wanted) {
     if (value === null) url.searchParams.delete(key);
@@ -271,6 +287,7 @@ export function viewState(view: ConsoleView): { consoleView: ConsoleView } {
       tab: view.tab,
       moveClass: view.moveClass,
       compare: view.compare,
+      stage: view.stage,
     },
   };
 }
@@ -298,6 +315,9 @@ export function savedView(state: unknown): ConsoleView | null {
   const compare = "compare" in view ? view.compare : null;
   if (compare !== null && compare !== undefined && !isCompareChoice(compare))
     return null;
+  // Entries saved before the stage's view was kept show the photo.
+  const stage = "stage" in view ? view.stage : "detections";
+  if (!isStageMode(stage)) return null;
   return {
     tab,
     moveClass,
@@ -305,6 +325,7 @@ export function savedView(state: unknown): ConsoleView | null {
       compare === null || compare === undefined
         ? null
         : { from: compare.from, to: compare.to },
+    stage,
   };
 }
 

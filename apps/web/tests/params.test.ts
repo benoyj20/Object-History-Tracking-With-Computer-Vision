@@ -70,6 +70,7 @@ test("malformed URL state is dropped, not forwarded", () => {
       tab: null,
       moveClass: null,
       compare: null,
+      stage: null,
     },
   );
   const good = readSelection({
@@ -132,6 +133,7 @@ test("the open tab and chosen class are written into the address in place", () =
       tab: "moves",
       moveClass: "cup",
       compare: null,
+      stage: "detections",
     }),
     "/app?session=s1&photo=s1%2F000001.jpg&tab=moves&class=cup",
   );
@@ -141,6 +143,7 @@ test("the open tab and chosen class are written into the address in place", () =
       tab: "ask",
       moveClass: null,
       compare: null,
+      stage: "detections",
     }),
     photo,
   );
@@ -149,7 +152,12 @@ test("the open tab and chosen class are written into the address in place", () =
     addressWithView(
       "/app?session=s1&at=2026-12-01T09%3A20%3A00-05%3A00&focus=cup",
       "s1",
-      { tab: "where", moveClass: "wine glass", compare: null },
+      {
+        tab: "where",
+        moveClass: "wine glass",
+        compare: null,
+        stage: "detections",
+      },
     ),
     "/app?session=s1&at=2026-12-01T09%3A20%3A00-05%3A00&focus=cup&tab=where&class=wine+glass",
   );
@@ -163,6 +171,7 @@ test("the address always names its session, and is never rewritten for another",
       tab: "ask",
       moveClass: null,
       compare: null,
+      stage: "detections",
     }),
     "/app?session=s2",
   );
@@ -172,6 +181,7 @@ test("the address always names its session, and is never rewritten for another",
       tab: "moves",
       moveClass: null,
       compare: null,
+      stage: "detections",
     }),
     null,
   );
@@ -180,6 +190,7 @@ test("the address always names its session, and is never rewritten for another",
       tab: "moves",
       moveClass: null,
       compare: null,
+      stage: "detections",
     }),
     null,
   );
@@ -189,20 +200,34 @@ test("the address always names its session, and is never rewritten for another",
 });
 
 test("a view saved in a history entry is read back only when well formed", () => {
-  const saved = viewState({ tab: "where", moveClass: "cup", compare: null });
+  const saved = viewState({
+    tab: "where",
+    moveClass: "cup",
+    compare: null,
+    stage: "detections",
+  });
   assert.deepEqual(Object.keys(saved), ["consoleView"]);
   // As the router leaves it: its own fields beside ours.
   assert.deepEqual(savedView({ __NA: true, ...saved }), {
     tab: "where",
     moveClass: "cup",
     compare: null,
+    stage: "detections",
   });
   assert.deepEqual(
-    savedView(viewState({ tab: "ask", moveClass: null, compare: null })),
+    savedView(
+      viewState({
+        tab: "ask",
+        moveClass: null,
+        compare: null,
+        stage: "detections",
+      }),
+    ),
     {
       tab: "ask",
       moveClass: null,
       compare: null,
+      stage: "detections",
     },
   );
   for (const bad of [
@@ -241,6 +266,7 @@ test("the Compare tab's photos are written into the address and history entry", 
     tab: "compare" as const,
     moveClass: null,
     compare: { from: 0, to: 9 },
+    stage: "detections" as const,
   };
   assert.equal(
     addressWithView("/app?session=s1", "s1", view),
@@ -250,6 +276,7 @@ test("the Compare tab's photos are written into the address and history entry", 
     addressWithView("/app?session=s1&tab=compare&from=1&to=10", "s1", {
       ...view,
       compare: null,
+      stage: "detections",
     }),
     "/app?session=s1&tab=compare",
   );
@@ -257,7 +284,7 @@ test("the Compare tab's photos are written into the address and history entry", 
   // An entry saved before the photos were kept still reads, with none.
   assert.deepEqual(
     savedView({ consoleView: { tab: "moves", moveClass: null } }),
-    { tab: "moves", moveClass: null, compare: null },
+    { tab: "moves", moveClass: null, compare: null, stage: "detections" },
   );
   for (const compare of [
     { from: -1, to: null },
@@ -275,6 +302,52 @@ test("the Compare tab's photos are written into the address and history entry", 
   );
   assert.equal(sameView(view, null), false);
   assert.equal(sameView(null, null), true);
+});
+
+test("the 3D view survives the address, history entries and other sessions' links", () => {
+  assert.equal(readSelection({ stage: "3d" }).stage, "3d");
+  assert.equal(readSelection({ stage: "detections" }).stage, "detections");
+  for (const bad of ["3D", "map", ""])
+    assert.equal(readSelection({ stage: bad }).stage, null);
+  assert.equal(
+    selectionHref({ session: "s2", tab: "moves", stage: "3d" }),
+    "/app?session=s2&tab=moves&stage=3d",
+  );
+  // The photo is the default, so it leaves the address.
+  assert.equal(
+    selectionHref({ session: "s2", stage: "detections" }),
+    "/app?session=s2",
+  );
+  const view = {
+    tab: "photo" as const,
+    moveClass: null,
+    compare: null,
+    stage: "3d" as const,
+  };
+  assert.equal(
+    addressWithView("/app?session=s1", "s1", view),
+    "/app?session=s1&tab=photo&stage=3d",
+  );
+  assert.equal(
+    addressWithView("/app?session=s1&tab=photo&stage=3d", "s1", {
+      ...view,
+      stage: "detections",
+    }),
+    "/app?session=s1&tab=photo",
+  );
+  assert.deepEqual(savedView(viewState(view)), view);
+  assert.equal(sameView(view, { ...view, stage: "detections" }), false);
+  // Entries saved before the view was kept show the photo; a bad one is refused.
+  assert.equal(
+    savedView({ consoleView: { tab: "photo", moveClass: null } })?.stage,
+    "detections",
+  );
+  assert.equal(
+    savedView({
+      consoleView: { tab: "photo", moveClass: null, stage: "map" },
+    }),
+    null,
+  );
 });
 
 test("only same-site browser requests may ask questions", () => {
