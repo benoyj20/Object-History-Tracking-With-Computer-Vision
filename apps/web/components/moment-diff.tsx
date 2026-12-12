@@ -188,7 +188,9 @@ function MomentComparison({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid items-end gap-2 @sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      {/* Side by side only where each select can show "Photo 12 · 4:18:50 pm"
+          whole; in the side panel they stack. */}
+      <div className="grid items-end gap-2 @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-1">
           <label
             htmlFor={`${id}-from`}
@@ -207,7 +209,10 @@ function MomentComparison({
         </div>
         <button
           type="button"
-          className={cn(pill, "min-w-11 px-0 text-base")}
+          className={cn(
+            pill,
+            "min-w-11 justify-self-start px-0 text-base @md:justify-self-auto",
+          )}
           onClick={() => {
             setFromChoice(to);
             setToChoice(from);
