@@ -606,6 +606,18 @@ export function CounterWorkbench({
         // Clear of the sticky site header when scrolled into view.
         className="flex min-w-0 scroll-mt-28 flex-col gap-3 lg:min-h-0"
       >
+        {/* At the column's top, which the jump scrolls to, so it is on
+            screen as soon as the photo is. */}
+        {returnTab !== null && returnTab === tab ? (
+          <button
+            type="button"
+            onClick={backToList}
+            className="inline-flex min-h-11 items-center gap-2 self-start rounded-[3px] border border-rule-strong bg-surface px-4 text-sm font-medium text-ink hover:bg-sunken lg:hidden"
+          >
+            <span aria-hidden="true">↓</span>
+            Back to the {tabLabel(returnTab)} list
+          </button>
+        ) : null}
         <SnapshotStage
           key={snapshot.photo?.photo_id ?? "none"}
           snapshot={snapshot}
@@ -703,16 +715,6 @@ export function CounterWorkbench({
             {keyNote?.at === index ? keyNote.text : null}
           </p>
         </div>
-        {returnTab !== null && returnTab === tab ? (
-          <button
-            type="button"
-            onClick={backToList}
-            className="inline-flex min-h-11 items-center gap-2 self-start rounded-[3px] border border-rule-strong bg-surface px-4 text-sm font-medium text-ink hover:bg-sunken lg:hidden"
-          >
-            <span aria-hidden="true">↓</span>
-            Back to the {tabLabel(returnTab)} list
-          </button>
-        ) : null}
       </div>
 
       <ConsolePanel
