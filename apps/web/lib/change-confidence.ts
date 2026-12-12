@@ -136,12 +136,11 @@ export function detectorErrorLabel(entry: ChangeConfidenceEntry): string {
 }
 
 /**
- * One short phrase for the change log, worded as an estimate. A likely
- * detector error also gets `detectorErrorLabel`, shown beside this.
+ * One short phrase for the change log, worded as an estimate, the same way
+ * at every level so entries compare at a glance. A likely detector error
+ * also gets `detectorErrorLabel`, shown beside this.
  */
 export function confidencePhrase(entry: ChangeConfidenceEntry): string {
   const percent = capitalise(percentText(entry.probability_real));
-  return isLikelyDetectorError(entry)
-    ? `${percent} chance it really happened (estimate)`
-    : `${percent} sure it really happened (estimate)`;
+  return `${percent} likely it really happened (estimate)`;
 }

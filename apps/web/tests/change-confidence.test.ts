@@ -56,7 +56,7 @@ test("the demo's clean changes read as confident estimates", () => {
     assert.equal(isLikelyDetectorError(entry), false);
     assert.match(
       confidencePhrase(entry),
-      /sure it really happened \(estimate\)$/,
+      /likely it really happened \(estimate\)$/,
     );
   }
 });
@@ -79,7 +79,7 @@ test("a low estimate is worded as a likely detector error", () => {
   assert.equal(isLikelyDetectorError(lowRemoved), true);
   assert.equal(
     confidencePhrase(lowRemoved),
-    "About 20% chance it really happened (estimate)",
+    "About 20% likely it really happened (estimate)",
   );
   assert.equal(detectorErrorLabel(lowRemoved), "Possibly a missed detection");
 
@@ -88,11 +88,11 @@ test("a low estimate is worded as a likely detector error", () => {
     detectorErrorLabel(lowAdded),
     "Possibly a missed or doubled detection",
   );
-  assert.match(confidencePhrase(lowAdded), /^About 5% chance/);
+  assert.match(confidencePhrase(lowAdded), /^About 5% likely/);
 
   assert.equal(
     confidencePhrase(withProbability(removed, 0.97)),
-    "About 97% sure it really happened (estimate)",
+    "About 97% likely it really happened (estimate)",
   );
 });
 

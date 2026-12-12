@@ -47,7 +47,7 @@ assistant show all of these the same way.
   (`objhist_service.routes_confidence`). It returns the changes in `/events` order with the
   same identity fields, plus the model version, its main parameters, and the error rates
   used. Estimates are rounded to 4 decimal places. The web page's change log adds one phrase
-  under each change's interval, for example "About 97% sure it really happened (estimate)".
+  under each change's interval, for example "About 97% likely it really happened (estimate)".
   Below 0.5 it also shows a visible "Possibly a missed detection" label. If the estimates
   cannot be loaded, the page shows none and still works.
 
