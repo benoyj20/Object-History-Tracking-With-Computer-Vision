@@ -79,6 +79,8 @@ export interface PlacementHeatmapProps {
    */
   picked?: string | null;
   onPick?: (className: string) => void;
+  /** Told the class the map shows, or null while it shows none. */
+  onShownChange?: (className: string | null) => void;
   className?: string;
 }
 
@@ -92,6 +94,7 @@ export function PlacementHeatmap({
   onSelect,
   picked: sharedPick = null,
   onPick,
+  onShownChange,
   className,
 }: PlacementHeatmapProps) {
   // On by default: without it, a camera that moved between photos smears
@@ -204,6 +207,7 @@ export function PlacementHeatmap({
             moves={moves}
             picked={picked}
             onPick={pick}
+            onShownChange={onShownChange}
             index={index}
             onSelect={onSelect}
             onAlign={() => {
@@ -227,6 +231,7 @@ function HeatmapView({
   moves,
   picked,
   onPick,
+  onShownChange,
   index,
   onSelect,
   onAlign,
@@ -239,6 +244,7 @@ function HeatmapView({
   moves: SessionMoves | null;
   picked: string | null;
   onPick: (className: string) => void;
+  onShownChange: ((className: string | null) => void) | undefined;
   index: number | undefined;
   onSelect: ((index: number) => void) | undefined;
   /** Turns camera correction on. */
@@ -260,6 +266,10 @@ function HeatmapView({
       shown === undefined ? null : classDensity(framing, shown, grid, mode),
     [framing, shown, grid, mode],
   );
+  useEffect(() => {
+    onShownChange?.(shown ?? null);
+    return () => onShownChange?.(null);
+  }, [shown, onShownChange]);
   const [showMoves, setShowMoves] = useState(true);
   const recorded = moves?.status === "recorded" ? moves.moves : null;
   // Arrows only in the first photo's frame: without camera correction each

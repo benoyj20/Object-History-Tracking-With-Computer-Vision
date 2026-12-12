@@ -12,7 +12,12 @@ import { PlacementHeatmap } from "@/components/placement-heatmap";
 import { SnapshotStage, type StageMode } from "@/components/snapshot-stage";
 import { TimelapsePlayer } from "@/components/timelapse-player";
 import type { ChangeConfidenceEntry } from "@/lib/change-confidence";
-import { revealScrollTop, type PanelTab } from "@/lib/console-panel";
+import {
+  keyBelongsToTarget,
+  revealScrollTop,
+  type KeyTarget,
+  type PanelTab,
+} from "@/lib/console-panel";
 import { changeLog, startingCounts } from "@/lib/change-log";
 import { countStrip } from "@/lib/count-strip";
 import { plural } from "@/lib/format";
@@ -54,16 +59,24 @@ import { NO_ZOOM, ZOOM_STEP, zoomAt, type ZoomView } from "@/lib/zoom";
  * photo, transport, then the tabs.
  */
 
-/** Typing in a field, on a slider or a tab (which have their own arrow keys),
- * or inside an open dialog. */
-function keysBelongToTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
+/** Inputs that take typing; a checkbox or radio leaves letters to the console. */
+const TYPING_INPUT =
+  'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"])';
+
+/** How the focused element uses keys: see `keyBelongsToTarget`. */
+function keyTarget(target: EventTarget | null): KeyTarget {
+  if (!(target instanceof HTMLElement)) return "other";
+  if (
     target.isContentEditable ||
-    target.closest(
-      'input, textarea, select, [role="slider"], [role="tab"], dialog[open]',
-    ) !== null
-  );
+    target.closest(`textarea, select, dialog[open], ${TYPING_INPUT}`) !== null
+  )
+    return "text";
+  if (
+    target.closest('[role="slider"], [role="tab"], input[type="range"]') !==
+    null
+  )
+    return "navigation";
+  return "other";
 }
 
 export function CounterWorkbench({
@@ -151,9 +164,17 @@ export function CounterWorkbench({
   // The box the "In photo" list points at, drawn highlighted on the photo.
   const [highlight, setHighlight] = useState<number | null>(null);
   const [tab, setTab] = useState<PanelTab>(initialTab ?? "ask");
-  // While Moves or Where shows a chosen class, stepping by move follows that
-  // class; elsewhere the choice is out of sight, so stepping covers every move.
-  const steppedClass = tab === "moves" || tab === "where" ? movedClass : null;
+  // While Moves shows a chosen class, or Where maps one (the chosen class or
+  // else its commonest, which it reports), stepping by move follows that
+  // class; elsewhere no class is in sight, so stepping covers every move.
+  const [whereShown, setWhereShown] = useState<string | null>(null);
+  const whereMoved =
+    whereShown !== null &&
+    recordedMoves?.some((move) => move.class_name === whereShown)
+      ? whereShown
+      : null;
+  const steppedClass =
+    tab === "moves" ? movedClass : tab === "where" ? whereMoved : null;
   const moveIdx = useMemo(
     () =>
       recordedMoves
@@ -275,7 +296,7 @@ export function CounterWorkbench({
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (keysBelongToTarget(event.target)) return;
+      if (keyBelongsToTarget(keyTarget(event.target), event.key)) return;
       const { index: at, showPhoto: show, moveIdx: moved } = keyState.current;
       let handled = true;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -520,6 +541,7 @@ export function CounterWorkbench({
               onSelect={selectFromPanel}
               picked={moveClass}
               onPick={chooseMoveClass}
+              onShownChange={setWhereShown}
             />
           ),
         }}
