@@ -23,6 +23,10 @@ data/*
 !data/README.md
 .data/
 
+# Demo photos and their boxed copies are real captures; keep them out of Git
+demo/images/
+demo/output/
+
 # Training output and model weights
 runs/
 weights/
