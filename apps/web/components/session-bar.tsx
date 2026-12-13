@@ -11,12 +11,18 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import {
+  announceNavigation,
+  useShownView,
+} from "@/components/use-console-address";
 import { selectionHref } from "@/lib/params";
 import { problemSchema, sessionSchema } from "@/lib/schemas";
 import {
   checkSessionName,
   MAX_SESSION_NAME_CHARACTERS,
+  groupByDay,
   sessionHeading,
+  findSessions,
   sessionLabel,
 } from "@/lib/session-name";
 import { cn } from "@/lib/utils";
@@ -35,10 +41,15 @@ export interface SessionChoice {
   id: string;
   /** The first photo's time ("Dec 1, 9:00 am"). */
   title: string;
+  /** The first photo's day ("Dec 1") and clock time ("9:00 am"), for the menu. */
+  day: string;
+  time: string;
   /** The name people gave the session, or null. */
   name: string | null;
   photos: string;
   changes: string;
+  /** "2 moves", or null when moves were not recorded for the session. */
+  moves: string | null;
 }
 
 const stepClass =
@@ -61,6 +72,35 @@ export function SessionBar({
   actions?: React.ReactNode;
 }) {
   const menu = useRef<HTMLDivElement>(null);
+  const findBox = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const findId = useId();
+  // Typed into the menu's search box; cleared each time the menu opens.
+  const [query, setQuery] = useState("");
+  const newestFirst = [...sessions].reverse();
+  const found = findSessions(newestFirst, query);
+  // Opening the menu puts the cursor in the search box, so typing finds.
+  useEffect(() => {
+    const popover = menu.current;
+    if (!popover) return;
+    const onToggle = (event: Event) => {
+      if (!(event instanceof ToggleEvent) || event.newState !== "open") return;
+      setQuery("");
+      findBox.current?.focus();
+    };
+    popover.addEventListener("toggle", onToggle);
+    return () => popover.removeEventListener("toggle", onToggle);
+  }, []);
+  // Another session opens in the tab, class and stage view on screen, so stepping
+  // through sessions compares like with like.
+  const view = useShownView();
+  const sessionHref = (id: string) =>
+    selectionHref({
+      session: id,
+      tab: view?.tab ?? null,
+      moveClass: view?.moveClass ?? null,
+      stage: view?.stage ?? null,
+    });
   const at = sessions.findIndex((session) => session.id === currentId);
   const current = sessions[at] ?? sessions[sessions.length - 1];
   const earlier = at > 0 ? sessions[at - 1] : null;
@@ -76,7 +116,7 @@ export function SessionBar({
       <nav aria-label="Sessions" className="flex items-center gap-1">
         {earlier ? (
           <Link
-            href={selectionHref({ session: earlier.id })}
+            href={sessionHref(earlier.id)}
             className={stepClass}
             title={`Earlier session: ${sessionLabel(earlier)}`}
           >
@@ -99,7 +139,7 @@ export function SessionBar({
         </button>
         {later ? (
           <Link
-            href={selectionHref({ session: later.id })}
+            href={sessionHref(later.id)}
             className={stepClass}
             title={`Later session: ${sessionLabel(later)}`}
           >
@@ -114,6 +154,25 @@ export function SessionBar({
           id="session-menu"
           popover="auto"
           className="session-menu console-frame bg-surface p-1.5 text-ink"
+          // Up and Down move between the search box and the sessions, as
+          // in a list of search results; Tab still works too.
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            const items = [
+              findBox.current,
+              ...(menu.current?.querySelectorAll<HTMLElement>("a[href]") ?? []),
+            ].filter((item): item is HTMLElement => item !== null);
+            const at = items.findIndex(
+              (item) => item === document.activeElement,
+            );
+            if (at < 0) return;
+            event.preventDefault();
+            const next =
+              event.key === "ArrowDown"
+                ? Math.min(at + 1, items.length - 1)
+                : Math.max(at - 1, 0);
+            items[next].focus();
+          }}
           // Choosing a session closes the menu; the page then shows it.
           onClick={(event) => {
             const target = event.target;
@@ -124,39 +183,98 @@ export function SessionBar({
           <p className="console-label px-2.5 pt-1.5 pb-2 text-graphite">
             Sessions, newest first
           </p>
+          {/* A search box, then the list; Enter opens the first match. */}
+          <div className="px-1 pb-2">
+            <label htmlFor={findId} className="sr-only">
+              Find a session by name, day or time
+            </label>
+            <input
+              ref={findBox}
+              id={findId}
+              type="search"
+              autoComplete="off"
+              placeholder="Find by name, day or time…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || found.length === 0) return;
+                event.preventDefault();
+                menu.current?.hidePopover();
+                if (found[0].id === current.id) return;
+                // Hold the console's address writes until the page arrives.
+                announceNavigation();
+                router.push(sessionHref(found[0].id));
+              }}
+              aria-describedby={`${findId}-count`}
+              className="min-h-11 w-full rounded-[3px] border border-rule-strong bg-surface px-3 text-sm text-ink placeholder:text-graphite"
+            />
+            <p id={`${findId}-count`} aria-live="polite" className="sr-only">
+              {query.trim() === ""
+                ? ""
+                : found.length === 0
+                  ? "No session matches."
+                  : `${found.length === 1 ? "1 session matches" : `${found.length} sessions match`}; Enter opens the first.`}
+            </p>
+          </div>
+          {found.length === 0 ? (
+            <p className="px-2.5 pb-2 text-sm text-graphite">
+              No session matches “{query.trim()}”.
+            </p>
+          ) : null}
           <ul className="flex flex-col">
-            {[...sessions].reverse().map((session) => {
-              const active = session.id === current.id;
-              const heading = sessionHeading(session);
-              return (
-                <li key={session.id}>
-                  <Link
-                    href={selectionHref({ session: session.id })}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "flex min-h-11 items-center justify-between gap-4 rounded-[2px] px-2.5 py-1.5 text-sm",
-                      active
-                        ? "session-menu-current text-ink"
-                        : "text-ink hover:bg-sunken",
-                    )}
-                  >
-                    <span className="flex min-w-0 flex-col">
-                      <span className="font-semibold break-words">
-                        {heading.primary}
-                      </span>
-                      {heading.secondary ? (
-                        <span className="text-xs text-graphite tabular">
-                          {heading.secondary}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="shrink-0 text-xs text-graphite tabular">
-                      {session.photos} · {session.changes}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
+            {groupByDay(found).map((group) => (
+              <li key={group.day} className="flex flex-col">
+                {/* A heading per day, so each row needs only its time. */}
+                <p
+                  aria-hidden="true"
+                  className="console-label sticky top-0 z-[1] border-t border-rule bg-surface px-2.5 pt-2 pb-1 text-graphite"
+                >
+                  {group.day}
+                </p>
+                <ul className="flex flex-col">
+                  {group.sessions.map((session) => {
+                    const active = session.id === current.id;
+                    const primary = session.name ?? session.time;
+                    return (
+                      <li key={session.id}>
+                        <Link
+                          href={sessionHref(session.id)}
+                          aria-current={active ? "page" : undefined}
+                          className={cn(
+                            // Wraps the counts under the time when both do not fit on one line.
+                            "flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-[2px] px-2.5 py-1.5 text-sm",
+                            active
+                              ? "session-menu-current text-ink"
+                              : "text-ink hover:bg-sunken",
+                          )}
+                        >
+                          <span className="flex max-w-full min-w-0 flex-col">
+                            <span className="font-semibold break-words">
+                              {session.name ? null : (
+                                <span className="sr-only">{session.day}, </span>
+                              )}
+                              {primary}
+                            </span>
+                            {session.name ? (
+                              <span className="text-xs text-graphite tabular">
+                                <span className="sr-only">{session.day}, </span>
+                                {session.time}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="text-xs text-graphite tabular">
+                            {session.photos} · {session.changes}
+                            {session.moves === null
+                              ? ""
+                              : ` · ${session.moves}`}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
           </ul>
           {notCounted.length > 0 ? (
             <p className="border-t border-rule px-2.5 pt-2 pb-1 text-xs text-graphite">
@@ -165,10 +283,15 @@ export function SessionBar({
           ) : null}
         </div>
       </nav>
-      {/* One line from lg, so the photo keeps its height; the whole text is
-          in the title. */}
+      {/* Shown whole: a third line costs the photo a little height, but a
+          cut summary would hide history from touch and keyboard users (the
+          title only shows on hover). Below 15rem of room it takes a line of
+          its own rather than a sliver. From xl it always has the row under
+          the title, so it reads as one line instead of a column of three
+          or four beside the title; it stays before the actions in reading
+          order, and holds nothing focusable. */}
       <p
-        className="min-w-0 text-sm text-graphite lg:flex-1 lg:truncate"
+        className="min-w-0 text-sm text-graphite lg:flex-1 lg:basis-60 xl:order-last xl:basis-full"
         title={summary}
       >
         {summary}
@@ -283,7 +406,9 @@ function SessionTitle({ session }: { session: SessionChoice }) {
   }
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
+    // The rename button stays beside the title; on a narrow screen the
+    // title wraps under its label instead of pushing the button to a new row.
+    <div className="flex min-w-0 items-end gap-x-2 sm:items-center">
       <h1
         id="session-heading"
         className={cn(

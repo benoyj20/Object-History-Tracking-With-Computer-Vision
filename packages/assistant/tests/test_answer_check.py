@@ -4,12 +4,19 @@ The results are written in the tools' own shapes (tools.py), with made-up times 
 time zone; one test runs the real tools over the synthetic scenario history.
 """
 
+from contextlib import closing
+from typing import TYPE_CHECKING
+
 import pytest
 
 from objhist_assistant.agent import ToolCall
 from objhist_assistant.answer_check import AnswerCheck, Claim, check_answer
-from objhist_assistant.history_reader import HistoryReader
+from objhist_assistant.history_reader import HistoryReader, open_history_readonly
 from objhist_assistant.tools import run_tool
+
+if TYPE_CHECKING:
+    # Test modules cannot import conftest at run time (importlib mode); type checkers can.
+    from conftest import Scenario
 
 
 def at(clock: str, day: int = 1) -> str:
@@ -510,4 +517,27 @@ def test_the_check_reads_real_tool_results(reader: HistoryReader) -> None:
         ("count", "2 cups", "supported"),  # the count before the removal
         ("time", "10:20 am", "supported"),
         ("time", "10:05 am", "unsupported"),
+    ]
+
+
+def test_the_check_reads_moves(scenario: "Scenario") -> None:
+    """The moving session: a fork moved between 4:00 and 4:15 pm (-04:00) on October 18, and
+    back between 4:30 and 4:45 pm."""
+    scenario.add_moving_session()
+    arguments = {"class_name": None, "session_id": None, "start": None, "end": None}
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
+        result = run_tool(reader, "class_moves", arguments)
+    lookups = [ToolCall("class_moves", arguments, result.is_error, result.content)]
+
+    good = check_answer(
+        "2 forks moved: between 4:00 and 4:15 pm, and back between 4:30 and 4:45 pm.",
+        lookups,
+    )
+    bad = check_answer("3 forks moved between 4:15 and 4:30 pm.", lookups)
+
+    assert good.status == "verified", good.claims
+    assert claims(bad) == [
+        ("count", "3 forks", "unsupported"),
+        ("interval", "between 4:15 and 4:30 pm", "unsupported"),
     ]

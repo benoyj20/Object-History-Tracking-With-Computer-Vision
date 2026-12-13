@@ -14,6 +14,7 @@
         "captured_at": "2026-12-01T09:54:00-05:00"
       },
       "change_count": 3,
+      "move_count": 0,
       "name": "Breakfast clean-up"
     },
     {
@@ -30,6 +31,7 @@
         "captured_at": "2026-12-01T18:55:00-05:00"
       },
       "change_count": 1,
+      "move_count": 1,
       "name": null
     }
   ],

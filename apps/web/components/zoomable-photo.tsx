@@ -6,6 +6,7 @@ import {
   useState,
   type PointerEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import {
   FULL_SIZE_FROM_SCALE,
@@ -13,6 +14,7 @@ import {
   ZOOM_STEP,
   isZoomed,
   panBy,
+  swipeStep,
   zoomAt,
   type ZoomView,
 } from "@/lib/zoom";
@@ -26,6 +28,9 @@ import { cn } from "@/lib/utils";
  * stays on the objects. Past FULL_SIZE_FROM_SCALE the full-size photo is
  * loaded over the 1280 px one, so zooming in shows real detail. `plain` shows
  * the photo as it is, for when the boxes are removed: no fade in and no scan line.
+ * On a touch screen, a sideways swipe across the photo at 1× calls `onSwipe`
+ * (the page steps to the next or previous photo); vertical swipes still
+ * scroll the page, which the browser handles (`touch-pan-y`).
  */
 
 type ViewUpdate = (update: (view: ZoomView) => ZoomView) => void;
@@ -42,6 +47,7 @@ export function ZoomablePhoto({
   fallback,
   dimmed,
   plain = false,
+  onSwipe,
 }: {
   aspect: string;
   /** The 1280 px photo, or null when there is none to show. */
@@ -57,12 +63,27 @@ export function ZoomablePhoto({
   fallback: ReactNode;
   dimmed: boolean;
   plain?: boolean;
+  /** A sideways touch swipe at 1×: 1 for the next photo, -1 for the previous. */
+  onSwipe?: (step: 1 | -1) => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const swipe = useRef<{ id: number; x: number; y: number; at: number } | null>(
+    null,
+  );
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [fullLoaded, setFullLoaded] = useState<string | null>(null);
   const zoomed = isZoomed(view);
+  // Back at 1×, "Zoom out" and "Reset" go away; if one of them had focus,
+  // it moves to "Zoom in" rather than falling to the page. (A removed button
+  // fires no blur, so `focusInPanel` still says where focus was.)
+  const zoomIn = useRef<HTMLButtonElement>(null);
+  const focusInPanel = useRef(false);
+  useEffect(() => {
+    if (zoomed || !focusInPanel.current) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) zoomIn.current?.focus();
+  }, [zoomed]);
   const wantFull = fullSrc !== null && view.scale >= FULL_SIZE_FROM_SCALE;
   const shown = src !== null && failedSrc !== src;
 
@@ -98,6 +119,15 @@ export function ZoomablePhoto({
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     pointers.current.set(event.pointerId, fraction(event));
+    swipe.current =
+      event.pointerType === "touch" && !zoomed && pointers.current.size === 1
+        ? {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            at: event.timeStamp,
+          }
+        : null;
     if (zoomed || pointers.current.size > 1) {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
@@ -126,6 +156,17 @@ export function ZoomablePhoto({
 
   function onPointerEnd(event: PointerEvent<HTMLDivElement>) {
     pointers.current.delete(event.pointerId);
+    const start = swipe.current;
+    if (start === null || start.id !== event.pointerId) return;
+    swipe.current = null;
+    // A cancelled pointer is the browser taking over (a vertical scroll).
+    if (event.type !== "pointerup" || !onSwipe) return;
+    const step = swipeStep(
+      event.clientX - start.x,
+      event.clientY - start.y,
+      event.timeStamp - start.at,
+    );
+    if (step !== null) onSwipe(step);
   }
 
   return (
@@ -207,25 +248,46 @@ export function ZoomablePhoto({
       ) : null}
 
       <div
-        className="absolute right-2 bottom-2 flex items-center gap-1 rounded-[2px] border border-rule-strong bg-surface/90 p-1 backdrop-blur-sm"
+        className={cn(
+          "absolute right-2 bottom-2 flex items-center gap-1 rounded-[2px] border border-rule-strong bg-surface/90 backdrop-blur-sm",
+          zoomed && "p-1",
+        )}
         onPointerDown={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
+        onFocus={() => {
+          focusInPanel.current = true;
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            focusInPanel.current = false;
+        }}
       >
-        <ZoomButton
-          label="Zoom out"
-          disabled={!zoomed}
-          onClick={() => onView((current) => zoomAt(current, 1 / ZOOM_STEP))}
-        >
-          −
-        </ZoomButton>
+        {/* At 1× only "+" shows, so the panel hides as little of the photo
+            as it can; each control keeps its slot, so zooming in keeps focus
+            on "+". */}
+        {zoomed ? (
+          <ZoomButton
+            label="Zoom out"
+            shortcut="−"
+            disabled={false}
+            onClick={() => onView((current) => zoomAt(current, 1 / ZOOM_STEP))}
+          >
+            −
+          </ZoomButton>
+        ) : null}
         <span
-          className="min-w-12 text-center text-xs font-medium text-ink tabular"
+          className={cn(
+            "text-center text-xs font-medium text-ink tabular",
+            zoomed ? "min-w-12" : "sr-only",
+          )}
           aria-live="polite"
         >
-          {view.scale.toFixed(1)}×
+          {`${view.scale.toFixed(1)}×`}
         </span>
         <ZoomButton
+          ref={zoomIn}
           label="Zoom in"
+          shortcut="+"
           disabled={view.scale >= 5.999}
           onClick={() => onView((current) => zoomAt(current, ZOOM_STEP))}
         >
@@ -235,6 +297,7 @@ export function ZoomablePhoto({
           <button
             type="button"
             onClick={() => onView(() => NO_ZOOM)}
+            title="Reset zoom (0)"
             className="min-h-11 rounded-[3px] px-3 text-xs font-medium text-ink hover:bg-sunken"
           >
             Reset
@@ -251,21 +314,27 @@ export function ZoomablePhoto({
 }
 
 function ZoomButton({
+  ref,
   label,
+  shortcut,
   disabled,
   onClick,
   children,
 }: {
+  ref?: Ref<HTMLButtonElement>;
   label: string;
+  /** The key that does the same, said in the tooltip. */
+  shortcut: string;
   disabled: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-label={label}
-      title={label}
+      title={`${label} (${shortcut})`}
       disabled={disabled}
       onClick={onClick}
       className="flex size-11 items-center justify-center rounded-full text-lg font-medium text-ink hover:bg-sunken disabled:opacity-35"

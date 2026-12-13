@@ -49,6 +49,8 @@ class ScriptedPipeline:
     frames_error: str | None = None
     frames_exit_code: int = 1
     write_motion: bool = True
+    moves_exit_code: int | None = None
+    """Set to make the `--moves` counting run fail with this exit code."""
     hold: threading.Event | None = None
     calls: list[list[str]] = field(default_factory=list)
 
@@ -104,6 +106,8 @@ class ScriptedPipeline:
         if module == "objhist_tracking.import_detections":
             return import_detections.main(rest), ""
         if module == "objhist_tracking.count_session":
+            if "--moves" in rest and self.moves_exit_code is not None:
+                return self.moves_exit_code, "error: photo cannot be read"
             return count_session.main(rest), ""
         raise AssertionError(f"unexpected step {module}")
 
@@ -176,7 +180,7 @@ def test_the_pipeline_runs_the_served_detector_on_the_video_folder(
 ) -> None:
     videos.finish(str(videos.upload(started_at=STARTED.isoformat())["job_id"]))
 
-    frames, detect, imported, counted = videos.pipeline.calls
+    frames, detect, imported, counted, moved = videos.pipeline.calls
     assert "--started-at" in frames and STARTED.isoformat() in frames
     # Unset, the frame picker keeps its own still limit.
     assert "--still-motion-share" not in frames
@@ -184,6 +188,11 @@ def test_the_pipeline_runs_the_served_detector_on_the_video_folder(
     assert "--no-tiled" in detect
     assert detect[detect.index("--sequences-dir") + 1].endswith("video-sessions")
     assert counted[counted.index("--detector") + 1] == DEMO_DETECTOR_VERSION
+    assert "--moves" not in counted
+    # The moves run reads the same detections and needs no frames (a fixed camera).
+    assert moved[: len(counted) - 2] == counted[:-2]
+    assert "--moves" in moved
+    assert "--sequences-dir" not in moved
     assert imported[-2:] == ["--history", str(videos.demo.history_path)]
 
 
@@ -354,7 +363,7 @@ def test_a_video_without_a_start_time_asks_for_one_and_can_be_sent_again(
     done = videos.finish(str(videos.upload(started_at=STARTED.isoformat())["job_id"]))
     assert done["stage"] == "done"
     assert done["failure_reason"] is None
-    frames = videos.pipeline.calls[-4]
+    frames = videos.pipeline.calls[-5]
     assert frames[frames.index("--started-at") + 1] == STARTED.isoformat()
 
 
@@ -407,3 +416,15 @@ def test_a_name_that_cannot_be_saved_does_not_fail_the_job(
     assert "name was not saved" in str(done["name_error"])
     assert "Rename it" in str(done["name_error"])
     assert names_file.read_text(encoding="utf-8") == "not json"
+
+
+def test_a_failed_moves_run_keeps_the_upload(videos: VideoService) -> None:
+    """The counts are saved first; the page then says moves were not recorded."""
+    videos.pipeline.moves_exit_code = 1
+
+    done = videos.finish(str(videos.upload(started_at=STARTED.isoformat())["job_id"]))
+
+    assert done["stage"] == "done"
+    assert done["error"] is None
+    moves = videos.client.get(f"/sessions/{SESSION_ID}/moves").json()
+    assert moves["status"] == "not_recorded"

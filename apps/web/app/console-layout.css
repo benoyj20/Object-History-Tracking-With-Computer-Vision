@@ -124,9 +124,14 @@
       position-anchor: --session-menu;
       inset: auto;
       top: anchor(bottom);
-      left: anchor(left);
+      /* Under the button, but never past the window's right edge (on a
+         phone the button sits too far right for the menu's width). */
+      left: clamp(
+        1rem,
+        anchor(left),
+        calc(100vw - 1rem - min(22rem, calc(100vw - 2rem)))
+      );
       margin: 0.375rem 0 0;
-      position-try-fallbacks: flip-inline;
     }
   }
 
@@ -154,15 +159,37 @@
    height; `--stage-reserve` is room a frame needs below its picture (the 3D
    view's controls and caption). Outside any layer, so it overrides the
    frames' own `w-full` utility. */
+/* Below lg the photo is as wide as the column, unless the screen is short
+   (a phone held sideways, or 200% zoom): then it is narrowed so the photo
+   and the slider under it fit on one screen below the sticky header.
+   10.5rem is that header plus the slider's first row; the photo never
+   shrinks below 11rem tall. Tall screens are unaffected. Below lg only:
+   from lg the stage fits the photo itself (next rule), and this selector
+   would outrank that one. */
+@media (width < 64rem) {
+  .stage-fit .stage-frame:not(.stage-frame-3d) {
+    width: min(
+      100%,
+      calc(max(11rem, 100svh - 10.5rem) * var(--stage-ratio, 1.3333))
+    );
+    margin-inline: auto;
+  }
+}
+
 @media (min-width: 64rem) {
   .stage-fit {
     container-type: size;
     flex: 1 1 0;
-    min-height: 14rem;
+    /* Low enough that the photo gives way before its caption can run under
+       the slider on a short, narrow screen (1024x768, wrapped text); the
+       page's 50rem floor keeps it larger on common screens. */
+    min-height: 8rem;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    /* Safe: if a frame is ever taller than the room, it runs down, never up
+       over the toolbar. */
+    justify-content: safe center;
   }
   .stage-fit .stage-frame {
     flex-shrink: 0;
@@ -171,8 +198,30 @@
       calc((100cqh - var(--stage-reserve, 0px)) * var(--stage-ratio, 1.3333))
     );
   }
+  /* The 3D view's controls and note take the column's full width (fitted
+     to the canvas they wrapped into three rows, taller than any reserve);
+     only the canvas, and the dock laid over its foot, are fitted, leaving
+     `--stage-reserve` below for the controls. */
   .stage-fit .stage-frame-3d {
-    --stage-ratio: 1.6;
-    --stage-reserve: 8rem;
+    --stage-reserve: 10rem;
+    width: 100cqw;
+  }
+  .stage-fit .stage-frame-3d .stage-3d-box,
+  .stage-fit .stage-frame-3d .stage-3d-dock {
+    justify-self: center;
+    width: min(100%, max(0px, calc((100cqh - var(--stage-reserve)) * 1.6)));
+  }
+  /* In a column 40rem wide the controls take one row and the note fewer
+     lines (about 108px measured at 1280 and 1440 px). */
+  @container (min-width: 40rem) {
+    .stage-fit .stage-frame-3d {
+      --stage-reserve: 7.5rem;
+    }
+  }
+  /* The 3D view needs that room on top of a canvas worth looking at, so
+     while it is shown a screen under 56rem scrolls a little further
+     (app/app/page.tsx); a 900px one still fits. */
+  .console-fit:has(.stage-frame-3d) {
+    height: max(100dvh, 56rem);
   }
 }

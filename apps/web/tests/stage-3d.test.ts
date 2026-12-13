@@ -5,6 +5,8 @@ import {
   arrivalAt,
   arrivalMs,
   planeTransform,
+  turnLabel,
+  turnText,
   wallOpacity,
 } from "../lib/stage-3d";
 
@@ -58,4 +60,13 @@ test("the arrival lasts until the last object is solid", () => {
   const lastStill = arrivalAt(arrivalMs(6) - 1, 5);
   assert.ok(lastStill.solid < 1);
   assert.equal(arrivalAt(arrivalMs(6), 5).solid, 1);
+});
+
+test("the 3D view's turn is said the way it was turned", () => {
+  assert.equal(turnText(0), "From the front, as the photo was taken");
+  assert.equal(turnText(45), "Turned 45° right of the photo's view");
+  assert.equal(turnText(315), "Turned 45° left of the photo's view");
+  assert.equal(turnText(180), "Turned 180°, looking from the back");
+  assert.equal(turnLabel(-45), "45° left");
+  assert.equal(turnLabel(0), "photo's view");
 });

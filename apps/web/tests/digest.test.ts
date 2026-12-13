@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { countsInWords, sessionDigest } from "../lib/digest";
+import { countsInWords, movesSentence, sessionDigest } from "../lib/digest";
+import { sessionMovesSchema, type SessionMoves } from "../lib/moves";
 import {
   eventsSchema,
   sessionPhotosSchema,
@@ -75,7 +76,7 @@ test("no changes after the first photo says so and does not repeat the counts", 
   assert.deepEqual(sentences(photos, startOnly), [
     "10 photos, taken between 9:00 and 9:54 am, Dec 1 (UTC−5).",
     "Started with 2 cups, a fork, a glass, a knife and a plate.",
-    "Nothing changed after the first photo.",
+    "No confirmed count changed after the first photo.",
   ]);
 });
 
@@ -168,4 +169,60 @@ test("counts in words use articles, plurals and 'and'", () => {
 
 test("no photos at all is stated, not summarised", () => {
   assert.deepEqual(sessionDigest([], []), ["No photos in this session."]);
+});
+
+const recordedMoves = sessionMovesSchema.parse(fixture("session-moves.json"));
+
+/** The fixture's glass move relabelled as other classes. Test-only. */
+function movesOf(...classes: string[]): SessionMoves {
+  const [glass] = recordedMoves.moves;
+  return {
+    ...recordedMoves,
+    moves: classes.map((class_name) => ({ ...glass, class_name })),
+  };
+}
+
+test("one recorded move is named by its class", () => {
+  assert.equal(movesSentence(recordedMoves), "1 move recorded: a glass.");
+});
+
+test("moves are counted per class, most first, then shortened", () => {
+  assert.equal(
+    movesSentence(
+      movesOf("spoon", "knife", "spoon", "cup", "egg", "bowl", "fork", "plate"),
+      3,
+    ),
+    "8 moves recorded: spoons 2 times, a bowl once, a cup once and 4 more classes.",
+  );
+});
+
+test("one class left over is singular", () => {
+  assert.equal(
+    movesSentence(movesOf("spoon", "spoon", "knife", "cup", "fork"), 3),
+    "5 moves recorded: spoons 2 times, a cup once, a fork once and 1 more class.",
+  );
+});
+
+test("no recorded move says what it covers", () => {
+  assert.equal(movesSentence(movesOf()), "No move was recorded.");
+  // A run that lined photos up never compared those it could not line up.
+  assert.equal(
+    movesSentence({ ...movesOf(), camera: "lined_up" }),
+    "No move was recorded between photos that could be lined up.",
+  );
+});
+
+test("moves that were not recorded or not loaded say so or stay out", () => {
+  assert.equal(
+    movesSentence({
+      ...recordedMoves,
+      status: "not_recorded",
+      tracker_run_id: null,
+      min_move_distance: null,
+      camera: null,
+      moves: [],
+    }),
+    "Moves were not recorded.",
+  );
+  assert.equal(movesSentence(null), null);
 });

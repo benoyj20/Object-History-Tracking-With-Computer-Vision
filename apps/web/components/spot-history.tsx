@@ -66,6 +66,8 @@ export function SpotHistory({
     if (next && state.status === "idle") void load();
   }
 
+  // Stacked under its row (narrow panels), the button lines its clock up with
+  // the row's words: 4.375rem clears the number badge and class mark.
   return (
     <>
       <button
@@ -73,7 +75,7 @@ export function SpotHistory({
         onClick={toggle}
         aria-expanded={open}
         aria-controls={panelId}
-        className="spot-toggle inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-[3px] px-2.5 text-xs font-medium text-graphite hover:bg-sunken hover:text-ink focus-visible:bg-sunken"
+        className="spot-toggle inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 ml-[4.375rem] justify-self-start rounded-[3px] px-2.5 text-xs font-medium text-graphite hover:bg-sunken hover:text-ink focus-visible:bg-sunken @md:ml-0 @md:justify-self-auto"
       >
         <svg
           viewBox="0 0 16 16"
@@ -93,7 +95,7 @@ export function SpotHistory({
         id={panelId}
         hidden={!open}
         aria-live="polite"
-        className="col-span-2 px-2 pb-2 text-sm break-words"
+        className="col-span-full px-2 pb-2 text-sm break-words"
       >
         {open ? (
           <SpotAnswer

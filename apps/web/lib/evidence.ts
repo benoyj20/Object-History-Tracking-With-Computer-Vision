@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { countOf, formatInterval, formatMoment, plural } from "./format";
+import {
+  countOf,
+  formatInterval,
+  formatMoment,
+  joinAnd,
+  plural,
+  regionLabel,
+} from "./format";
 import { isSessionId } from "./params";
 import { isoWithOffset, type Evidence } from "./schemas";
 
@@ -45,6 +52,22 @@ const toolChange = z.object({
   happened_after: isoWithOffset.nullable(),
   happened_by: isoWithOffset,
 });
+// The assistant's class_moves result (objhist_assistant.tools): data whose
+// tracker records no moves says moves_recorded false and lists nothing.
+const movesResult = z.object({
+  moves_recorded: z.boolean(),
+  moves: z.array(z.unknown()),
+  truncated: z.boolean().default(false),
+  moved_counts: z.record(z.string(), z.number()).default({}),
+});
+const toolMove = z.object({
+  session_id: z.string(),
+  class_name: z.string(),
+  from_region: z.string(),
+  to_region: z.string(),
+  happened_after: isoWithOffset,
+  happened_by: isoWithOffset,
+});
 const sessionsResult = z.object({ sessions: z.array(z.unknown()) });
 const errorResult = z.object({ error: z.string() });
 const atArgument = z.object({ at: isoWithOffset.nullable() });
@@ -76,6 +99,32 @@ function latestChange(events: unknown[]) {
       latest = parsed.data;
   }
   return latest;
+}
+
+/** Every move a moves lookup listed that parses, newest first. */
+function parsedMoves(moves: unknown[]) {
+  return moves
+    .map((move) => toolMove.safeParse(move))
+    .flatMap((parsed) => (parsed.success ? [parsed.data] : []))
+    .sort((a, b) => Date.parse(b.happened_by) - Date.parse(a.happened_by));
+}
+
+/** "glass, top left → bottom right, between 9:12 and 9:18 am" */
+function describeMove(move: z.infer<typeof toolMove>): string {
+  return `${move.class_name}, ${regionLabel(move.from_region)} → ${regionLabel(move.to_region)}, ${formatInterval(move.happened_after, move.happened_by)}`;
+}
+
+/** The class and session filters a lookup was made with, in words. */
+function lookupScope(args: unknown): string {
+  const parsed = eventArguments.safeParse(args);
+  return parsed.success
+    ? [
+        parsed.data.class_name,
+        parsed.data.session_id && `session ${parsed.data.session_id}`,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : "";
 }
 
 function describeCounts(counts: Record<string, number>): string {
@@ -119,7 +168,7 @@ export function describeEvidence(item: Evidence): EvidenceView {
       const result = photoResult.safeParse(item.result);
       if (!result.success) break;
       return {
-        title: "Positions in one photo",
+        title: "Where things were in one photo",
         detail: result.data.photo
           ? `${plural(result.data.objects.length, "box", "boxes")} in the photo at ${formatMoment(result.data.photo.photo_at, true)}`
           : "No photo at or before that time.",
@@ -138,23 +187,15 @@ export function describeEvidence(item: Evidence): EvidenceView {
       };
     }
     case "class_events": {
-      const args = eventArguments.safeParse(item.arguments);
       const result = eventsResult.safeParse(item.result);
       if (!result.success) break;
-      const scope = args.success
-        ? [
-            args.data.class_name,
-            args.data.session_id && `session ${args.data.session_id}`,
-          ]
-            .filter(Boolean)
-            .join(", ")
-        : "";
+      const scope = lookupScope(item.arguments);
       const latest = latestChange(result.data.events);
       const found = `${plural(result.data.events.length, "change")} found${result.data.truncated ? " (more not shown)" : ""}`;
       return {
         title: scope ? `Changes (${scope})` : "Changes",
         detail: latest
-          ? `${found}; latest: ${latest.class_name} ${latest.change} ${formatInterval(latest.happened_after, latest.happened_by)}`
+          ? `${found}; latest: ${latest.class_name} ${latest.change === "added" ? "put down" : "taken away"} ${formatInterval(latest.happened_after, latest.happened_by)}`
           : found,
         jump: latest
           ? jumpTo(
@@ -162,6 +203,39 @@ export function describeEvidence(item: Evidence): EvidenceView {
                 session_id: latest.session_id,
                 photo_at: latest.happened_by,
               },
+              latest.class_name,
+            )
+          : null,
+        isError: false,
+      };
+    }
+    case "class_moves": {
+      const result = movesResult.safeParse(item.result);
+      if (!result.success) break;
+      const scope = lookupScope(item.arguments);
+      const total = Object.values(result.data.moved_counts).reduce(
+        (sum, n) => sum + n,
+        0,
+      );
+      const [latest] = parsedMoves(result.data.moves);
+      const listed = result.data.truncated
+        ? `; oldest ${result.data.moves.length} listed${latest ? `, the newest of them: ${describeMove(latest)}` : ""}`
+        : latest
+          ? `; latest: ${describeMove(latest)}`
+          : "";
+      // Unrecorded moves are unknown, not none; recorded ones assume the
+      // camera stayed still (ADR 0012).
+      const found = !result.data.moves_recorded
+        ? "This data does not record moves, so whether anything moved is unknown."
+        : total === 0
+          ? "No move recorded."
+          : `${plural(total, "move")} found${listed}.`;
+      return {
+        title: scope ? `Moves (${scope})` : "Moves",
+        detail: found,
+        jump: latest
+          ? jumpTo(
+              { session_id: latest.session_id, photo_at: latest.happened_by },
               latest.class_name,
             )
           : null,
@@ -211,28 +285,101 @@ export function evidencePhotos(
   evidence: readonly Evidence[],
   limit: number = MAX_EVIDENCE_PHOTOS,
 ): { photos: EvidencePhoto[]; more: number } {
-  const seen = new Set<string>();
-  const photos: EvidencePhoto[] = [];
-  const add = (photo: EvidencePhoto) => {
+  const seen = new Map<string, number>();
+  const cards: {
+    photo: EvidencePhoto;
+    titles: string[];
+    classes: Set<string | null>;
+  }[] = [];
+  for (const photo of lookupPhotos(evidence)) {
     const key = `${photo.session}|${Date.parse(photo.at)}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    photos.push(photo);
-  };
-  for (const item of evidence) {
-    const view = describeEvidence(item);
-    if (view.isError) continue;
-    // A changes lookup can return many changes; each is its own photo, so the
-    // row never shows only the newest one when the answer is about another.
-    const changes =
-      item.tool === "class_events" ? changePhotos(item.result) : [];
-    if (changes.length > 0) changes.forEach(add);
-    else if (view.jump) add({ ...view.jump, title: view.title });
+    const at = seen.get(key);
+    if (at === undefined) {
+      seen.set(key, cards.length);
+      cards.push({
+        photo,
+        titles: [photo.title],
+        classes: new Set([photo.className]),
+      });
+    } else {
+      if (!cards[at].titles.includes(photo.title))
+        cards[at].titles.push(photo.title);
+      cards[at].classes.add(photo.className);
+    }
   }
+  // One card per photo, naming everything the lookups found there, not only
+  // the first ("glass and spoon moved").
+  // A card about several classes opens its photo without singling one out.
+  const photos = cards.map(({ photo, titles, classes }) => ({
+    ...photo,
+    title: mergeTitles(titles),
+    className: classes.size === 1 ? photo.className : null,
+  }));
   return {
     photos: photos.slice(0, Math.max(0, limit)),
     more: Math.max(0, photos.length - Math.max(0, limit)),
   };
+}
+
+/** What a photo's titles end in when they name a class and what it did. */
+const TITLE_VERBS = [" moved", " put down", " taken away"] as const;
+
+/**
+ * Several titles for one photo as one: those that share a verb are joined
+ * ("glass and spoon moved"), the groups in the order first named and set
+ * apart by semicolons; any other title is kept as it is.
+ */
+function mergeTitles(titles: readonly string[]): string {
+  const groups = new Map<string, string[]>();
+  for (const title of titles) {
+    const verb = TITLE_VERBS.find((v) => title.endsWith(v));
+    const key = verb ?? title;
+    const subject = verb ? title.slice(0, -verb.length) : null;
+    const group = groups.get(key) ?? [];
+    if (subject !== null) group.push(subject);
+    groups.set(key, group);
+  }
+  return [...groups]
+    .map(([key, subjects]) =>
+      subjects.length === 0 ? key : `${joinAnd(subjects)}${key}`,
+    )
+    .join("; ");
+}
+
+/**
+ * For each class the lookups found a change or move of, the first photo
+ * showing one, so a word in the answer naming the class can point at it.
+ * Read before photos are de-duplicated: a photo where a glass and a spoon both
+ * arrived is listed once, as whichever came first, but serves both classes.
+ */
+export function classPhotos(
+  evidence: readonly Evidence[],
+): Map<string, EvidencePhoto> {
+  const pointers = new Map<string, EvidencePhoto>();
+  for (const photo of lookupPhotos(evidence)) {
+    if (photo.className && !pointers.has(photo.className))
+      pointers.set(photo.className, photo);
+  }
+  return pointers;
+}
+
+/** Every photo the lookups were about, in lookup order, repeats included.
+ * Rejected lookups are skipped. */
+function lookupPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
+  return evidence.flatMap((item) => {
+    const view = describeEvidence(item);
+    if (view.isError) return [];
+    // A changes or moves lookup can return many; each is its own photo, so
+    // the row never shows only the newest one when the answer is about another.
+    const listed =
+      item.tool === "class_events"
+        ? changePhotos(item.result)
+        : item.tool === "class_moves"
+          ? movePhotos(item.result)
+          : [];
+    if (listed.length > 0) return listed;
+    return view.jump ? [{ ...view.jump, title: view.title }] : [];
+  });
 }
 
 /** Every added/removed change in a changes lookup, newest first, at the photo
@@ -260,4 +407,18 @@ function changePhotos(result: unknown): EvidencePhoto[] {
     });
   }
   return photos.sort((a, b) => b.time - a.time).map((entry) => entry.photo);
+}
+
+/** Every move in a moves lookup, newest first, at the photo where it was
+ * first seen at its new spot, titled "glass moved". */
+function movePhotos(result: unknown): EvidencePhoto[] {
+  const parsed = movesResult.safeParse(result);
+  if (!parsed.success) return [];
+  return parsedMoves(parsed.data.moves).flatMap((move) => {
+    const jump = jumpTo(
+      { session_id: move.session_id, photo_at: move.happened_by },
+      move.class_name,
+    );
+    return jump ? [{ ...jump, title: `${move.class_name} moved` }] : [];
+  });
 }

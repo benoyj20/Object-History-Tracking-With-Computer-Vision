@@ -5,18 +5,29 @@ import { CounterWorkbench } from "@/components/counter-workbench";
 import { EmptyCounter } from "@/components/empty-counter";
 import { NoticePanel } from "@/components/notice-panel";
 import { SessionBar } from "@/components/session-bar";
+import { SkipLink } from "@/components/skip-link";
+import { HistoryDownload } from "@/components/history-download";
 import { VideoUpload } from "@/components/video-upload";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { getSessionChangeConfidence } from "@/lib/change-confidence-api";
-import { formatDay, formatInterval, formatMoment, plural } from "@/lib/format";
+import {
+  formatClock,
+  formatDay,
+  formatInterval,
+  formatOffset,
+  parseLocal,
+  plural,
+} from "@/lib/format";
 import {
   getHealth,
   getSessionDetectedCounts,
   getSessionEvents,
+  getSessionMoveHistory,
   getSessionPhotos,
   getSessions,
   getSnapshot,
 } from "@/lib/history-api";
+import { askSuggestions } from "@/lib/ask-state";
 import { readSelection, selectionHref } from "@/lib/params";
 import type { Health } from "@/lib/schemas";
 import type { ServiceResult } from "@/lib/service-client";
@@ -53,8 +64,11 @@ function Shell({
   health: Health | null;
   /**
    * The console: from lg the header and main fill exactly one screen (at
-   * least 44rem), so the photo and the side panel are all there is to see;
-   * the footer is below it. Notices and empty states use the ordinary page.
+   * least 50rem), so the photo and the side panel are all there is to see;
+   * the footer is below it. Below 50rem (a 1280x720 laptop) the stage's
+   * toolbar, smallest photo, caption and slider would not fit and the
+   * caption ran under the slider, so such screens scroll a little instead.
+   * Notices and empty states use the ordinary page.
    */
   fitScreen?: boolean;
   children: React.ReactNode;
@@ -65,20 +79,29 @@ function Shell({
       <div
         className={cn(
           "flex flex-1 flex-col",
-          fitScreen && "lg:h-[max(100dvh,44rem)] lg:flex-none",
+          fitScreen && "console-fit lg:h-[max(100dvh,50rem)] lg:flex-none",
         )}
       >
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-[3px] focus:bg-ink focus:px-4 focus:py-3 focus:text-stone"
-        >
+        <SkipLink href="#main" focus="#main">
           Skip to content
-        </a>
+        </SkipLink>
+        {fitScreen ? (
+          // The tabs come after the photo, its controls and the slider
+          // (24 Tab presses at 1440 px): this focuses the open tab.
+          <SkipLink
+            href="#console-panel"
+            focus='#console-panel [role="tab"][aria-selected="true"]'
+          >
+            Skip to the console tabs
+          </SkipLink>
+        ) : null}
         <SiteHeader health={health} />
         <main
           id="main"
+          // Focused by the skip link; not in the Tab order.
+          tabIndex={-1}
           className={cn(
-            "mx-auto flex w-full max-w-[90rem] flex-1 flex-col px-4 sm:px-6 lg:px-10",
+            "mx-auto flex w-full max-w-[90rem] flex-1 flex-col px-4 outline-none sm:px-6 lg:px-10",
             fitScreen
               ? "gap-4 pt-4 pb-8 lg:min-h-0 lg:gap-3 lg:pb-4"
               : "gap-8 pt-8 pb-12 lg:pt-10",
@@ -93,8 +116,9 @@ function Shell({
 }
 
 /** "Dec 1, 9:00 am": the session's first photo, as its title. */
+/** "Oct 18, 10:55 am (UTC−4)": sessions span more than one zone. */
 function sessionTitle(iso: string): string {
-  return `${formatDay(iso)}, ${formatMoment(iso).split(",")[0]}`;
+  return `${formatDay(iso)}, ${formatClock(iso)} (${formatOffset(parseLocal(iso).offset)})`;
 }
 
 export default async function AppPage(props: PageProps<"/app">) {
@@ -107,7 +131,7 @@ export default async function AppPage(props: PageProps<"/app">) {
         <NoticePanel
           title={
             health.kind === "unreachable"
-              ? "The history service is not running"
+              ? "No answer from the history service"
               : "The history service gave an unexpected reply"
           }
           tone="problem"
@@ -119,7 +143,7 @@ export default async function AppPage(props: PageProps<"/app">) {
               uv run uvicorn --factory objhist_service.main:create_app --host
               127.0.0.1 --port 8000
             </code>
-            ), then reload this page.
+            ), then choose Try again.
           </p>
           <Link
             href={selectionHref(selection)}
@@ -200,11 +224,25 @@ export default async function AppPage(props: PageProps<"/app">) {
   if (!sessionId || !sessionList.some((s) => s.session_id === sessionId)) {
     sessionId = sessionList[sessionList.length - 1].session_id;
   }
-  const [photos, events, detected, confidence] = await Promise.all([
+  // The session the link named, when another is shown: said on the page, and
+  // the address gives way to the one shown (lib/params.ts addressWithView).
+  const namedSession =
+    selection.session ?? selection.photo?.split("/")[0] ?? null;
+  const replacedSession =
+    namedSession !== null && namedSession !== sessionId ? namedSession : null;
+  if (
+    notice === null &&
+    namedSession !== null &&
+    !sessionList.some((s) => s.session_id === namedSession)
+  ) {
+    notice = `The link names a session the history does not have (${namedSession}), so the latest session is shown.`;
+  }
+  const [photos, events, detected, confidence, moves] = await Promise.all([
     getSessionPhotos(sessionId),
     getSessionEvents(sessionId),
     getSessionDetectedCounts(sessionId),
     getSessionChangeConfidence(sessionId),
+    getSessionMoveHistory(sessionId),
   ]);
   if (photos.kind !== "ok" || events.kind !== "ok") {
     return (
@@ -226,6 +264,10 @@ export default async function AppPage(props: PageProps<"/app">) {
     selection.photo && sessionPhotos.some((p) => p.photo_id === selection.photo)
       ? selection.photo
       : null;
+  if (notice === null && selection.photo && !wanted && !selection.at) {
+    notice =
+      "The photo in the link is not in this session, so its last photo is shown.";
+  }
   if (
     !snapshotResult ||
     snapshotResult.kind !== "ok" ||
@@ -251,10 +293,19 @@ export default async function AppPage(props: PageProps<"/app">) {
     .filter((e) => e.change !== "present_at_first_photo")
     .at(-1);
 
-  const summary = `${plural(current.photo_count, "photo")} · ${plural(current.change_count, "change")}${
+  const moveCount =
+    moves.kind === "ok" && moves.data.status === "recorded"
+      ? ` · ${plural(moves.data.moves.length, "move")}`
+      : "";
+  // A session where things only moved must not read as "0 changes".
+  const changeText =
+    current.change_count === 0
+      ? "nothing put down or taken away after the first photo"
+      : plural(current.change_count, "change");
+  const summary = `${plural(current.photo_count, "photo")} · ${changeText}${moveCount}${
     latestChange
       ? ` · latest: ${latestChange.class_name} ${latestChange.change === "added" ? "put down" : "taken away"}, ${formatInterval(latestChange.happened_after?.captured_at ?? null, latestChange.happened_by.captured_at)}`
-      : " · nothing changed after the first photo"
+      : ""
   }`;
 
   return (
@@ -263,20 +314,38 @@ export default async function AppPage(props: PageProps<"/app">) {
         sessions={sessionList.map((session) => ({
           id: session.session_id,
           title: sessionTitle(session.first_photo.captured_at),
+          // The zone with the day, so the menu's groups say it once each.
+          day: `${formatDay(session.first_photo.captured_at)} (${formatOffset(parseLocal(session.first_photo.captured_at).offset)})`,
+          time: formatClock(session.first_photo.captured_at),
           name: session.name,
           photos: plural(session.photo_count, "photo"),
           changes: plural(session.change_count, "change"),
+          moves:
+            session.move_count === null
+              ? null
+              : plural(session.move_count, "move"),
         }))}
         currentId={current.session_id}
         summary={summary}
         notCounted={sessions.data.sessions_without_run}
-        actions={<VideoUpload variant="dialog" />}
+        actions={
+          <div className="flex flex-wrap justify-end gap-2">
+            <HistoryDownload
+              sessionId={sessionId}
+              photos={sessionPhotos}
+              changes={events.data.events}
+              changesTruncated={events.data.truncated}
+              moves={moves.kind === "ok" ? moves.data : null}
+            />
+            <VideoUpload variant="dialog" />
+          </div>
+        }
       />
 
       {notice ? (
         <p
           role="status"
-          className="rounded-[3px] border border-rule-strong bg-surface px-4 py-3 text-sm text-ink"
+          className="rounded-[3px] border border-rule-strong bg-surface px-4 py-3 text-sm break-words text-ink"
         >
           {notice}
         </p>
@@ -301,13 +370,26 @@ export default async function AppPage(props: PageProps<"/app">) {
           initialSnapshot={snapshotResult.data}
           // From an assistant answer: the class to point at in this photo.
           focusClass={selection.focus}
+          initialTab={selection.tab}
+          initialMoveClass={selection.moveClass}
+          initialCompare={selection.compare}
+          initialStage={selection.stage}
+          replacedSession={replacedSession}
           // Optional: without it the change log shows no estimates.
           confidence={confidence.kind === "ok" ? confidence.data.changes : null}
+          // Optional: without it the Moves tab says the moves could not be loaded.
+          moves={moves.kind === "ok" ? moves.data : null}
           // Rendered here, outside the workbench's key, so the conversation
           // survives moving between photos; it is about this session alone.
           aside={
             <AskColumn
               sessionId={sessionId}
+              suggestions={askSuggestions(
+                events.data.events,
+                moves.kind === "ok" && moves.data.status === "recorded"
+                  ? moves.data.moves.length
+                  : 0,
+              )}
               configured={status.assistant.configured}
               unconfiguredDetail={status.assistant.detail ?? null}
             />

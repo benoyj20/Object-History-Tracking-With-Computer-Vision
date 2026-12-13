@@ -1,6 +1,14 @@
 import { changeLog, type LogEntry } from "./change-log";
-import { classPlural, countOf, formatClock, formatInterval } from "./format";
+import {
+  classPlural,
+  clockPair,
+  countOf,
+  formatClock,
+  formatInterval,
+  joinAnd,
+} from "./format";
 import { oneDay } from "./moment-diff";
+import { noMoveText, movesPerClass, type SessionMoves } from "./moves";
 import type { PhotoRef } from "./schemas";
 import type { Lane } from "./timeline";
 
@@ -20,17 +28,13 @@ import type { Lane } from "./timeline";
 
 /** How many changes the digest names before saying "and N more". */
 export const DIGEST_MAX_LISTED_CHANGES = 5;
+/** How many classes the moves sentence names before saying "and N more classes". */
+export const DIGEST_MAX_LISTED_MOVE_CLASSES = 3;
 
 /** "a cup", "an egg", "2 cups". */
 function amountOf(count: number, className: string): string {
   if (count !== 1) return countOf(count, className);
   return `${/^[aeiou]/i.test(className) ? "an" : "a"} ${className}`;
-}
-
-/** "a, b and c". */
-function joinAnd(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 /** The confirmed counts at one photo, as "2 cups, a fork and a plate". */
@@ -58,9 +62,8 @@ function spanText(entry: LogEntry, short: boolean): string {
   const after = entry.change.change.happened_after?.captured_at ?? null;
   const by = entry.change.change.happened_by.captured_at;
   if (!short) return formatInterval(after, by);
-  const end = formatClock(by, true);
-  if (after === null) return `before ${end}`;
-  const start = formatClock(after, true);
+  if (after === null) return `before ${formatClock(by, true)}`;
+  const [start, end] = clockPair(after, by);
   const sameHalf = start.slice(-2) === end.slice(-2);
   return `${sameHalf ? start.slice(0, -3) : start}–${end}`;
 }
@@ -79,7 +82,8 @@ function changesSentence(
   short: boolean,
   maxListed: number,
 ): string {
-  if (entries.length === 0) return "Nothing changed after the first photo.";
+  if (entries.length === 0)
+    return "No confirmed count changed after the first photo.";
   const listed = entries
     .slice(0, maxListed)
     .map((entry) => `${changePhrase(entry)} (${spanText(entry, short)})`);
@@ -111,4 +115,34 @@ export function sessionDigest(
     }
   }
   return sentences;
+}
+
+/**
+ * The session's moves in one sentence, by class ("spoons 11 times"), never
+ * as one object's travels. Null when the moves could not be loaded: the
+ * digest then says nothing about them rather than guess.
+ */
+export function movesSentence(
+  moves: SessionMoves | null,
+  maxClasses: number = DIGEST_MAX_LISTED_MOVE_CLASSES,
+): string | null {
+  if (moves === null) return null;
+  if (moves.status === "not_recorded") return "Moves were not recorded.";
+  if (moves.moves.length === 0) return noMoveText(moves.camera);
+  const perClass = movesPerClass(moves.moves);
+  const listed = perClass
+    .slice(0, maxClasses)
+    .map(({ className, count }) =>
+      count === 1
+        ? amountOf(1, className) + (moves.moves.length === 1 ? "" : " once")
+        : `${classPlural(className)} ${count} times`,
+    );
+  const rest = perClass.length - listed.length;
+  const items =
+    rest > 0
+      ? [...listed, rest === 1 ? "1 more class" : `${rest} more classes`]
+      : listed;
+  const total =
+    moves.moves.length === 1 ? "1 move" : `${moves.moves.length} moves`;
+  return `${total} recorded: ${joinAnd(items)}.`;
 }

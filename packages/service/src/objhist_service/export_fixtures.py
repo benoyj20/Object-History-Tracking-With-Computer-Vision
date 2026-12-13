@@ -31,6 +31,7 @@ FIXED_NOW = datetime(2026, 12, 1, 20, 0, tzinfo=timezone(timedelta(hours=-5)))
 FIXED_CONVERSATION_ID = "0123456789abcdef0123456789abcdef"
 FIXTURE_MODEL = "claude-opus-5-5"
 MORNING = "2026-12-01-0900"
+EVENING = "2026-12-01-1830"
 
 
 def _offline_client(_settings: ServiceSettings) -> anthropic.Anthropic:
@@ -83,6 +84,8 @@ def build_fixtures(work_dir: Path) -> dict[str, object]:
         fixtures["problem-invalid-request"] = get("/events", start="noon")
         fixtures["problem-not-found"] = get("/snapshot", photo_id=f"{MORNING}/999999.jpg")
         fixtures["spot"] = get("/spot", photo_id=f"{MORNING}/000007.jpg", box="0")
+        fixtures["session-moves"] = get(f"/sessions/{EVENING}/moves")
+        fixtures["move-trails"] = get("/move-trails", photo_id=f"{EVENING}/000005.jpg")
 
         history = app.state.service.history
         assert isinstance(history, LoadedHistory)

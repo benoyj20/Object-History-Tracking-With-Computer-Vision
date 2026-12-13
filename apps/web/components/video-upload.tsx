@@ -265,14 +265,17 @@ export function VideoUpload({
   const note = job ? startTimeNote(job) : null;
   // Announced once per step, not on every progress tick.
   const active = steps.find((step) => step.state === "active");
+  // Nothing while no upload runs: the first step only reads as active then.
   const liveText =
-    phase.kind === "done"
-      ? "The video was added as a new session."
-      : phase.kind === "failed"
-        ? ""
-        : active
-          ? `${active.label}…`
-          : "";
+    phase.kind === "idle"
+      ? ""
+      : phase.kind === "done"
+        ? "The video was added as a new session."
+        : phase.kind === "failed"
+          ? ""
+          : active
+            ? `${active.label}…`
+            : "";
 
   const panelBody = (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -282,6 +285,11 @@ export function VideoUpload({
           down, move them and take them away. Pause about two seconds after each
           change: the console looks at the video every half second and keeps
           only the moments when nothing is moving, so hands are out of the way.
+        </p>
+        <p className="max-w-[60ch] text-sm text-graphite">
+          The video goes only to the history service, which makes the photos,
+          finds the objects and adds a new session to the session menu. The
+          assistant reads the counts it records, never the video or photos.
         </p>
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col gap-1.5">
@@ -485,15 +493,19 @@ export function VideoUpload({
           }}
         >
           <div className="flex items-center justify-between gap-4 border-b border-rule px-4 py-2 sm:px-5">
-            <h2
-              id={`${ids}-heading`}
-              className="text-base font-semibold text-ink"
-            >
-              Add a video
-              <span className="ml-3 text-sm font-normal text-graphite">
+            {/* The subtitle sits beside the heading, not in it, so the
+                dialog is named "Add a video" rather than both run together. */}
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <h2
+                id={`${ids}-heading`}
+                className="text-base font-semibold text-ink"
+              >
+                Add a video
+              </h2>
+              <p className="text-sm text-graphite">
                 Turn a phone video into a session
-              </span>
-            </h2>
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setOpen(false)}

@@ -5,6 +5,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
@@ -15,13 +16,22 @@ import { PanelHeading } from "@/components/panel-heading";
 import { describeAnswerCheck } from "@/lib/answer-check";
 import {
   askReducer,
+  conversationKey,
+  draftKey,
   failureMessage,
   initialAskState,
+  readConversation,
   retryQuestion,
+  saveConversation,
   type AskFailure,
   type Turn,
 } from "@/lib/ask-state";
-import { describeEvidence, evidencePhotos } from "@/lib/evidence";
+import {
+  classPhotos,
+  describeEvidence,
+  evidencePhotos,
+  type EvidencePhoto,
+} from "@/lib/evidence";
 import { formatMoment, plural } from "@/lib/format";
 import {
   askResponseSchema,
@@ -37,12 +47,6 @@ import { cn } from "@/lib/utils";
  * when the panel unmounts, because the service cannot stop a question halfway
  * and the conversation would otherwise hold a turn the reader never saw.
  */
-
-const SUGGESTIONS = [
-  "What is on the counter right now?",
-  "When was the last cup taken away?",
-  "Which knife moved?",
-];
 
 async function sendQuestion(
   question: string,
@@ -142,19 +146,18 @@ function TurnView({
 }: {
   turn: Turn;
   onJump: (session: string, at: string, className: string | null) => void;
-  onRetry: () => void;
+  /** Null where the question cannot be asked again (any turn but the last). */
+  onRetry: (() => void) | null;
 }) {
   const [pendingSince] = useState(() => Date.now());
-  const photos = turn.answer ? evidencePhotos(turn.answer.evidence) : null;
-  // The classes the lookups found a change for, each with the first photo
-  // that shows it: a word in the answer naming one points at that photo.
-  const pointers = new Map<string, { session: string; at: string }>();
-  for (const photo of turn.answer
-    ? evidencePhotos(turn.answer.evidence, Number.MAX_SAFE_INTEGER).photos
-    : []) {
-    if (photo.className && !pointers.has(photo.className))
-      pointers.set(photo.className, photo);
-  }
+  const photos = turn.answer
+    ? evidencePhotos(turn.answer.evidence, Number.MAX_SAFE_INTEGER)
+    : null;
+  // A word in the answer naming a class the lookups found a change or move
+  // of points at the first photo that shows one.
+  const pointers = turn.answer
+    ? classPhotos(turn.answer.evidence)
+    : new Map<string, EvidencePhoto>();
   const check = turn.answer ? describeAnswerCheck(turn.answer.check) : null;
   return (
     <article
@@ -187,6 +190,15 @@ function TurnView({
               const photo = pointers.get(name);
               if (photo) onJump(photo.session, photo.at, name);
             }}
+            // Names the photo the word opens (the newest change or move of
+            // that class the lookups found), which may not be the photo a
+            // sentence is about, such as the latest one.
+            mentionLabel={(name) => {
+              const photo = pointers.get(name);
+              return photo
+                ? `show the photo at ${formatMoment(photo.at, true)}: ${photo.title}`
+                : "show in the photo";
+            }}
           />
           {check ? (
             <p
@@ -211,7 +223,6 @@ function TurnView({
           {photos ? (
             <EvidencePhotos
               photos={photos.photos}
-              more={photos.more}
               onJump={onJump}
               className="mt-3"
             />
@@ -252,7 +263,7 @@ function TurnView({
                             )
                           }
                         >
-                          Show this photo
+                          Show the photo at {formatMoment(view.jump.at, true)}
                         </button>
                       ) : null}
                     </li>
@@ -279,7 +290,7 @@ function FailureView({
   onRetry,
 }: {
   failure: AskFailure;
-  onRetry: () => void;
+  onRetry: (() => void) | null;
 }) {
   const message = failureMessage(failure);
   return (
@@ -289,7 +300,7 @@ function FailureView({
     >
       <p className="font-medium text-ink">{message.title}</p>
       <p className="text-sm text-graphite break-words">{message.detail}</p>
-      {message.retry ? (
+      {message.retry && onRetry ? (
         <button
           type="button"
           onClick={onRetry}
@@ -302,8 +313,22 @@ function FailureView({
   );
 }
 
+/** The kept draft never changes behind the page's back (sessionStorage is per tab). */
+function noSubscription() {
+  return () => {};
+}
+
+function readStoredDraft(sessionId: string): string | null {
+  try {
+    return window.sessionStorage.getItem(draftKey(sessionId));
+  } catch {
+    return null;
+  }
+}
+
 export function AskPanel({
   sessionId,
+  suggestions,
   configured,
   unconfiguredDetail,
   onJump,
@@ -311,6 +336,12 @@ export function AskPanel({
 }: {
   /** Questions are about this session alone; the service sees nothing else. */
   sessionId: string;
+  /**
+   * Questions to start from. Choosing one puts it in the box rather than
+   * sending it: each question is a paid call, and the reader may want
+   * another class or time.
+   */
+  suggestions: readonly string[];
   configured: boolean;
   unconfiguredDetail: string | null;
   onJump: (session: string, at: string, className: string | null) => void;
@@ -321,12 +352,72 @@ export function AskPanel({
   fill?: boolean;
 }) {
   const [state, dispatch] = useReducer(askReducer, initialAskState);
-  const [draft, setDraft] = useState("");
+  // The unsent question is kept per session in sessionStorage, so a reload
+  // does not lose it: read through useSyncExternalStore (nothing on the
+  // server, so hydration matches), written as it changes.
+  const storedDraft = useSyncExternalStore(
+    noSubscription,
+    () => readStoredDraft(sessionId),
+    () => null,
+  );
+  const [edited, setEdited] = useState<{
+    sessionId: string;
+    text: string;
+  } | null>(null);
+  const draft =
+    edited?.sessionId === sessionId ? edited.text : (storedDraft ?? "");
+  function setDraft(text: string) {
+    setEdited({ sessionId, text });
+    try {
+      if (text.trim()) window.sessionStorage.setItem(draftKey(sessionId), text);
+      else window.sessionStorage.removeItem(draftKey(sessionId));
+    } catch {
+      // Not kept; asking still works.
+    }
+  }
   const controller = useRef<AbortController | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const questionRef = useRef<HTMLTextAreaElement>(null);
   const pending = state.pendingId !== null;
 
   useEffect(() => () => controller.current?.abort(), []);
+
+  // Answers already given in this tab come back after a reload or a visit
+  // to another session (lib/ask-state.ts). Storage that is blocked or full
+  // only means the conversation is not kept; asking still works.
+  useEffect(() => {
+    let saved = null;
+    try {
+      saved = readConversation(
+        window.sessionStorage.getItem(conversationKey(sessionId)),
+        Date.now(),
+      );
+    } catch {
+      return;
+    }
+    if (saved) dispatch({ type: "restore", saved });
+  }, [sessionId]);
+  useEffect(() => {
+    const saved = saveConversation(state);
+    if (saved === null) return;
+    try {
+      window.sessionStorage.setItem(
+        conversationKey(sessionId),
+        JSON.stringify(saved),
+      );
+    } catch {
+      // Not kept; see above.
+    }
+  }, [state, sessionId]);
+
+  function startOver() {
+    dispatch({ type: "reset" });
+    try {
+      window.sessionStorage.removeItem(conversationKey(sessionId));
+    } catch {
+      // Nothing was kept to remove.
+    }
+  }
 
   useEffect(() => {
     const log = logRef.current;
@@ -339,11 +430,24 @@ export function AskPanel({
     const id = state.nextId;
     dispatch({ type: "submit", question: trimmed });
     setDraft("");
+    await send(id, trimmed);
+  }
+
+  /** Asks the failed last question again, in its own place. */
+  function askAgain() {
+    const question = retryQuestion(state);
+    if (question === null) return;
+    const id = state.nextId;
+    dispatch({ type: "retry" });
+    void send(id, question);
+  }
+
+  async function send(id: number, question: string) {
     const abort = new AbortController();
     controller.current = abort;
     try {
       const result = await sendQuestion(
-        trimmed,
+        question,
         state.conversationId,
         sessionId,
         abort.signal,
@@ -371,8 +475,6 @@ export function AskPanel({
     }
   }
 
-  const retry = retryQuestion(state);
-
   return (
     <section
       aria-labelledby="ask-heading"
@@ -390,7 +492,7 @@ export function AskPanel({
           state.turns.length > 0 ? (
             <button
               type="button"
-              onClick={() => dispatch({ type: "reset" })}
+              onClick={startOver}
               disabled={pending}
               className="min-h-11 rounded-[3px] px-3 text-sm font-medium text-graphite hover:bg-sunken hover:text-ink disabled:opacity-45"
             >
@@ -434,14 +536,18 @@ export function AskPanel({
             {state.turns.length === 0 ? (
               <div className="flex flex-col gap-2">
                 <p className="text-sm text-graphite">
-                  Try one of these, or ask your own:
+                  Start from one of these (it goes in the box below, to change
+                  or send), or type your own:
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {SUGGESTIONS.map((suggestion) => (
+                  {suggestions.map((suggestion) => (
                     <button
                       key={suggestion}
                       type="button"
-                      onClick={() => void ask(suggestion)}
+                      onClick={() => {
+                        setDraft(suggestion);
+                        questionRef.current?.focus();
+                      }}
                       className="min-h-11 rounded-[3px] border border-rule-strong bg-surface px-4 text-left text-sm text-ink hover:border-rule-strong"
                     >
                       {suggestion}
@@ -450,12 +556,12 @@ export function AskPanel({
                 </div>
               </div>
             ) : (
-              state.turns.map((turn) => (
+              state.turns.map((turn, at) => (
                 <TurnView
                   key={turn.id}
                   turn={turn}
                   onJump={onJump}
-                  onRetry={() => retry && void ask(retry)}
+                  onRetry={at === state.turns.length - 1 ? askAgain : null}
                 />
               ))
             )}
@@ -468,6 +574,7 @@ export function AskPanel({
               Your question
             </label>
             <textarea
+              ref={questionRef}
               id="question"
               name="question"
               rows={2}
@@ -481,7 +588,16 @@ export function AskPanel({
             />
             <div className="flex items-center justify-between gap-3">
               <p id="question-hint" className="text-xs text-graphite">
-                Enter sends · Shift+Enter adds a line
+                {/* A suggestion or a kept draft fills the box without
+                    sending it (each question is a paid call). */}
+                {draft.trim() !== "" && !pending ? (
+                  <span className="font-medium text-ink">Not sent yet · </span>
+                ) : null}
+                Enter sends
+                <span className="pointer-coarse:hidden">
+                  {" "}
+                  · Shift+Enter adds a line
+                </span>
               </p>
               <button
                 type="submit"

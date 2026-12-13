@@ -15,6 +15,7 @@ ProblemType = Literal[
     "invalid-request",
     "not-found",
     "history-unavailable",
+    "history-inconsistent",
     "assistant-unconfigured",
     "assistant-busy",
     "assistant-timeout",

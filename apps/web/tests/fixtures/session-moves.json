@@ -1,0 +1,45 @@
+{
+  "session_id": "2026-12-01-1830",
+  "status": "recorded",
+  "tracker_run_id": 4,
+  "min_move_distance": 0.08,
+  "camera": "fixed",
+  "moves": [
+    {
+      "class_name": "glass",
+      "before": {
+        "photo": {
+          "photo_id": "2026-12-01-1830/000004.jpg",
+          "session_id": "2026-12-01-1830",
+          "captured_at": "2026-12-01T18:45:00-05:00"
+        },
+        "photo_index": 3,
+        "box": 3,
+        "label": "glass 1",
+        "position": {
+          "left": 0.777,
+          "top": 0.195,
+          "right": 0.871,
+          "bottom": 0.417
+        }
+      },
+      "after": {
+        "photo": {
+          "photo_id": "2026-12-01-1830/000005.jpg",
+          "session_id": "2026-12-01-1830",
+          "captured_at": "2026-12-01T18:50:00-05:00"
+        },
+        "photo_index": 4,
+        "box": 0,
+        "label": "glass 1",
+        "position": {
+          "left": 0.094,
+          "top": 0.551,
+          "right": 0.188,
+          "bottom": 0.775
+        }
+      },
+      "distance_long_sides": 0.734
+    }
+  ]
+}

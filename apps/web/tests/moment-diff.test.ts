@@ -248,9 +248,11 @@ test("picker labels name the photo and its time, with the day across days", () =
     { ...photos[0], captured_at: "2026-12-01T23:55:00-05:00" },
     { ...photos[1], captured_at: "2026-12-02T00:01:30-05:00" },
   ];
+  // Another photo has seconds, so this one shows its :00 rather than
+  // reading as rounded to the minute.
   assert.equal(
     plain(photoOptionLabel(overnight, 0)),
-    "Photo 1 · 11:55 pm, Dec 1",
+    "Photo 1 · 11:55:00 pm, Dec 1",
   );
   assert.equal(
     plain(photoOptionLabel(overnight, 1)),

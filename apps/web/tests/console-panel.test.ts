@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   PANEL_TABS,
   isPanelTab,
+  keyBelongsToTarget,
   revealScrollTop,
   tabAfterKey,
 } from "../lib/console-panel";
@@ -10,7 +11,7 @@ import {
 test("the panel's tabs are in reading order, Ask first", () => {
   assert.deepEqual(
     PANEL_TABS.map((tab) => tab.id),
-    ["ask", "photo", "changes", "compare", "detector", "where"],
+    ["ask", "photo", "changes", "moves", "compare", "detector", "where"],
   );
   assert.equal(isPanelTab("changes"), true);
   assert.equal(isPanelTab("history"), false);
@@ -50,4 +51,15 @@ test("the margin keeps a little of the neighbouring entries in view", () => {
     revealScrollTop({ ...view, scrollTop: 200 }, { top: -50, height: 40 }, 16),
     134,
   );
+});
+
+test("a focused tab or slider keeps only its own keys; a field keeps every key", () => {
+  for (const key of ["ArrowLeft", "ArrowRight", "Home", "End", "PageUp"])
+    assert.equal(keyBelongsToTarget("navigation", key), true, key);
+  for (const key of ["m", "M", "b", "+", "-", "0"])
+    assert.equal(keyBelongsToTarget("navigation", key), false, key);
+  assert.equal(keyBelongsToTarget("text", "m"), true);
+  assert.equal(keyBelongsToTarget("text", "ArrowLeft"), true);
+  assert.equal(keyBelongsToTarget("other", "ArrowLeft"), false);
+  assert.equal(keyBelongsToTarget("other", "m"), false);
 });

@@ -6,6 +6,8 @@ import {
   countChanges,
   countStrip,
   photoList,
+  photoSlipNotes,
+  sharedSlipReason,
   slipText,
   stripSlips,
   stripVerdict,
@@ -116,15 +118,15 @@ test("the verdict says how many photos slipped and what happened", () => {
   );
   assert.equal(
     stripVerdict([row([1, 0, 1, 1], [1, 1, 1, 1])], 4, true),
-    "The detector slipped in 1 of 4 photos. The history ignored it, so none became a change.",
+    "The detector's count slipped in 1 of 4 photos. The history ignored it, so none became a change.",
   );
   assert.equal(
     stripVerdict([row([1, 0, 1, 2], [1, 1, 1, 1])], 4, true),
-    "The detector slipped in 2 of 4 photos. The history ignored one, and one at the end of the session could not be confirmed yet.",
+    "The detector's count slipped in 2 of 4 photos. The history ignored one, and one at the end of the session could not be confirmed yet.",
   );
   assert.equal(
     stripVerdict([row([1, 1, 2], [1, 1, 1])], 3, true),
-    "The detector slipped in 1 of 3 photos. The session ended before a second photo could confirm it, so the history has not counted it.",
+    "The detector's count slipped in 1 of 3 photos. The session ended before a second photo could confirm it, so the history has not counted it.",
   );
   assert.match(stripVerdict([clean], 3, false), /could not be loaded/);
 });
@@ -134,4 +136,51 @@ test("count changes mark where the history's count moved", () => {
     countChanges(row([2, 2, 1, 1], [2, 2, 1, 1])),
     [0, 0, -1, 0],
   );
+});
+
+test("the photo on screen says which slips it is part of", () => {
+  const fork = row([1, 0, 0, 1, 2], [1, 1, 1, 1, 1]);
+  const cup: StripRow = {
+    ...row([1, 1, 1, 1, 1], [1, 1, 1, 1, 1]),
+    className: "cup",
+  };
+  // Photo 3 is the second photo of a two-photo miss.
+  assert.deepEqual(photoSlipNotes([cup, fork], 2), [
+    "The detector saw 0 forks in this photo; the history kept 1, because the new number did not hold for 2 photos in a row.",
+  ]);
+  // The last photo's slip has had no photo to confirm it.
+  assert.deepEqual(photoSlipNotes([fork], 4), [
+    "The detector saw 2 forks in this photo; the history kept 1, because no later photo could confirm the new number.",
+  ]);
+  assert.deepEqual(photoSlipNotes([cup, fork], 0), []);
+  // No detector counts for a photo: nothing to say, not a slip.
+  assert.deepEqual(photoSlipNotes([row([null, 1], [0, 1])], 0), []);
+});
+
+test("a slip that reaches the end gives each photo its own reason", () => {
+  // Photo 3 saw 0, photo 4 (the last) saw 2: photo 3's number was not held.
+  const fork = row([1, 1, 0, 2], [1, 1, 1, 1]);
+  assert.deepEqual(photoSlipNotes([fork], 2), [
+    "The detector saw 0 forks in this photo; the history kept 1, because the new number did not hold for 2 photos in a row.",
+  ]);
+  assert.deepEqual(photoSlipNotes([fork], 3), [
+    "The detector saw 2 forks in this photo; the history kept 1, because no later photo could confirm the new number.",
+  ]);
+});
+
+test("a reason every slip shares is said once, not on each", () => {
+  const ignored = stripSlips(row([1, 0, 1, 1, 0, 1, 1], [1, 1, 1, 1, 1, 1, 1]));
+  assert.equal(ignored.length, 2);
+  assert.match(
+    sharedSlipReason(ignored) ?? "",
+    /^In each, the new number did not hold/,
+  );
+  assert.equal(
+    slipText(ignored[0]!, false),
+    "Photo 2: the detector saw 0 forks; the history kept 1.",
+  );
+  // One slip, or reasons that differ, keep the reason on the slip.
+  assert.equal(sharedSlipReason(ignored.slice(0, 1)), null);
+  const mixed = stripSlips(row([1, 0, 1, 1, 2], [1, 1, 1, 1, 1]));
+  assert.equal(sharedSlipReason(mixed), null);
 });

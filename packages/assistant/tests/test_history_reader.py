@@ -352,3 +352,141 @@ def test_a_session_reader_leaves_the_full_reader_unchanged(
 def test_a_session_reader_for_an_unknown_session_is_refused(reader: HistoryReader) -> None:
     with pytest.raises(KeyError, match="no-such-session"):
         reader.for_session("no-such-session")
+
+
+# Moves ----------------------------------------------------------------------------------------
+
+
+def moves_reader(scenario: "Scenario", connection: sqlite3.Connection) -> HistoryReader:
+    return scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
+
+
+def test_counts_only_data_records_no_moves(reader: HistoryReader) -> None:
+    page = reader.moves()
+
+    assert not reader.records_moves
+    assert (page.recorded, page.moves) == (False, ())
+
+
+def test_moves_are_read_with_their_interval_and_regions(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = moves_reader(scenario, connection)
+        page = reader.moves()
+
+    assert reader.records_moves and page.recorded
+    there, back = page.moves
+    assert (there.session_id, there.class_name) == (scenario.moving, "fork")
+    assert there.happened_after.captured_at == scenario.moving_photo(0)
+    assert there.happened_by.captured_at == scenario.moving_photo(1)
+    assert (there.from_region, there.to_region) == ("top left", "top left")
+    assert there.distance == pytest.approx(0.18)
+    assert back.happened_after.captured_at == scenario.moving_photo(2)
+    assert back.happened_by.captured_at == scenario.moving_photo(3)
+    assert page.moved_counts == {"fork": 2}
+    assert not page.truncated
+
+
+def test_moves_filtered_by_class_session_and_time(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = moves_reader(scenario, connection)
+
+        assert reader.moves(class_name="cup").moves == ()
+        assert reader.moves(class_name="cup").moved_counts == {}
+        assert reader.moves(session_id=scenario.morning).moves == ()
+        early = reader.moves(end=scenario.moving_photo(0)).moves
+        late = reader.moves(start=scenario.moving_photo(2)).moves
+        assert [m.happened_by.captured_at for m in early] == [scenario.moving_photo(1)]
+        assert [m.happened_by.captured_at for m in late] == [scenario.moving_photo(3)]
+
+
+def test_move_limit_counts_every_match(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        page = moves_reader(scenario, connection).moves(limit=0)
+
+    assert (page.moves, page.truncated, page.moved_counts) == ((), True, {"fork": 2})
+
+
+def test_a_session_reader_keeps_that_sessions_moves(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        page = moves_reader(scenario, connection).for_session(scenario.moving).moves()
+
+    assert [m.class_name for m in page.moves] == ["fork", "fork"]
+
+
+def test_moves_data_leaves_counting_sessions_without_a_run(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = moves_reader(scenario, connection)
+
+    assert [s.session_id for s in reader.sessions()] == [scenario.moving]
+    assert set(reader.resolved.sessions_without_run) == {scenario.morning, scenario.afternoon}
+
+
+def test_moves_are_read_with_their_photos_and_boxes(scenario: "Scenario") -> None:
+    session_id = scenario.add_swap_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection)
+        found = reader.class_moves(session_id)
+        photos = reader.photos(session_id)
+
+        assert found.status == "recorded"
+        assert found.settings["min_move_distance"] == 0.08
+        assert sorted(move.class_name for move in found.moves) == ["cup", "fork"]
+        for move in found.moves:
+            assert (move.before.photo, move.after.photo) == (photos[1], photos[2])
+            assert (move.before.photo_index, move.after.photo_index) == (1, 2)
+            assert move.distance_long_sides == pytest.approx(0.18)
+            for end in (move.before, move.after):
+                boxes = reader.photo_detections_of(end.photo.frame_id)
+                assert boxes is not None
+                assert boxes.boxes[end.box_index].class_name == move.class_name
+
+
+def test_a_session_counted_without_moves_has_none_recorded(scenario: "Scenario") -> None:
+    session_id = scenario.add_swap_session(moves=False)
+    with closing(open_history_readonly(scenario.path)) as connection:
+        found = scenario.reader(connection).class_moves(session_id)
+
+    assert (found.status, found.tracker_run_id, found.moves) == ("not_recorded", None, ())
+
+
+def test_moves_from_other_detections_are_not_used(scenario: "Scenario") -> None:
+    """A moves run at another confidence threshold counted other boxes than the run the
+    preset chose, so its box numbers would point at the wrong boxes."""
+    session_id = scenario.add_swap_session(min_confidence=0.5)
+    with closing(open_history_readonly(scenario.path)) as connection:
+        found = scenario.reader(connection).class_moves(session_id)
+
+    assert found.status == "not_recorded"
+
+
+def test_moves_of_an_uncovered_session_raise_key_error(reader: HistoryReader) -> None:
+    with pytest.raises(KeyError):
+        reader.class_moves("2026-01-01-0000")
+
+
+def test_move_count_matches_the_listed_moves(scenario: "Scenario") -> None:
+    recorded = scenario.add_swap_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection)
+
+        assert reader.move_count(recorded) == len(reader.class_moves(recorded).moves) == 2
+
+
+@pytest.mark.parametrize(("min_confidence", "moves"), [(None, False), (0.5, True)])
+def test_move_count_is_none_when_moves_were_not_recorded(
+    scenario: "Scenario", min_confidence: float | None, moves: bool
+) -> None:
+    """No moves run, or one made from other detections: neither counts."""
+    session_id = scenario.add_swap_session(min_confidence=min_confidence, moves=moves)
+    with closing(open_history_readonly(scenario.path)) as connection:
+        assert scenario.reader(connection).move_count(session_id) is None
+
+
+def test_move_count_of_an_uncovered_session_raises_key_error(reader: HistoryReader) -> None:
+    with pytest.raises(KeyError):
+        reader.move_count("2026-01-01-0000")

@@ -1,7 +1,6 @@
 # 0011: Session names in a file the history service owns
 
-Date: 2026-12-10. Status: proposed (Benoy; Justin should review it, since it adds a field to
-the session list the service returns and a write endpoint next to his history).
+Date: 2026-12-10. Status: accepted (proposed by Benoy; agreed by Justin on 2026-12-11).
 
 ## Context
 

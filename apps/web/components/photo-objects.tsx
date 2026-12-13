@@ -3,14 +3,16 @@
 import { ClassGlyph, classColor } from "@/components/class-glyph";
 import { SpotHistory } from "@/components/spot-history";
 import { PanelHeading, PanelSubheading } from "@/components/panel-heading";
-import { countOf, formatClock } from "@/lib/format";
+import { countOf, formatMoment, regionLabel } from "@/lib/format";
+import { boxMoveNotes, type SessionMoves } from "@/lib/moves";
 import type { Snapshot } from "@/lib/schemas";
 
 /*
  * The photo's boxes as a list (the text alternative to the drawing) and its
  * confirmed counts. It sits in the console's "In photo" tab, beside the photo:
  * hovering or focusing an item highlights its box there, through the
- * workbench's `highlight`. Each item has its "How long here?" history.
+ * workbench's `highlight`. Each item has its "How long here?" history, and
+ * a box the recorded moves arrived at or left from says so.
  */
 
 function detectedCounts(snapshot: Snapshot): [string, number][] {
@@ -23,10 +25,13 @@ function detectedCounts(snapshot: Snapshot): [string, number][] {
 
 export function PhotoObjects({
   snapshot,
+  moves,
   onHighlight,
   onSelectPhoto,
 }: {
   snapshot: Snapshot;
+  /** The session's recorded moves; null when not loaded. */
+  moves: SessionMoves | null;
   /** The box to highlight in the photo, or null for none. */
   onHighlight: (box: number | null) => void;
   /** Opens another photo of the session by its index. */
@@ -35,11 +40,12 @@ export function PhotoObjects({
   const photo = snapshot.photo;
   if (photo === null) return null;
   const detected = detectedCounts(snapshot);
+  const moveNotes = boxMoveNotes(moves?.moves ?? [], photo.photo_id);
   const confirmed = Object.entries(snapshot.confirmed.counts).sort(([a], [b]) =>
     a.localeCompare(b),
   );
 
-  const shownAt = `Photo ${(snapshot.photo_index ?? 0) + 1} of ${snapshot.session_photo_count ?? "?"} · ${formatClock(photo.captured_at)}`;
+  const shownAt = `Photo ${(snapshot.photo_index ?? 0) + 1} of ${snapshot.session_photo_count ?? "?"} · ${formatMoment(photo.captured_at, true)}`;
 
   return (
     <section aria-labelledby="detected-heading" className="flex flex-col gap-4">
@@ -54,15 +60,17 @@ export function PhotoObjects({
           The detector found nothing in this photo.
         </p>
       ) : (
-        <ol className="-mx-2 flex flex-col">
+        <ol className="@container -mx-2 flex flex-col">
           {snapshot.objects.map((item, index) => {
             const percent = Math.round(item.confidence * 100);
             return (
               <li
                 key={`${item.label}-${index}`}
-                // Two fixed columns: the object (label, place, score) and its
-                // "How long here?" button, so every row lines up at any width.
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 border-b border-rule/70 last:border-b-0"
+                // Two fixed columns where there is room: the object (label,
+                // place, score) and its "How long here?" button, so every row
+                // lines up. In a narrow panel the button goes under the object,
+                // so the object's words keep the width.
+                className="grid grid-cols-1 items-center gap-x-1 border-b border-rule/70 pb-1 last:border-b-0 @md:grid-cols-[minmax(0,1fr)_auto] @md:pb-0"
               >
                 <button
                   type="button"
@@ -85,9 +93,15 @@ export function PhotoObjects({
                     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                       <span className="font-medium text-ink">{item.label}</span>
                       <span className="text-xs text-graphite">
-                        {item.region}
+                        {regionLabel(item.region)}
                       </span>
                     </span>
+                    {(moveNotes.get(index) ?? []).map((note, i) => (
+                      <span key={`${i}-${note}`} className="text-xs text-ink">
+                        <span aria-hidden="true">↝ </span>
+                        {note}
+                      </span>
+                    ))}
                     <span
                       aria-hidden="true"
                       className="confidence-meter"
@@ -96,8 +110,10 @@ export function PhotoObjects({
                       <span style={{ width: `${percent}%` }} />
                     </span>
                   </span>
+                  {/* "confidence", the detector's own word for its score;
+                      "sure" is kept for how likely a change is real. */}
                   <span className="shrink-0 text-xs text-graphite tabular">
-                    {percent}%
+                    {percent}% confidence
                   </span>
                 </button>
                 <SpotHistory

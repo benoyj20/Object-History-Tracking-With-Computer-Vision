@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ClassRender } from "@/components/class-render";
 import { CompareChange } from "@/components/compare-dialog";
+import { JumpToCurrent } from "@/components/jump-to-current";
+import { ClassFilter, OrderToggle } from "@/components/list-filters";
 import { PanelHeading } from "@/components/panel-heading";
 import {
   confidenceByChange,
@@ -11,15 +13,19 @@ import {
   confidencePhrase,
   detectorErrorLabel,
   isLikelyDetectorError,
+  isNearCertain,
+  LIKELY_DETECTOR_ERROR_BELOW,
+  leastSureFirst,
   type ChangeConfidenceEntry,
 } from "@/lib/change-confidence";
 import type { LogEntry } from "@/lib/change-log";
 import {
+  capitalise,
+  clockPair,
+  dayAndZone,
   formatClock,
-  formatDay,
   formatInterval,
-  formatOffset,
-  parseLocal,
+  plural,
 } from "@/lib/format";
 import { photoUrl } from "@/lib/params";
 import type { PhotoRef } from "@/lib/schemas";
@@ -43,7 +49,7 @@ function ConfidenceBar({ share, low }: { share: number; low: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className="block h-1 w-24 overflow-hidden rounded-full bg-rule"
+      className="block h-1 w-12 shrink-0 overflow-hidden rounded-full bg-rule"
     >
       <span
         className={cn("block h-full", low ? "bg-warn" : "bg-signal")}
@@ -57,7 +63,7 @@ function Thumb({ photo, label }: { photo: PhotoRef; label: string }) {
   const [failed, setFailed] = useState(false);
   const src = photoUrl(photo.photo_id, 640);
   return (
-    <span className="flex w-28 flex-col gap-1 @xl:w-32">
+    <span className="flex w-24 flex-col gap-1 @sm:w-28 @xl:w-32">
       <span className="block aspect-[4/3] overflow-hidden rounded-[2px] border border-rule bg-rule/40">
         {src && !failed ? (
           // eslint-disable-next-line @next/next/no-img-element -- served by our own relay, already resized
@@ -71,9 +77,9 @@ function Thumb({ photo, label }: { photo: PhotoRef; label: string }) {
           />
         ) : null}
       </span>
-      <span className="font-readout text-[0.68rem] whitespace-nowrap text-graphite tabular">
-        {label} · {formatClock(photo.captured_at)}
-      </span>
+      {/* The label alone: the margin beside the entry gives both photos'
+          times, to the second. */}
+      <span className="font-readout text-[0.68rem] text-graphite">{label}</span>
     </span>
   );
 }
@@ -104,7 +110,24 @@ function MarginMark({ kind }: { kind: "seen" | "between" }) {
  * entry's text says the same in words, so this column is hidden from screen
  * readers.
  */
-function MarginTime({
+/**
+ * A clock time in the margin. With seconds ("10:57:36 am") it can be wider
+ * than a narrow margin, so "am" or "pm" may drop to a line of its own rather
+ * than run past the margin's edge.
+ */
+function MarginClock({ text }: { text: string }) {
+  // formatClock joins the time and "am" with a no-break space.
+  const parts = /^(.*)[ \u00a0](\S+)$/.exec(text);
+  if (!parts) return <span>{text}</span>;
+  return (
+    <span className="flex flex-wrap justify-end gap-x-[0.5ch]">
+      <span>{parts[1]}</span>
+      <span>{parts[2]}</span>
+    </span>
+  );
+}
+
+export function MarginTime({
   after,
   by,
   selected,
@@ -116,8 +139,8 @@ function MarginTime({
   /** The first photo itself (a dot), not a change (a bracket). */
   seen?: boolean;
 }) {
-  const end = formatClock(by, true);
-  const start = after === null ? null : formatClock(after, true);
+  const [start, end] =
+    after === null ? [null, formatClock(by, true)] : clockPair(after, by);
   const startText =
     start !== null && start.slice(-2) === end.slice(-2)
       ? start.slice(0, -3)
@@ -133,31 +156,23 @@ function MarginTime({
       {seen ? (
         <>
           <MarginMark kind="seen" />
-          <span>{end}</span>
+          <MarginClock text={end} />
         </>
       ) : startText === null ? (
         <>
           <span>before</span>
           <MarginMark kind="between" />
-          <span>{end}</span>
+          <MarginClock text={end} />
         </>
       ) : (
         <>
-          <span>{startText}</span>
+          <MarginClock text={startText} />
           <MarginMark kind="between" />
-          <span>{end}</span>
+          <MarginClock text={end} />
         </>
       )}
     </span>
   );
-}
-
-/** The day and time zone the margin times are in: "Dec 1 (UTC−5)". */
-function dayAndZone(after: string | null, by: string): string {
-  const zone = formatOffset(parseLocal(by).offset);
-  const day = formatDay(by);
-  const startDay = after === null ? day : formatDay(after);
-  return `${startDay === day ? day : `${startDay} – ${day}`} (${zone})`;
 }
 
 export function ChangeLog({
@@ -180,15 +195,90 @@ export function ChangeLog({
     () => (confidence ? confidenceByChange(confidence) : null),
     [confidence],
   );
+  // Which class to list and which end first, as the Moves tab offers; kept
+  // to this tab, so a choice here never filters another tab unseen.
+  const [only, setOnly] = useState<string | null>(null);
+  const [newestFirst, setNewestFirst] = useState(false);
+  // A third order where some change is worded (under 99%): the doubtful
+  // ones first, so they need no scrolling to find.
+  const [leastSure, setLeastSure] = useState(false);
+  const classes = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const entry of entries) {
+      const name = entry.change.change.class_name;
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return [...counts]
+      .map(([className, count]) => ({ className, count }))
+      .sort((a, b) => a.className.localeCompare(b.className));
+  }, [entries]);
+  // Said once in the hint for such changes, rather than on every entry.
+  const anyNearCertain =
+    estimates !== null &&
+    entries.some((entry) => {
+      const estimate = estimates.get(confidenceKey(entry.change.change));
+      return estimate !== undefined && isNearCertain(estimate);
+    });
+  const filtered =
+    only === null
+      ? entries
+      : entries.filter((entry) => entry.change.change.class_name === only);
+  const anyWorded =
+    estimates !== null &&
+    entries.some((entry) => {
+      const estimate = estimates.get(confidenceKey(entry.change.change));
+      return estimate !== undefined && !isNearCertain(estimate);
+    });
+  const bySureness = leastSure && anyWorded && estimates !== null;
+  // Where some change carries the detector-error label, say where its line is.
+  const anyLabelled =
+    estimates !== null &&
+    entries.some((entry) => {
+      const estimate = estimates.get(confidenceKey(entry.change.change));
+      return estimate !== undefined && isLikelyDetectorError(estimate);
+    });
+  const shown = bySureness
+    ? leastSureFirst(filtered, (entry) =>
+        estimates.get(confidenceKey(entry.change.change)),
+      )
+    : newestFirst
+      ? [...filtered].reverse()
+      : filtered;
   // One line of the log: the time in its readout column, the entry beside it.
   const line = (selected: boolean) =>
     cn(
       "grid grid-cols-[5.25rem_minmax(0,1fr)] border-b border-rule @xl:grid-cols-[6.5rem_minmax(0,1fr)]",
       selected ? "bg-sunken" : "has-[button:hover]:bg-sunken/60",
     );
+  const list = useRef<HTMLOListElement>(null);
   const entryButton =
     "flex w-full min-h-11 flex-col gap-3 rounded-[2px] py-4 pr-2 pl-4 text-left @xl:flex-row @xl:items-center @xl:justify-between";
 
+  // The first photo, at the earliest end of the list.
+  const startRow = (
+    <li className={line(index === 0)}>
+      <MarginTime
+        after={null}
+        by={start.captured_at}
+        selected={index === 0}
+        seen
+      />
+      <button
+        type="button"
+        className={entryButton}
+        onClick={() => onSelect(0)}
+        aria-current={index === 0 ? "true" : undefined}
+      >
+        <span className="flex flex-col gap-1">
+          <span className="font-medium text-ink">
+            At the start
+            <span className="sr-only">, {formatClock(start.captured_at)}</span>
+          </span>
+          <span className="text-sm text-graphite">{startCounts}</span>
+        </span>
+      </button>
+    </li>
+  );
   return (
     <section
       aria-labelledby="log-heading"
@@ -197,36 +287,69 @@ export function ChangeLog({
     >
       <PanelHeading
         id="log-heading"
-        context={`${entries.length === 1 ? "1 change" : `${entries.length} changes`} · oldest first`}
+        context={[
+          only === null
+            ? plural(entries.length, "change")
+            : `${filtered.length} of ${plural(entries.length, "change")}`,
+          ...(only === null ? [] : [only]),
+          bySureness
+            ? "least sure first"
+            : `${newestFirst ? "newest" : "oldest"} first`,
+        ].join(" · ")}
         title="What changed"
-        hint="Choose one to see the photo where it was first seen."
+        hint={
+          entries.length > 0
+            ? `Choose one to see the first photo that shows it.${
+                anyNearCertain
+                  ? " Unless a change says otherwise, the service estimates it is about 99% likely or more to have really happened."
+                  : ""
+              }${
+                anyLabelled
+                  ? ` Under ${Math.round(LIKELY_DETECTOR_ERROR_BELOW * 100)}%, a change is more likely a detector mistake than real, and is labelled so.`
+                  : ""
+              }`
+            : undefined
+        }
       />
-      <ol className="-mx-1 flex flex-col border-t border-rule">
-        <li className={line(index === 0)}>
-          <MarginTime
-            after={null}
-            by={start.captured_at}
-            selected={index === 0}
-            seen
+      {/* Worth it only with a list to sort through. */}
+      {entries.length > 3 ? (
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          {classes.length > 1 ? (
+            <ClassFilter
+              label="Show changes of"
+              total={entries.length}
+              classes={classes}
+              only={only}
+              onOnly={setOnly}
+            />
+          ) : null}
+          <OrderToggle
+            newestFirst={newestFirst}
+            onChange={(newest) => {
+              setNewestFirst(newest);
+              setLeastSure(false);
+            }}
+            extra={
+              anyWorded
+                ? {
+                    label: "Least sure first",
+                    pressed: bySureness,
+                    onPress: () => setLeastSure(true),
+                  }
+                : undefined
+            }
           />
-          <button
-            type="button"
-            className={entryButton}
-            onClick={() => onSelect(0)}
-            aria-current={index === 0 ? "true" : undefined}
-          >
-            <span className="flex flex-col gap-1">
-              <span className="font-medium text-ink">
-                At the start
-                <span className="sr-only">
-                  , {formatClock(start.captured_at)}
-                </span>
-              </span>
-              <span className="text-sm text-graphite">{startCounts}</span>
-            </span>
-          </button>
-        </li>
-        {entries.map((entry) => {
+        </div>
+      ) : null}
+      {/* The start is the first entry anyway. */}
+      {index > 0 && shown.some((entry) => entry.change.byIndex === index) ? (
+        <JumpToCurrent list={list}>
+          Find photo {index + 1}’s change in the list
+        </JumpToCurrent>
+      ) : null}
+      <ol ref={list} className="-mx-1 flex flex-col border-t border-rule">
+        {newestFirst || bySureness ? null : startRow}
+        {shown.map((entry) => {
           const { change } = entry.change;
           const selected = entry.change.byIndex === index;
           const estimate = estimates?.get(confidenceKey(change)) ?? null;
@@ -256,27 +379,26 @@ export function ChangeLog({
                       </span>
                       <span className="text-sm text-graphite">
                         <span className="sr-only">
-                          {formatInterval(after, by).replace(/^./, (c) =>
-                            c.toUpperCase(),
-                          )}
-                          .{" "}
+                          {capitalise(formatInterval(after, by))}.{" "}
                         </span>
                         <span aria-hidden="true">
                           {dayAndZone(after, by)} ·{" "}
                         </span>
                         <span className="tabular">
-                          {change.count_before} → {change.count_after}
+                          count {change.count_before} → {change.count_after}
                         </span>
                       </span>
-                      {estimate && level ? (
+                      {estimate && level && !isNearCertain(estimate) ? (
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-graphite">
                           {isLikelyDetectorError(estimate) ? (
                             <span className="rounded-[2px] border border-warn/70 px-1.5 py-0.5 text-xs font-medium text-warn">
                               {detectorErrorLabel(estimate)}
                             </span>
                           ) : null}
-                          <ConfidenceBar {...level} />
-                          <span>{confidencePhrase(estimate)}</span>
+                          <span className="inline-flex items-center gap-2 rounded-[2px] border border-rule bg-sunken/60 px-1.5 py-0.5 text-xs font-medium text-ink">
+                            <ConfidenceBar {...level} />
+                            {confidencePhrase(estimate)}
+                          </span>
                         </span>
                       ) : null}
                     </span>
@@ -307,10 +429,12 @@ export function ChangeLog({
             </li>
           );
         })}
+        {/* Least sure first keeps the start too, after the changes. */}
+        {newestFirst || bySureness ? startRow : null}
       </ol>
       {entries.length === 0 ? (
         <p className="text-sm text-graphite">
-          Nothing changed after the first photo.
+          No confirmed count changed after the first photo.
         </p>
       ) : null}
     </section>

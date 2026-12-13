@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { AskPanel } from "@/components/ask-panel";
+import { announceNavigation } from "@/components/use-console-address";
 import { selectionHref } from "@/lib/params";
 
 /*
@@ -16,16 +17,20 @@ import { selectionHref } from "@/lib/params";
 
 export function AskColumn({
   sessionId,
+  suggestions,
   configured,
   unconfiguredDetail,
 }: {
   sessionId: string;
+  /** Questions to start from, about this session (lib/ask-state.ts). */
+  suggestions: string[];
   configured: boolean;
   unconfiguredDetail: string | null;
 }) {
   const router = useRouter();
   const jump = useCallback(
     (session: string, at: string, className: string | null) => {
+      announceNavigation();
       router.push(selectionHref({ session, at, focus: className }), {
         scroll: false,
       });
@@ -43,6 +48,7 @@ export function AskColumn({
     <AskPanel
       key={sessionId}
       sessionId={sessionId}
+      suggestions={suggestions}
       configured={configured}
       unconfiguredDetail={unconfiguredDetail}
       onJump={jump}

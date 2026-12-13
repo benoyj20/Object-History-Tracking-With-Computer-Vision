@@ -60,6 +60,7 @@ const SESSION_SUMMARY: Session = {
   first_photo: PHOTOS[0],
   last_photo: PHOTOS[2],
   change_count: 1,
+  move_count: null,
   name: null,
 };
 
@@ -319,7 +320,9 @@ test("a live session stages the photo of its latest change, with relay URLs and 
   // Seconds are kept: video frames are seconds apart.
   assert.deepEqual(
     data.photos.map((p) => plain(p.time)),
-    ["6:30 pm", "6:30:05 pm", "6:30:10 pm"],
+    // Seconds on every photo when any has them, so 6:30:00 never reads as
+    // rounded beside 6:30:05.
+    ["6:30:00 pm", "6:30:05 pm", "6:30:10 pm"],
   );
   assert.deepEqual(
     data.objects.map((o) => [o.key, o.outline]),
@@ -334,7 +337,7 @@ test("a live session stages the photo of its latest change, with relay URLs and 
   const cup = objectHistory("cup", data.photos, data.changes, 1);
   assert.deepEqual(
     cup.entries.filter((e) => e.mark === "between").map((e) => plain(e.time)),
-    ["6:30–6:30:05 pm"],
+    ["6:30:00–6:30:05 pm"],
   );
 });
 

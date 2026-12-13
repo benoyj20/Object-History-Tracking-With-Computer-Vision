@@ -4,19 +4,24 @@ web page without real kitchen captures.
 `python -m objhist_service.demo <folder>` writes `history.sqlite`, `sequences/<session>/*.jpg`
 and `preset.toml` into an empty folder and prints the environment variables that point the
 service at them. Every photo is drawn here and carries made-up EXIF, including GPS, so tests
-can prove the service strips it. Nothing in it is real.
+can prove the service strips it. Nothing in it is real. Each session is counted twice: once
+without moves (`class-count-v1`, which the preset selects) and, when photos are drawn, once with
+moves (`class-count-v2`, ADR 0012), which lines the drawn photos up from the counter's speckles.
 
 Two sessions on 2026-12-01 at UTC-05:00 (photos numbered from 1, as the web page shows them):
 
 - morning (10 photos, 09:00-09:54, 6 minutes apart): two cups, a plate, a glass, a fork and a
   knife; one cup is taken away after photo 3, a spoon is put down after photo 6, and the knife
-  is taken away after photo 8.
+  is taken away after photo 8. The landing page shows this session (apps/web/lib/landing-demo.ts),
+  so it must not change without regenerating that export.
 - evening (6 photos, 18:30-18:55, 5 minutes apart): a plate, a glass and a cup; a second cup
-  is put down after photo 3.
+  is put down after photo 3, and the glass is moved from the back right to the front left
+  after photo 4.
 """
 
 import argparse
 import math
+import random
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -34,6 +39,8 @@ DEMO_OFFSET = timezone(timedelta(hours=-5))
 IMAGE_WIDTH_PX = 1600
 IMAGE_HEIGHT_PX = 1200
 CLASS_NAMES = ("cup", "fork", "glass", "knife", "plate", "spoon")
+COUNTER_TEXTURE_SEED = 7
+COUNTER_FLECKS = 900
 
 # Where each object sits (pixel box) when it is on the counter.
 PLACES: dict[str, tuple[str, tuple[int, int, int, int]]] = {
@@ -42,6 +49,7 @@ PLACES: dict[str, tuple[str, tuple[int, int, int, int]]] = {
     "cup-c": ("cup", (1080, 640, 1290, 870)),
     "plate": ("plate", (760, 520, 1180, 900)),
     "glass": ("glass", (1240, 230, 1390, 500)),
+    "glass-moved": ("glass", (150, 660, 300, 930)),
     "fork": ("fork", (420, 700, 500, 1060)),
     "knife": ("knife", (560, 690, 630, 1080)),
     "spoon": ("spoon", (1330, 640, 1420, 1020)),
@@ -84,8 +92,8 @@ DEMO_SESSIONS = (
             ("plate", "glass", "cup-a"),
             ("plate", "glass", "cup-a"),
             ("plate", "glass", "cup-a", "cup-c"),
-            ("plate", "glass", "cup-a", "cup-c"),
-            ("plate", "glass", "cup-a", "cup-c"),
+            ("plate", "glass-moved", "cup-a", "cup-c"),
+            ("plate", "glass-moved", "cup-a", "cup-c"),
         ),
     ),
 )
@@ -105,19 +113,21 @@ def build_demo(folder: Path, *, images: bool = True) -> DemoHistory:
     if history_path.exists():
         raise FileExistsError(f"{history_path} already exists")
     sequences_dir = folder / "sequences"
-    connection = open_history_store(history_path)
-    try:
-        for session in DEMO_SESSIONS:
-            import_session(connection, _detections(session))
-            run_counter(connection, session.session_id, DEMO_DETECTOR_VERSION, None)
-    finally:
-        connection.close()
     if images:
         for session in DEMO_SESSIONS:
             for index, names in enumerate(session.photos):
                 path = sequences_dir / session.session_id / _filename(index)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 draw_photo(names, seed=index).save(path, format="JPEG", quality=88, exif=_exif())
+    connection = open_history_store(history_path)
+    try:
+        for session in DEMO_SESSIONS:
+            import_session(connection, _detections(session))
+            run_counter(connection, session.session_id, DEMO_DETECTOR_VERSION, None)
+            # Moves compare the stored boxes directly (a fixed camera), so they need no photos.
+            run_counter(connection, session.session_id, DEMO_DETECTOR_VERSION, None, moves=True)
+    finally:
+        connection.close()
     preset_path = folder / "preset.toml"
     preset_path.write_text(
         'name = "demo"\n'
@@ -193,6 +203,18 @@ def draw_photo(names: tuple[str, ...], seed: int = 0) -> Image.Image:
     for x in range(0, IMAGE_WIDTH_PX, 120):
         draw.line([(x, 0), (x, 170)], fill=(214, 211, 203), width=3)
     draw.line([(0, 170), (IMAGE_WIDTH_PX, 170)], fill=(150, 120, 84), width=8)
+    # Knots and flecks in the wood, the same in every photo: the counter's own texture, which
+    # keypoint alignment lines the photos up from.
+    flecks = random.Random(COUNTER_TEXTURE_SEED)
+    for _ in range(COUNTER_FLECKS):
+        x = flecks.randrange(0, IMAGE_WIDTH_PX)
+        y = flecks.randrange(180, IMAGE_HEIGHT_PX)
+        radius = flecks.randrange(3, 11)
+        tone = flecks.randrange(120, 190)
+        draw.ellipse(
+            [x - radius, y - radius // 2, x + radius, y + radius // 2],
+            fill=(tone, tone - 34, tone - 80),
+        )
     for name in names:
         class_name, box = PLACES[name]
         _draw_object(image, draw, class_name, box, name)

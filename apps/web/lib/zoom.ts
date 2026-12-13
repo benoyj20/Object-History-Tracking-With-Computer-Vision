@@ -69,3 +69,29 @@ export function viewOfCrop(crop: {
   const scale = 1 / crop.w;
   return clampView({ scale, x: -crop.x * scale, y: -crop.y * scale });
 }
+
+/** A swipe must cross this many CSS px sideways... */
+export const SWIPE_MIN_PX = 48;
+/** ...mostly sideways (|dx| at least this many times |dy|)... */
+export const SWIPE_SIDEWAYS_RATIO = 1.5;
+/** ...and within this time, so a slow drag is not taken for one. */
+export const SWIPE_MAX_MS = 800;
+
+/**
+ * Which photo a touch swipe on the unzoomed photo asks for: 1 (next) when it
+ * went left, as in a photo viewer, -1 (previous) when it went right, null
+ * when it was too short, too slow or not mostly sideways.
+ */
+export function swipeStep(
+  dxPx: number,
+  dyPx: number,
+  durationMs: number,
+): 1 | -1 | null {
+  if (
+    Math.abs(dxPx) < SWIPE_MIN_PX ||
+    Math.abs(dxPx) < SWIPE_SIDEWAYS_RATIO * Math.abs(dyPx) ||
+    durationMs > SWIPE_MAX_MS
+  )
+    return null;
+  return dxPx < 0 ? 1 : -1;
+}

@@ -1,7 +1,6 @@
 # 0009: Estimated confidence for class-count changes
 
-Date: 2026-12-09. Status: proposed (by Benoy; needs Justin's agreement, because the model
-lives in `packages/tracking`, which Justin leads).
+Date: 2026-12-09. Status: accepted (proposed by Benoy; agreed by Justin on 2026-12-11).
 
 ## Context
 
@@ -48,7 +47,7 @@ assistant show all of these the same way.
   (`objhist_service.routes_confidence`). It returns the changes in `/events` order with the
   same identity fields, plus the model version, its main parameters, and the error rates
   used. Estimates are rounded to 4 decimal places. The web page's change log adds one phrase
-  under each change's interval, for example "About 97% sure it really happened (estimate)".
+  under each change's interval, for example "About 97% likely it really happened (estimate)".
   Below 0.5 it also shows a visible "Possibly a missed detection" label. If the estimates
   cannot be loaded, the page shows none and still works.
 
@@ -66,8 +65,7 @@ assistant show all of these the same way.
   equally likely whatever the count. Detector rates are pooled over classes, although forks are
   missed more often than cups.
 - Video sessions with a `motion.csv` use `count-prob-v1-motion`: the per-gap prior comes
-  from whether the picture moved, not from elapsed time (proposed in ADR 0010; needs
-  Justin's agreement).
+  from whether the picture moved, not from elapsed time (ADR 0010).
 - `count-prob-v1` must change version whenever the model or a default changes. Using these
   estimates to filter or score events needs a class-level matching rule agreed in the
   [evaluation protocol](../evaluation-protocol.md) first. They are not used that way now.

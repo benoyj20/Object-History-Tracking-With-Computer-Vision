@@ -1,3 +1,4 @@
+import { capitalise } from "./format";
 import type { DemoChange, DemoPhoto } from "./landing-demo";
 import { betweenText, countsAt, intervalFigure } from "./landing-story";
 
@@ -35,7 +36,7 @@ export interface ObjectHistory {
 }
 
 export function displayName(className: string): string {
-  return className.charAt(0).toUpperCase() + className.slice(1);
+  return capitalise(className);
 }
 
 function boxCount(photo: DemoPhoto, className: string): number {

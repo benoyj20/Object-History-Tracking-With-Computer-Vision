@@ -11,6 +11,8 @@ import {
   confidencePhrase,
   detectorErrorLabel,
   isLikelyDetectorError,
+  isNearCertain,
+  leastSureFirst,
   percentText,
   type ChangeConfidenceEntry,
 } from "../lib/change-confidence";
@@ -55,7 +57,7 @@ test("the demo's clean changes read as confident estimates", () => {
     assert.equal(isLikelyDetectorError(entry), false);
     assert.match(
       confidencePhrase(entry),
-      /sure it really happened \(estimate\)$/,
+      /likely it really happened \(estimate\)$/,
     );
   }
 });
@@ -78,7 +80,7 @@ test("a low estimate is worded as a likely detector error", () => {
   assert.equal(isLikelyDetectorError(lowRemoved), true);
   assert.equal(
     confidencePhrase(lowRemoved),
-    "About 20% chance it really happened (estimate)",
+    "About 20% likely it really happened (estimate)",
   );
   assert.equal(detectorErrorLabel(lowRemoved), "Possibly a missed detection");
 
@@ -87,11 +89,11 @@ test("a low estimate is worded as a likely detector error", () => {
     detectorErrorLabel(lowAdded),
     "Possibly a missed or doubled detection",
   );
-  assert.match(confidencePhrase(lowAdded), /^About 5% chance/);
+  assert.match(confidencePhrase(lowAdded), /^About 5% likely/);
 
   assert.equal(
     confidencePhrase(withProbability(removed, 0.97)),
-    "About 97% sure it really happened (estimate)",
+    "About 97% likely it really happened (estimate)",
   );
 });
 
@@ -127,4 +129,32 @@ test("the confidence bar is the estimate, amber below the error line", () => {
   // Never drawn as empty or full: the model is never certain.
   assert.equal(confidenceLevel(withProbability(entry, 0))?.share, 0.01);
   assert.equal(confidenceLevel(withProbability(entry, 1))?.share, 0.99);
+});
+
+test("near certain is what reads as 99% or more, so worded ones read 98% or less", () => {
+  const at = (probability_real: number) =>
+    ({ probability_real }) as ChangeConfidenceEntry;
+  assert.equal(isNearCertain(at(0.9999)), true);
+  assert.equal(percentText(0.9999), "over 99%");
+  assert.equal(isNearCertain(at(0.99)), true);
+  assert.equal(percentText(0.99), "about 99%");
+  assert.equal(isNearCertain(at(0.985)), true);
+  assert.equal(isNearCertain(at(0.984)), false);
+  assert.equal(percentText(0.984), "about 98%");
+  assert.equal(isNearCertain(at(0.2)), false);
+});
+
+test("least sure first: lowest estimate first, ties by time, unknown last", () => {
+  const at = (probability_real: number) =>
+    ({ probability_real }) as ChangeConfidenceEntry;
+  const estimates = new Map([
+    ["a", at(0.9)],
+    ["b", at(0.02)],
+    ["d", at(0.9)],
+    ["e", at(0.4)],
+  ]);
+  assert.deepEqual(
+    leastSureFirst(["a", "b", "c", "d", "e"], (id) => estimates.get(id)),
+    ["b", "e", "a", "d", "c"],
+  );
 });

@@ -24,8 +24,8 @@ CS5330 Computer Vision final project, Northeastern University, by Justin Gubbens
 | Part | Lead | Status |
 | --- | --- | --- |
 | Detector | Benoy | **Working** |
-| Tracking and history | Justin | Not started |
-| Assistant and web page | Joint | Not started (starter web app only) |
+| Tracking and history | Justin | **Working**: per-class counts, changes with intervals, and moves (move threshold not yet checked against labelled moves) |
+| Assistant and web page | Joint | **Working**: history service, counter console, and assistant (answers not yet evaluated against scenarios) |
 | Evaluation | Joint | Detector scoring done; scenario evaluation not started |
 
 **Detector.** A YOLO26s model fine-tuned on Kaggle close-ups and 449 labeled counter photos from
@@ -136,8 +136,8 @@ Every `make train` run is also recorded in MLflow; see the next section.
 The site in `apps/web` (product name Counterlog) has two pages. `/` is the landing page: it
 explains the product with a built-in, drawn demo and needs no service. `/app` is the counter
 console itself: a history photo by photo, with the boxes found in each photo, the confirmed
-count of each class, every count change as the interval between two photos, and a question box
-answered by the assistant. It talks only to the history service
+count of each class, every count change as the interval between two photos, where things moved
+on the counter, and a question box answered by the assistant. It talks only to the history service
 (`packages/service`, FastAPI), which owns the SQLite history, the photos and the Claude key;
 the browser never sees any of them. Run both in two terminals:
 
@@ -154,6 +154,17 @@ on the page are kept in the service's own `session-names.json` next to the histo
 (`OBJHIST_SESSION_NAMES_PATH`); the history itself is not changed by a rename. Restart the
 service after the history changes. Without a Claude key (`ANTHROPIC_API_KEY` in `.env`, or
 `ant auth login`), the page still shows the history and says the assistant is not configured.
+
+The console's address names the view, so it can be bookmarked or opened again later:
+`/app?session=<id>&photo=<id>&tab=moves&class=cup` opens that session and photo with the Moves
+tab filtered to cups (`tab` is one of `photo`, `changes`, `moves`, `compare`, `detector`,
+`where`; Ask is the default). In the Compare tab, `from` and `to` name its two photos by number
+(`&tab=compare&from=3&to=60`; without `to` it follows the photo shown), and `&stage=3d` shows
+the 3D counter instead of the photo. Stepping to another session keeps the tab, class and 3D
+view. Back and Forward return to each view as it was left. Answers from the assistant stay
+with their session in the browser tab until **New conversation**, and a question typed but not
+sent is kept with its session too. On a touch screen, swipe the photo sideways to step through
+the session.
 
 ### Add a session from a phone video
 
@@ -183,6 +194,24 @@ uv run python -m objhist_detection.detect --no-tiled --weights <best.pt> --sessi
 
 then `import_detections` and `count_session` as for photos. Design and thresholds:
 [docs/plans/2026-12-09-video-sessions.md](docs/plans/2026-12-09-video-sessions.md).
+
+### Record where things moved
+
+The console's moves (the Moves tab, the arrows on the photo and the 3D counter, and the move
+counts in Compare, Where and the session list) come from a second counting run per session that
+compares where boxes stand, assuming a fixed camera such as a phone stand
+([ADR 0012](docs/adr/0012-class-count-moves.md)); a handheld camera's shifts can show up as
+moves. Uploaded videos get it
+automatically. For photo sessions, back up the history, then run it with the same detector and
+confidence threshold as the session's counting run, and restart the service:
+
+```sh
+uv run python -m objhist_tracking.count_session <sessions> --moves [--min-confidence <same>]
+```
+
+It reads only the stored detections, not the photos. The first run migrates the history to schema 5, which older code
+refuses to write to. Until a session has this run, the page says its moves were not recorded,
+which is not the same as nothing having moved.
 
 To trace each question (its Claude requests, history lookups and answer check), set
 `OBJHIST_MLFLOW_TRACKING_URI=sqlite:///runs/mlflow/mlflow.db` in `.env` and restart the service;

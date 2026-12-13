@@ -81,6 +81,9 @@ class SessionOut(_Model):
     last_photo: PhotoRef
     change_count: int
     """Added and removed events after the first photo."""
+    move_count: int | None = None
+    """Moves recorded for the session (`GET /sessions/{id}/moves`), or None when they were not
+    recorded: then nothing is known about moves, which is not the same as none."""
     name: str | None = None
     """A display name people gave the session ("Breakfast clean-up"), or None. It labels the
     session only; the ID and the photo times stay its identity (session_names.py)."""
@@ -280,13 +283,16 @@ def counts_out(counts: CountsAt, requested_at: AwareDatetime | None) -> CountsOu
     )
 
 
-def session_out(summary: SessionSummary, change_count: int, name: str | None) -> SessionOut:
+def session_out(
+    summary: SessionSummary, change_count: int, move_count: int | None, name: str | None
+) -> SessionOut:
     return SessionOut(
         session_id=summary.session_id,
         photo_count=summary.photo_count,
         first_photo=photo_ref(summary.first_photo),
         last_photo=photo_ref(summary.last_photo),
         change_count=change_count,
+        move_count=move_count,
         name=name,
     )
 

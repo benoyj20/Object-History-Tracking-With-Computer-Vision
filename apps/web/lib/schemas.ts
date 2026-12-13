@@ -64,6 +64,11 @@ export const sessionSchema = z.strictObject({
   last_photo: photoRefSchema,
   change_count: z.number().int().nonnegative(),
   /**
+   * Moves recorded for the session, or null when they were not recorded:
+   * then nothing is known about moves, which is not the same as none.
+   */
+  move_count: z.number().int().nonnegative().nullable(),
+  /**
    * A display name people gave the session, or null. It only labels the
    * session: the ID and the photo times stay its identity (lib/session-name.ts).
    */
@@ -229,6 +234,7 @@ export const problemTypeSchema = z.enum([
   "invalid-request",
   "not-found",
   "history-unavailable",
+  "history-inconsistent",
   "assistant-unconfigured",
   "assistant-busy",
   "assistant-timeout",

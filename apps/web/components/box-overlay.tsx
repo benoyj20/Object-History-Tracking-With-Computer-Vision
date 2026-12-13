@@ -82,7 +82,9 @@ export function BoxOverlay({
                 aria-hidden="true"
                 className={cn(
                   "enter-box pointer-events-none absolute flex h-6 min-w-6 -translate-y-1/2 items-center justify-center gap-1 rounded-full px-1.5 text-xs font-semibold text-white ring-2 ring-black/40 tabular",
-                  highlight === index && "z-10 px-2.5",
+                  // Above the move layer's ghosts and glows, which the
+                  // "moved" tags keep clear of: the number matches the list.
+                  highlight === index ? "z-10 px-2.5" : "z-[1]",
                 )}
                 style={{
                   left: `${item.box.left * 100}%`,

@@ -1,18 +1,24 @@
 """Run the counting tracker on sessions in the SQLite history and store each run's events.
 
     uv run python -m objhist_tracking.count_session 2026-10-18-0930 [more sessions] \\
-        [--detector <detector version>] [--min-confidence 0.4] [--history PATH]
+        [--detector <detector version>] [--min-confidence 0.4] [--history PATH] \\
+        [--moves]
 
 Each session's processed photos and detections are read from the history (imported with
-`objhist_tracking.import_detections`), counted by class with `objhist_tracking.class_counter`,
+`objhist_tracking.import_detections`), counted by class (`objhist_tracking.class_counter`),
 and stored as one tracker run (`tracker_runs`, version `class-count-v1`) with its
 `class_count_events`, in one transaction. Running again adds a new run beside the earlier
 ones; nothing is replaced. `--detector` and `--min-confidence` behave as in
 `objhist_tracking.track_session`.
 
-Opening a history applies migration `0004_class_count_events` to it if it is missing. That
-cannot be undone, and code without that migration then refuses to open the history, so try it
-on a copy of a history that older code still needs.
+`--moves` also records moved events (version `class-count-v2`, `class_move_events`; ADR 0012,
+proposed, so opt-in until agreed). Moves compare box positions directly, so they assume the
+camera stayed fixed, as on a phone stand; a session shot handheld gets false moves wherever the
+camera shifted.
+
+Opening a history applies the missing migrations to it (`0004_class_count_events`,
+`0005_class_move_events`). That cannot be undone, and code without those migrations then
+refuses to write to the history, so try it on a copy of a history that older code still needs.
 """
 
 import argparse
@@ -23,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from objhist_tracking.class_counter import CountResult, CountSettings, count_classes
+from objhist_tracking.class_moves import MoveSettings
 from objhist_tracking.history_store import (
     HistoryStoreError,
     default_history_path,
@@ -50,6 +57,8 @@ class CountRunSummary:
     """Items added after the first photo, summed over the added events."""
     removed_count: int
     final_counts: dict[str, int]
+    tracker_version: str
+    move_count: int
 
 
 def run_counter(
@@ -57,11 +66,15 @@ def run_counter(
     session_id: str,
     detector_version: str | None = None,
     min_confidence: float | None = None,
+    moves: bool = False,
 ) -> CountRunSummary:
-    """Count one session by class and store the run; `min_confidence` defaults to the
-    detector's own threshold."""
+    """Count one session by class and store the run; with `moves`, also record moves
+    (`class-count-v2`). `min_confidence` defaults to the detector's own threshold."""
     detector_version = resolve_detector_version(connection, session_id, detector_version)
-    settings = CountSettings(resolve_min_confidence(connection, detector_version, min_confidence))
+    settings = CountSettings(
+        resolve_min_confidence(connection, detector_version, min_confidence),
+        moves=MoveSettings() if moves else None,
+    )
     frames = load_session_frames(connection, session_id, detector_version)
     result = count_classes(frames, settings)
     tracker_run_id = _save_run(connection, session_id, detector_version, settings, result)
@@ -81,6 +94,8 @@ def run_counter(
             e.count_before - e.count_after for e in later if e.event_type == "removed"
         ),
         final_counts=result.final_counts,
+        tracker_version=settings.tracker_version,
+        move_count=len(result.moves),
     )
 
 
@@ -118,6 +133,23 @@ def _save_run(
                 for event in result.events
             ],
         )
+        connection.executemany(
+            "INSERT INTO class_move_events (tracker_run_id, class_name, frame_before_id, "
+            "frame_after_id, detection_before_id, detection_after_id, distance_long_sides) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    tracker_run_id,
+                    move.class_name,
+                    move.frame_before_id,
+                    move.frame_after_id,
+                    move.detection_before_id,
+                    move.detection_after_id,
+                    move.distance,
+                )
+                for move in result.moves
+            ],
+        )
     return tracker_run_id
 
 
@@ -137,6 +169,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="ignore detections below this (default: the detector's own threshold)",
     )
     parser.add_argument(
+        "--moves",
+        action="store_true",
+        help="also record moves, assuming a fixed camera (class-count-v2)",
+    )
+    parser.add_argument(
         "--history",
         type=Path,
         help="SQLite history file (default: $OBJHIST_DATA_DIR/histories/history.sqlite)",
@@ -145,7 +182,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
     history_path: Path = args.history or default_history_path()
     if not history_path.is_file():
         print(
@@ -161,12 +199,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     try:
         for session_id in args.sessions:
-            summary = run_counter(connection, session_id, args.detector, args.min_confidence)
+            summary = run_counter(
+                connection, session_id, args.detector, args.min_confidence, args.moves
+            )
+            moved = f", {summary.move_count} moved" if args.moves else ""
             print(
-                f"tracker run {summary.tracker_run_id}: {summary.session_id} from "
-                f"{summary.detector_version}, {summary.frame_count} photos; "
-                f"start: {_format_counts(summary.starting_counts)}; "
-                f"then {summary.added_count} added, {summary.removed_count} removed; "
+                f"tracker run {summary.tracker_run_id} ({summary.tracker_version}): "
+                f"{summary.session_id} from {summary.detector_version}, "
+                f"{summary.frame_count} photos; start: {_format_counts(summary.starting_counts)}; "
+                f"then {summary.added_count} added, {summary.removed_count} removed{moved}; "
                 f"end: {_format_counts(summary.final_counts)}"
             )
     except (TrackSessionError, TrackerInputError, sqlite3.Error) as error:

@@ -1,13 +1,19 @@
 """The allowlisted tools: their schemas, argument validation, and results."""
 
 import json
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 import pytest
 
 from objhist_assistant.history_reader import HistoryReader, open_history_readonly
-from objhist_assistant.tools import TOOL_DEFINITIONS, run_tool
+from objhist_assistant.tools import (
+    COUNTING_NOTE,
+    COUNTING_NOTE_WITH_MOVES,
+    TOOL_DEFINITIONS,
+    run_tool,
+)
 
 if TYPE_CHECKING:
     # Test modules cannot import conftest at run time (importlib mode); type checkers can.
@@ -21,6 +27,7 @@ def test_tools_are_the_read_only_queries() -> None:
         "list_sessions",
         "counts_at",
         "class_events",
+        "class_moves",
         "latest_snapshot",
         "photo_detections",
     ]
@@ -52,6 +59,8 @@ def test_unknown_tool_is_refused(reader: HistoryReader) -> None:
         ("counts_at", {"at": "2026-10-18T10:00:00"}),  # no UTC offset
         ("counts_at", {"at": "yesterday"}),
         ("class_events", {**NO_FILTERS, "class_name": ""}),
+        ("class_moves", {**NO_FILTERS, "class_name": ""}),
+        ("class_moves", {"class_name": None}),
         ("class_events", {**NO_FILTERS, "class_name": 3}),
         (
             "class_events",
@@ -261,7 +270,9 @@ def test_photo_detections_place_objects_in_one_photo(reader: HistoryReader) -> N
     cup, fork, _knife = objects
     assert cup["box"] == {"left": 0.01, "top": 0.01, "right": 0.05, "bottom": 0.05}
     assert cup["region"] == "top left"
-    assert cup["nearest"] == [{"label": "fork 1", "gap": 0.02}]
+    assert cup["nearest"] == [{"label": "fork 1", "gap": 0.02, "position": "left of fork 1"}]
+    assert [o["label"] for o in cup["relative_to_others"]] == ["fork 1", "knife 1"]
+    assert "overlaps" not in cup
     assert [n["label"] for n in fork["nearest"]] == ["cup 1", "knife 1"]
     assert "another session" in str(content["note"])
 
@@ -291,6 +302,7 @@ def test_photo_detections_refuse_invalid_arguments(
         ("class_events", NO_FILTERS),
         ("latest_snapshot", {}),
         ("photo_detections", {"at": None}),
+        ("class_moves", NO_FILTERS),
     ],
 )
 def test_every_result_is_json(reader: HistoryReader, name: str, arguments: object) -> None:
@@ -298,3 +310,85 @@ def test_every_result_is_json(reader: HistoryReader, name: str, arguments: objec
 
     assert not result.is_error
     json.dumps(result.content)
+
+
+def test_moves_on_counts_only_data_are_not_recorded(reader: HistoryReader) -> None:
+    result = run_tool(reader, "class_moves", NO_FILTERS)
+
+    assert not result.is_error
+    assert result.content["moves_recorded"] is False
+    assert result.content["moves"] == []
+    assert "does not record moves" in str(result.content["empty_reason"])
+    assert run_tool(reader, "class_events", NO_FILTERS).content["note"] == COUNTING_NOTE
+
+
+def test_moves_are_listed_with_intervals(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
+        content = run_tool(reader, "class_moves", NO_FILTERS).content
+        events_note = run_tool(reader, "class_events", NO_FILTERS).content["note"]
+
+    assert content["moves_recorded"] is True
+    assert content["moves"] == [
+        {
+            "session_id": scenario.moving,
+            "class_name": "fork",
+            "from_region": "top left",
+            "to_region": "top left",
+            "distance": 0.18,
+            "happened_after": scenario.moving_photo(0).isoformat(),
+            "happened_after_text": "4:00 pm on October 18",
+            "happened_by": scenario.moving_photo(1).isoformat(),
+            "happened_by_text": "4:15 pm on October 18",
+        },
+        {
+            "session_id": scenario.moving,
+            "class_name": "fork",
+            "from_region": "top left",
+            "to_region": "top left",
+            "distance": 0.18,
+            "happened_after": scenario.moving_photo(2).isoformat(),
+            "happened_after_text": "4:30 pm on October 18",
+            "happened_by": scenario.moving_photo(3).isoformat(),
+            "happened_by_text": "4:45 pm on October 18",
+        },
+    ]
+    assert content["moved_counts"] == {"fork": 2}
+    assert content["truncated"] is False
+    assert "unknown_intervals" not in content
+    assert "assuming the camera stayed fixed" in str(content["note"])
+    assert events_note == COUNTING_NOTE_WITH_MOVES
+
+
+def test_no_moves_in_a_range_says_so(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
+        content = run_tool(
+            reader,
+            "class_moves",
+            {**NO_FILTERS, "end": scenario.morning_photo(0).isoformat()},
+        ).content
+
+    assert content["moves"] == []
+    assert content["empty_reason"] == "no moves match these filters"
+
+
+def test_moves_of_an_unknown_class_say_so(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
+        content = run_tool(reader, "class_moves", {**NO_FILTERS, "class_name": "Teapot"}).content
+
+    assert content["empty_reason"] == "no class named 'teapot' was ever counted"
+
+
+def test_move_arguments_are_validated(reader: HistoryReader) -> None:
+    result = run_tool(
+        reader,
+        "class_moves",
+        {**NO_FILTERS, "start": "2026-10-18T12:00:00-04:00", "end": "2026-10-18T11:00:00-04:00"},
+    )
+
+    assert result.is_error

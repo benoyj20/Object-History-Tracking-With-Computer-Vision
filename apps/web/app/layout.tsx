@@ -22,7 +22,7 @@ export default function RootLayout({
     // suppressHydrationWarning covers only these two elements' own attributes, which browser
     // extensions (Grammarly, ColorZilla, Dark Reader, password managers) add before React
     // loads; mismatches anywhere inside the page are still reported.
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="min-h-screen antialiased" suppressHydrationWarning>
         {children}
       </body>

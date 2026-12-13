@@ -1,5 +1,6 @@
 import { changeLog, type LogEntry } from "./change-log";
 import {
+  capitalise,
   classPlural,
   countOf,
   formatClock,
@@ -148,10 +149,6 @@ export function momentDiff(
   return { ...range, changed, unchanged, changes };
 }
 
-function capitalize(text: string): string {
-  return text.replace(/^./, (c) => c.toUpperCase());
-}
-
 /** "+1", "−2" (real minus sign), or "no net change". */
 export function deltaText(delta: number): string {
   if (delta === 0) return "no net change";
@@ -160,7 +157,7 @@ export function deltaText(delta: number): string {
 
 /** "Cups: 2 → 1 (−1)". */
 export function classDiffText(diff: ClassDiff): string {
-  return `${capitalize(classPlural(diff.className))}: ${diff.from} → ${diff.to} (${deltaText(diff.delta)})`;
+  return `${capitalise(classPlural(diff.className))}: ${diff.from} → ${diff.to} (${deltaText(diff.delta)})`;
 }
 
 /** "Unchanged: 1 fork, 1 glass, 1 plate", or null when nothing is unchanged. */
@@ -193,7 +190,12 @@ export function photoOptionLabel(photos: PhotoRef[], index: number): string {
   const photo = photos[index];
   if (!photo) return `Photo ${index + 1}`;
   const day = oneDay(photos) ? "" : `, ${formatDay(photo.captured_at)}`;
-  return `Photo ${index + 1} · ${formatClock(photo.captured_at, true)}${day}`;
+  // Seconds on every option when any photo has them, so the list lines up
+  // and "1:38 am" never reads as rounded beside "1:38:06 am".
+  const seconds = photos.some((p) => parseLocal(p.captured_at).second !== 0)
+    ? "always"
+    : true;
+  return `Photo ${index + 1} · ${formatClock(photo.captured_at, seconds)}${day}`;
 }
 
 /** Why a change is only partly in the range, in words; null when it is within. */

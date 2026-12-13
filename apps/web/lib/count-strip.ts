@@ -120,16 +120,59 @@ export function slipPhotos(slip: Slip): string {
     : `Photos ${slip.first + 1}–${slip.last + 1}`;
 }
 
-/** "Photo 5: the detector saw 0 forks, the history kept 1. Ignored: …" */
-export function slipText(slip: Slip): string {
+/** Why the history ignored a slip, said once when every slip shares it. */
+export const IGNORED_REASON = `Ignored: the new number did not hold for ${CONFIRMATION_PHOTOS} photos in a row.`;
+
+/**
+ * "Photo 5: the detector saw 0 forks, the history kept 1. Ignored: …". With
+ * `withReason` false the reason is left off, for a list that says it once
+ * (`sharedSlipReason`).
+ */
+export function slipText(slip: Slip, withReason = true): string {
   const seen = slip.seen.map((n, i) =>
     i === 0 ? countOf(n, slip.className) : String(n),
   );
   const why =
     slip.outcome === "unconfirmed"
       ? "Not counted yet: the session ended before a second photo could confirm it."
-      : `Ignored: the new number did not hold for ${CONFIRMATION_PHOTOS} photos in a row.`;
-  return `${slipPhotos(slip)}: the detector saw ${seen.join(", then ")}; the history kept ${slip.kept}. ${why}`;
+      : IGNORED_REASON;
+  const what = `${slipPhotos(slip)}: the detector saw ${seen.join(", then ")}; the history kept ${slip.kept}.`;
+  return withReason ? `${what} ${why}` : what;
+}
+
+/**
+ * The sentence to say once above a list of two or more slips that were all
+ * ignored for the same reason, instead of on each; null otherwise.
+ */
+export function sharedSlipReason(slips: readonly Slip[]): string | null {
+  return slips.length > 1 && slips.every((s) => s.outcome === "ignored")
+    ? `In each, the new number did not hold for ${CONFIRMATION_PHOTOS} photos in a row, so the history ignored it.`
+    : null;
+}
+
+/**
+ * One sentence per slip the photo at `index` is part of, for a note on the
+ * photo itself: what the detector saw there and what the history kept.
+ */
+export function photoSlipNotes(rows: StripRow[], index: number): string[] {
+  return rows.flatMap((row) =>
+    stripSlips(row)
+      .filter((slip) => slip.first <= index && index <= slip.last)
+      .map((slip) => {
+        const number = slip.seen[index - slip.first];
+        const seen = countOf(number, slip.className);
+        // "No later photo could confirm" only where every photo from here
+        // to the session's end saw this number; a slip that changed number
+        // on its way to the end was not held, whatever its outcome.
+        const heldToEnd =
+          slip.outcome === "unconfirmed" &&
+          slip.seen.slice(index - slip.first).every((n) => n === number);
+        const why = heldToEnd
+          ? "no later photo could confirm the new number"
+          : `the new number did not hold for ${CONFIRMATION_PHOTOS} photos in a row`;
+        return `The detector saw ${seen} in this photo; the history kept ${slip.kept}, because ${why}.`;
+      }),
+  );
 }
 
 /** The one-line answer the panel leads with. */
@@ -146,7 +189,7 @@ export function stripVerdict(
   const photosWithSlip = new Set(rows.flatMap((row) => row.disagreements)).size;
   const unconfirmed = slips.filter((s) => s.outcome === "unconfirmed").length;
   const ignored = slips.length - unconfirmed;
-  const slipped = `The detector slipped in ${photosWithSlip} of ${plural(photoCount, "photo")}.`;
+  const slipped = `The detector's count slipped in ${photosWithSlip} of ${plural(photoCount, "photo")}.`;
   if (unconfirmed === 0)
     return `${slipped} The history ignored ${slips.length === 1 ? "it" : "every one"}, so none became a change.`;
   const atEnd = `${unconfirmed === 1 ? "one" : unconfirmed} at the end of the session could not be confirmed yet`;

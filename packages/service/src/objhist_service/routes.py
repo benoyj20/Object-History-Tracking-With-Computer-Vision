@@ -143,7 +143,12 @@ def sessions(history: History, state: State) -> SessionList:
     names = _session_names(state)
     return SessionList(
         sessions=[
-            session_out(summary, changes[summary.session_id], names.get(summary.session_id))
+            session_out(
+                summary,
+                changes[summary.session_id],
+                reader.move_count(summary.session_id),
+                names.get(summary.session_id),
+            )
             for summary in reader.sessions()
         ],
         sessions_without_run=list(reader.resolved.sessions_without_run),
@@ -173,7 +178,9 @@ def rename_session(
         raise ServiceError(
             "session-names-unavailable", 503, "Session name not saved", str(error)
         ) from error
-    return session_out(summary, _change_counts(reader)[session_id], name)
+    return session_out(
+        summary, _change_counts(reader)[session_id], reader.move_count(session_id), name
+    )
 
 
 @router.get("/sessions/{session_id}/photos", tags=["history"])

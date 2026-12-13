@@ -9,7 +9,8 @@ import { ReadoutPage } from "@/components/landing/readout-page";
 import { classPlural } from "@/lib/format";
 import { DEMO_CHANGES, DEMO_PHOTOS } from "@/lib/landing-demo";
 import { betweenText, countsAt, intervalFigure } from "@/lib/landing-story";
-import { APP_PATH } from "@/lib/params";
+import type { PanelTab } from "@/lib/console-panel";
+import { APP_PATH, selectionHref } from "@/lib/params";
 import { DEFAULT_SPEED, TIMELAPSE_SPEEDS } from "@/lib/timelapse";
 import { cn } from "@/lib/utils";
 import { MAX_ZOOM } from "@/lib/zoom";
@@ -21,9 +22,6 @@ import { MAX_ZOOM } from "@/lib/zoom";
  */
 
 const CLASSES = ["cup", "glass", "plate", "fork", "knife", "spoon"] as const;
-
-/** The demo morning's date, shown on every numbered section. */
-const ARCHIVE_DATE = DEMO_PHOTOS[0]?.iso.slice(0, 10) ?? "";
 
 export const revealDelay = (ms: number): CSSProperties => ({
   "--reveal-delay": `${ms}ms`,
@@ -54,8 +52,9 @@ export function PageColumn({
           aria-hidden="true"
           className="console-label absolute top-5 right-5 text-graphite tabular lg:top-7 lg:right-12"
         >
-          <span className="text-signal">[{String(page).padStart(2, "0")}]</span>{" "}
-          {ARCHIVE_DATE}
+          {/* The number only: a date here read as the log's date, and
+              section 02 can show a live session from another day. */}
+          <span className="text-signal">[{String(page).padStart(2, "0")}]</span>
         </p>
       )}
       {children}
@@ -347,10 +346,14 @@ export function HonestyLegend() {
               className="reveal-rise grid gap-x-8 gap-y-3 border-b border-rule py-8 md:grid-cols-[5rem_minmax(0,1fr)] lg:grid-cols-[5rem_minmax(0,18rem)_minmax(0,1fr)]"
               style={revealDelay(200 + i * 90)}
             >
-              <div className="flex h-12 items-center text-signal">
-                {row.mark}
-              </div>
-              <dt className="text-xl font-bold text-ink">{row.title}</dt>
+              {/* The mark belongs to the term (a dl row holds only dt and
+                  dd); the subgrid keeps it in its own column. */}
+              <dt className="grid grid-cols-subgrid gap-y-3 md:col-span-2">
+                <span className="flex h-12 items-center text-signal">
+                  {row.mark}
+                </span>
+                <span className="text-xl font-bold text-ink">{row.title}</span>
+              </dt>
               <dd className="@container max-w-[62ch] text-graphite md:col-start-2 lg:col-start-auto">
                 {row.body}
               </dd>
@@ -573,6 +576,8 @@ interface Instrument {
   body: string;
   /** Key bindings on /app, as [keys, what they do]. */
   keys?: [string[], string][];
+  /** The side-panel tab this instrument is, for a link straight to it. */
+  tab?: PanelTab;
   /** Spans both columns of the two-column (tablet) grid. */
   wide?: boolean;
   art: ReactNode;
@@ -585,14 +590,14 @@ const AROUND_THE_PHOTO: Instrument[] = [
     ch: 1,
     zone: "Session bar",
     title: "Sessions",
-    body: "Open any session from All sessions, step to the earlier or later one, or add a video you filmed on your phone.",
+    body: "Find any session in All sessions by typing its name or day, step to the earlier or later one in the same tab, add a video you filmed on your phone, or download a session’s changes and moves as CSV.",
     art: <SessionArt />,
   },
   {
     ch: 2,
     zone: "Stage",
     title: "The photo",
-    body: `The detector’s boxes on the photo, or the same detections on a counter you can turn in 3D. Remove the boxes, wipe before and after a change, open the original, or zoom in up to ${MAX_ZOOM}×.`,
+    body: `The detector’s boxes on the photo, or the same detections on a counter you can turn in 3D; on either, an arrow from where anything that moved had stood. Remove the boxes, wipe before and after a change, open the original, or zoom in up to ${MAX_ZOOM}×.`,
     keys: [
       [["B"], "boxes"],
       [["+", "−", "0"], "zoom"],
@@ -603,10 +608,11 @@ const AROUND_THE_PHOTO: Instrument[] = [
     ch: 3,
     zone: "Transport",
     title: "One transport",
-    body: `One slider for the whole session, ticked at every change. Step photo by photo or change by change, or play it as a time-lapse at ${speedText(TIMELAPSE_SPEEDS[0])} to ${speedText(TIMELAPSE_SPEEDS[TIMELAPSE_SPEEDS.length - 1])}.`,
+    body: `One slider for the whole session, ticked at every change and move. Step photo by photo, change by change or move by move, or play it as a time-lapse at ${speedText(TIMELAPSE_SPEEDS[0])} to ${speedText(TIMELAPSE_SPEEDS[TIMELAPSE_SPEEDS.length - 1])}.`,
     keys: [
       [["←", "→"], "photos"],
       [["Shift", "←", "→"], "changes"],
+      [["M"], "moves"],
     ],
     wide: true,
     art: <TransportArt />,
@@ -617,6 +623,7 @@ const SIDE_PANEL: Instrument[] = [
   {
     ch: 4,
     zone: "Tab · Ask",
+    tab: "ask",
     title: "Ask",
     body: "Questions answered only from the recorded history. A class named in an answer points at the photo behind it.",
     art: <AskArt />,
@@ -624,36 +631,49 @@ const SIDE_PANEL: Instrument[] = [
   {
     ch: 5,
     zone: "Tab · In photo",
+    tab: "photo",
     title: "In photo",
-    body: "The photo’s boxes as a list beside its confirmed counts. “How long here?” draws one object’s stay across the session.",
+    body: "The photo’s boxes as a list beside its confirmed counts, saying where any that moved came from. “How long here?” draws one object’s stay across the session.",
     art: <LifeStripArt />,
   },
   {
     ch: 6,
     zone: "Tab · Changes",
+    tab: "changes",
     title: "Changes",
     body: "The change log: each change between its two photos, with before and after thumbnails and, when the service has one, how likely it is to be real.",
     art: <ChangeLogArt />,
   },
   {
     ch: 7,
-    zone: "Tab · Compare",
-    title: "Compare",
-    body: "A summary of the session, and any two moments compared, like a diff of the counter.",
-    art: <CompareArt />,
+    zone: "Tab · Moves",
+    tab: "moves",
+    title: "Moves",
+    body: "Where things went: each move between its two photos, which open side by side to compare, and on the photo a ghost of the old spot with an arrow to the new one. Things lifted and set down again are paired too.",
+    art: <MovesArt />,
   },
   {
     ch: 8,
-    zone: "Tab · Detector",
-    title: "Detector",
-    body: "Every photo where the detector’s count differs from the count the history kept, listed for you and never turned into a change.",
-    art: <DetectorArt />,
+    zone: "Tab · Compare",
+    tab: "compare",
+    title: "Compare",
+    body: "A summary of the session, and any two moments compared, like a diff of the counter: the counts, changes and moves between them.",
+    art: <CompareArt />,
   },
   {
     ch: 9,
+    zone: "Tab · Detector",
+    tab: "detector",
+    title: "Detector",
+    body: "Every photo where the detector’s count differs from the count the history kept, listed for you and never turned into a change. Open one and the photo says what slipped.",
+    art: <DetectorArt />,
+  },
+  {
+    ch: 10,
     zone: "Tab · Where",
+    tab: "where",
     title: "Where",
-    body: "Where each kind of thing sat across the session, as a heat map over the first photo.",
+    body: "Where each kind of thing sat across the session, as a heat map over the first photo, with numbered arrows for where it moved. Point at a move in the list to pick out its arrow, open a number’s photo, or enlarge the map.",
     art: <HeatArt />,
   },
 ];
@@ -679,7 +699,8 @@ export function ConsoleIndex() {
               style={revealDelay(160)}
             >
               The photo with the detector’s boxes, one transport under it, and
-              six instruments beside it. Each one below is drawn from the demo
+              seven instruments beside it. Each one below is drawn from the demo
+              morning, except Moves, which is a schematic: nothing moves that
               morning.
             </p>
             <Link
@@ -712,7 +733,7 @@ export function ConsoleIndex() {
         />
         <InstrumentGroup
           id="tools-panel"
-          label="Side panel · six tabs"
+          label="Side panel · seven tabs"
           items={SIDE_PANEL}
           className="md:grid-cols-2 xl:grid-cols-3"
           delayStart={300}
@@ -791,6 +812,15 @@ function InstrumentGroup({
                 ))}
               </p>
             ) : null}
+            {item.tab ? (
+              <Link
+                href={selectionHref({ tab: item.tab })}
+                className="console-label mt-auto inline-flex min-h-11 items-center gap-2 self-start text-signal underline decoration-1 underline-offset-4 hover:decoration-2"
+              >
+                Open the {item.title} tab
+                <ArrowIcon />
+              </Link>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -804,7 +834,7 @@ function InstrumentGroup({
 
 const MAP_PHOTO = { x: 46, y: 88, w: 336, h: 252 };
 const MAP_TRACK = { x0: 56, x1: 404, y: 374 };
-const MAP_TABS = { x0: 436, y: 64, w: 29, step: 30.8, h: 26 };
+const MAP_TABS = { x0: 436, y: 64, w: 25, step: 27.2, h: 26 };
 
 const trackX = (index: number) =>
   MAP_TRACK.x0 +
@@ -829,7 +859,7 @@ function ConsoleMap() {
       viewBox="0 0 640 420"
       className="block h-auto w-full"
       role="img"
-      aria-label="Schematic of the console: the session bar across the top, the photo with its boxes, the transport under it, and a side panel with six tabs."
+      aria-label="Schematic of the console: the session bar across the top, the photo with its boxes, the transport under it, and a side panel with seven tabs."
     >
       {/* Panel body behind its tabs. */}
       <rect
@@ -1255,6 +1285,53 @@ function ChangeLogArt() {
   );
 }
 
+/** A schematic of a move on the photo: the old spot dashed, an arc to the new. */
+function MovesArt() {
+  return (
+    <svg viewBox="0 0 220 96" className="block h-24 w-full max-w-[16rem]">
+      <rect
+        x="150"
+        y="14"
+        width="34"
+        height="46"
+        rx="4"
+        fill="none"
+        stroke="var(--class-glass)"
+        strokeWidth="2"
+        strokeDasharray="6 4"
+      />
+      <path
+        d="M167 60 Q 110 92 52 74"
+        fill="none"
+        stroke="var(--class-glass)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M58 68 L50 74 L59 79"
+        fill="none"
+        stroke="var(--class-glass)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="30"
+        y="28"
+        width="34"
+        height="46"
+        rx="4"
+        fill="none"
+        stroke="var(--class-glass)"
+        strokeWidth="2.5"
+      />
+      <text x="30" y="20" className="fill-graphite font-readout text-[10px]">
+        ↝ glass moved
+      </text>
+    </svg>
+  );
+}
+
 function CompareArt() {
   const first = DEMO_PHOTOS[0];
   const last = DEMO_PHOTOS[LAST_INDEX];
@@ -1416,6 +1493,10 @@ export function Questions() {
       "Because that is all the photos can prove. If the spoon is missing at 9:30 and there at 9:36, it was put down somewhere in between, so that is what the console says.",
     ],
     [
+      "Does it notice when something is moved but stays on the counter?",
+      "Yes, with the camera kept still, as on a phone stand. If a glass stands somewhere else in the next photo, the console says a glass moved and draws an arrow from where it stood. Like the counts, it says “a glass”, never which one; if the camera itself moved, things that stayed put can seem to move.",
+    ],
+    [
       "What if the detector makes a mistake?",
       "A count only changes when the new number shows up in two frames in a row, so one bad frame never becomes a change. The app lists every frame where the detector slipped, and estimates how likely each change is to be real.",
     ],
@@ -1489,7 +1570,10 @@ export function ConsoleFooter() {
         <div className="flex flex-col gap-4 border-t border-rule pt-8 text-sm text-graphite sm:flex-row sm:items-center sm:justify-between">
           <Logo markClassName="size-7" />
           <p>Version history for your kitchen counter.</p>
-          <p>Demo photos are drawn. No real kitchen appears on this site.</p>
+          <p>
+            Demo photos are drawn. While your history service runs, “Everything
+            on the counter” shows your own latest session instead.
+          </p>
         </div>
       </div>
     </footer>

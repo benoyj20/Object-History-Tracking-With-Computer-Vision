@@ -99,15 +99,18 @@ def test_run_records_its_configuration_and_writes_no_objects(
 ) -> None:
     import_session(history, session(CUP_MISSED_ONCE_AND_FORK_ADDED))
 
-    summary = run_counter(history, SESSION_ID)
+    summary = run_counter(history, SESSION_ID, moves=True)
 
     row = history.execute(
         "SELECT tracker_version, detector_version, appearance_model, confidence_threshold, "
         "settings_json FROM tracker_runs WHERE tracker_run_id = ?",
         (summary.tracker_run_id,),
     ).fetchone()
-    assert row[:4] == ("class-count-v1", DETECTOR, None, 0.25)
-    assert json.loads(row[4])["change_confirmation_frames"] == 2
+    assert row[:4] == ("class-count-v2", DETECTOR, None, 0.25)
+    settings = json.loads(row[4])
+    assert settings["change_confirmation_frames"] == 2
+    assert settings["min_move_distance"] == 0.08
+    assert settings["camera"] == "fixed"
     for table in ("objects", "observations", "events"):
         assert history.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
 
@@ -185,9 +188,13 @@ def test_command_counts_a_session(tmp_path: Path, capsys: pytest.CaptureFixture[
     import_session(connection, session(CUP_MISSED_ONCE_AND_FORK_ADDED))
     connection.close()
 
-    assert main([SESSION_ID, "--history", str(history_path)]) == 0
+    exit_code = main([SESSION_ID, "--history", str(history_path), "--moves"])
+
+    assert exit_code == 0
     out = capsys.readouterr().out
-    assert "start: 2 cup, 1 fork; then 1 added, 0 removed; end: 2 cup, 2 fork" in out
+    assert "(class-count-v2)" in out
+    assert "start: 2 cup, 1 fork; then 1 added, 0 removed, 0 moved;" in out
+    assert "end: 2 cup, 2 fork" in out
 
 
 def test_command_without_a_history_does_not_create_one(
@@ -198,3 +205,50 @@ def test_command_without_a_history_does_not_create_one(
     assert main([SESSION_ID, "--history", str(history_path)]) == 1
     assert "no history" in capsys.readouterr().err
     assert not history_path.exists()
+
+
+# The fork at x 500 moves to x 800 between f0 and f1 and stays there.
+FORK_MOVED = [
+    [detection("cup", 100), detection("cup", 300), detection("fork", 500), detection("fork", 950)],
+    [detection("cup", 100), detection("cup", 300), detection("fork", 800), detection("fork", 950)],
+    [detection("cup", 100), detection("cup", 300), detection("fork", 800), detection("fork", 950)],
+]
+
+
+def test_run_stores_moves(history: sqlite3.Connection) -> None:
+    import_session(history, session(FORK_MOVED))
+
+    summary = run_counter(history, SESSION_ID, moves=True)
+
+    assert (summary.tracker_version, summary.move_count) == ("class-count-v2", 1)
+    rows = history.execute(
+        "SELECT m.class_name, m.frame_before_id, m.frame_after_id, before.x_min_px, "
+        "after.x_min_px, m.distance_long_sides FROM class_move_events m "
+        "JOIN detections before ON before.detection_id = m.detection_before_id "
+        "JOIN detections after ON after.detection_id = m.detection_after_id "
+        "WHERE m.tracker_run_id = ?",
+        (summary.tracker_run_id,),
+    ).fetchall()
+    assert rows == [("fork", frame(0), frame(1), 480.0, 780.0, pytest.approx(0.3))]
+
+
+def test_counting_without_moves_is_version_1(history: sqlite3.Connection) -> None:
+    import_session(history, session(FORK_MOVED))
+
+    summary = run_counter(history, SESSION_ID)
+
+    assert (summary.tracker_version, summary.move_count) == ("class-count-v1", 0)
+    assert history.execute("SELECT count(*) FROM class_move_events").fetchone() == (0,)
+
+
+def test_command_counts_without_moves_by_default(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    history_path = tmp_path / "history.sqlite"
+    connection = open_history_store(history_path)
+    import_session(connection, session(FORK_MOVED))
+    connection.close()
+
+    assert main([SESSION_ID, "--history", str(history_path)]) == 0
+    out = capsys.readouterr().out
+    assert "(class-count-v1)" in out and " moved" not in out

@@ -8,36 +8,42 @@ import type { Health } from "@/lib/schemas";
  * history and the assistant are ready.
  */
 export function SiteHeader({ health }: { health: Health | null }) {
-  const items: { label: string; detail: string; ok: boolean }[] = health
-    ? [
-        {
-          label: health.history.available ? "History loaded" : "No history",
-          detail: health.history.available
-            ? `${health.history.session_count} sessions, ${health.history.photo_count} photos`
-            : (health.history.detail ?? "The history could not be read."),
-          ok: health.history.available,
-        },
-        {
-          label: health.assistant.configured
-            ? "Assistant ready"
-            : "Assistant not set up",
-          detail: health.assistant.configured
-            ? `Model ${health.assistant.model}`
-            : (health.assistant.detail ?? "No API key on the service."),
-          ok: health.assistant.configured,
-        },
-      ]
-    : [
-        {
-          label: "Service not reachable",
-          detail: "The history service is not running.",
-          ok: false,
-        },
-      ];
+  // `short` is what a phone shows when all is well, so the sticky bar stays
+  // one line; a problem always shows its full label.
+  const items: { label: string; short: string; detail: string; ok: boolean }[] =
+    health
+      ? [
+          {
+            label: health.history.available ? "History loaded" : "No history",
+            short: "History",
+            detail: health.history.available
+              ? `${health.history.session_count} sessions, ${health.history.photo_count} photos`
+              : (health.history.detail ?? "The history could not be read."),
+            ok: health.history.available,
+          },
+          {
+            label: health.assistant.configured
+              ? "Assistant ready"
+              : "Assistant not set up",
+            short: "Assistant",
+            detail: health.assistant.configured
+              ? `Model ${health.assistant.model}`
+              : (health.assistant.detail ?? "No API key on the service."),
+            ok: health.assistant.configured,
+          },
+        ]
+      : [
+          {
+            label: "Service not reachable",
+            short: "Service not reachable",
+            detail: "The console cannot read the history service.",
+            ok: false,
+          },
+        ];
 
   return (
     <header className="sticky top-0 z-40 border-b border-rule bg-stone/85 backdrop-blur-md">
-      <div className="mx-auto flex w-full max-w-[90rem] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2 sm:px-6 lg:px-10">
+      <div className="mx-auto flex w-full max-w-[90rem] flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-5 px-4 py-2 sm:px-6 lg:px-10">
         <Link
           href="/"
           className="flex min-h-11 items-center rounded-sm"
@@ -47,23 +53,32 @@ export function SiteHeader({ health }: { health: Health | null }) {
         </Link>
         <span
           aria-hidden="true"
-          className="hidden h-6 w-px bg-rule-strong sm:block"
+          className="hidden h-6 w-px bg-rule-strong md:block"
         />
-        <span className="console-label hidden text-graphite sm:block">
+        <span className="console-label hidden text-graphite md:block">
           Counter console
         </span>
         <ul
-          className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1"
+          className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4"
           aria-label="Service status"
         >
           {items.map((item) => (
             <li
               key={item.label}
               title={item.detail}
-              className="flex min-h-9 items-center gap-2 text-sm text-ink"
+              className="flex min-h-9 items-center gap-1.5 text-[0.8125rem] text-ink sm:gap-2 sm:text-sm"
             >
               <StatusMark ok={item.ok} />
-              {item.label}
+              {item.ok ? (
+                <>
+                  <span aria-hidden="true" className="sm:hidden">
+                    {item.short}
+                  </span>
+                  <span className="max-sm:sr-only">{item.label}</span>
+                </>
+              ) : (
+                item.label
+              )}
               <span className="sr-only">: {item.detail}</span>
             </li>
           ))}

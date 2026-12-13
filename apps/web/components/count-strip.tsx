@@ -7,6 +7,7 @@ import { PanelHeading } from "@/components/panel-heading";
 import {
   CONFIRMATION_PHOTOS,
   countChanges,
+  sharedSlipReason,
   slipText,
   stripSlips,
   stripVerdict,
@@ -17,7 +18,7 @@ import { classPlural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /*
- * "Did the detector get each photo right?": a plain-words verdict, one
+ * "Where did the detector's count slip?": a plain-words verdict, one
  * sentence per slip (a photo where the detector's count differs from the
  * count the history kept), and a table of the detector's number in every
  * photo with the slips and the history's real changes marked. The table is a
@@ -51,6 +52,8 @@ export function CountStrip({
       (a, b) => a.first - b.first || a.className.localeCompare(b.className),
     );
   const shown = showAll ? slips : slips.slice(0, SLIPS_SHOWN);
+  // Said once above the list when every slip shares it, not on each.
+  const sharedReason = sharedSlipReason(slips);
   const slipAt = new Set(
     slips.flatMap((slip) =>
       Array.from(
@@ -68,8 +71,8 @@ export function CountStrip({
       <PanelHeading
         id="strip-heading"
         context={`${photoCount === 1 ? "1 photo" : `${photoCount} photos`} checked`}
-        title="Did the detector get it right?"
-        hint={`It counts every photo on its own, so now and then it misses an object (a hand in the way) or counts one twice. A count only changes when the new number holds for ${CONFIRMATION_PHOTOS} photos in a row, so a one-photo slip never becomes a change.`}
+        title="Where did the detector’s count slip?"
+        hint={`It counts every photo on its own, so now and then it misses an object (a hand in the way) or counts one twice. A count only changes when the new number holds for ${CONFIRMATION_PHOTOS} photos in a row, so a one-photo slip never becomes a change. Listed here: the slips the history ignored. A slip that lasted ${CONFIRMATION_PHOTOS} photos or more did become a change; Changes lists those, and labels the ones more likely a detector mistake. Not seen by this check: a miscount that lasts, an object taken for another class, or a box in the wrong place.`}
       />
 
       <p
@@ -88,6 +91,9 @@ export function CountStrip({
         <span>{stripVerdict(rows, photoCount, available)}</span>
       </p>
 
+      {shown.length > 0 && sharedReason ? (
+        <p className="text-sm text-graphite">{sharedReason}</p>
+      ) : null}
       {shown.length > 0 ? (
         <ul
           className="flex flex-col gap-1"
@@ -97,6 +103,7 @@ export function CountStrip({
             <SlipItem
               key={`${slip.className}-${slip.first}`}
               slip={slip}
+              withReason={sharedReason === null}
               onSelect={onSelect}
             />
           ))}
@@ -128,16 +135,18 @@ export function CountStrip({
 
 function SlipItem({
   slip,
+  withReason,
   onSelect,
 }: {
   slip: Slip;
+  withReason: boolean;
   onSelect: (index: number) => void;
 }) {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[3px] px-1 py-1 text-sm">
       <span className="flex min-w-0 flex-1 basis-64 items-start gap-2">
         <ClassGlyph variant="pencil" name={slip.className} />
-        <span className="text-ink">{slipText(slip)}</span>
+        <span className="text-ink">{slipText(slip, withReason)}</span>
       </span>
       <button
         type="button"
@@ -248,7 +257,7 @@ function CountTable({
           </span>
           The history&apos;s count changed in this photo
         </li>
-        <li>Click a photo number or cell to show that photo.</li>
+        <li>Choose a photo number or cell to show that photo.</li>
       </ul>
     </div>
   );

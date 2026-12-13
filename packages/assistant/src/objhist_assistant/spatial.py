@@ -23,6 +23,13 @@ GAP_TIE_TOLERANCE = 1e-9
 
 HorizontalRegion = Literal["left", "centre", "right"]
 VerticalRegion = Literal["top", "middle", "bottom"]
+HorizontalPlace = Literal["left", "right", "left edge", "right edge", "within", "across"]
+"""Where one box lies across the image against another box's left and right edges:
+"left"/"right" when it is wholly to that side (it may touch); "left edge"/"right edge" when it
+sticks out past that edge only; "within" when it stays between the two edges; "across" when it
+sticks out past both."""
+VerticalPlace = Literal["above", "below", "top edge", "bottom edge", "within", "across"]
+"""The same, up and down the image."""
 
 
 @dataclass(frozen=True)
@@ -43,6 +50,13 @@ class Neighbour:
     gap: float
     """Edge-to-edge distance between the two boxes as a fraction of the image width; 0 when
     they touch or overlap."""
+    horizontal: HorizontalPlace
+    """Where this object's box lies against the neighbour's left and right edges."""
+    vertical: VerticalPlace
+    """Where it lies against the neighbour's top and bottom edges."""
+    position: str
+    """Both in words, from `position_words`: "left of plate 1", "at the top-left corner of
+    plate 1", "inside the outline of plate 1 in the photo"."""
 
 
 @dataclass(frozen=True)
@@ -62,8 +76,26 @@ class PlacedObject:
     vertical: VerticalRegion
     nearest: tuple[Neighbour, ...]
     """The closest other object, or all of them when several are equally close."""
+    others: tuple[Neighbour, ...]
+    """Every other object in the photo, nearest first (ties in left-to-right order)."""
     overlaps: tuple[str, ...]
     """Labels of objects whose boxes overlap this one."""
+
+
+def placement_order(boxes: list[Box], image_width_px: int, image_height_px: int) -> list[int]:
+    """Where each box (in the given order) ends up in `place_objects`' list."""
+    if image_width_px <= 0 or image_height_px <= 0:
+        raise ValueError("image size must be positive")
+    clipped = [_clip(box, image_width_px, image_height_px) for box in boxes]
+    position = [0] * len(clipped)
+    for placed_index, box_index in enumerate(_left_to_right(clipped)):
+        position[box_index] = placed_index
+    return position
+
+
+def _left_to_right(boxes: list[Box]) -> list[int]:
+    """Box indexes by centre, left to right, then top to bottom, then given order."""
+    return sorted(range(len(boxes)), key=lambda i: (_centre_x(boxes[i]), _centre_y(boxes[i]), i))
 
 
 def place_objects(
@@ -73,11 +105,7 @@ def place_objects(
     if image_width_px <= 0 or image_height_px <= 0:
         raise ValueError("image size must be positive")
     clipped = [_clip(box, image_width_px, image_height_px) for box in boxes]
-    order = sorted(
-        range(len(clipped)),
-        key=lambda i: (_centre_x(clipped[i]), _centre_y(clipped[i]), i),
-    )
-    ordered = [clipped[i] for i in order]
+    ordered = [clipped[i] for i in _left_to_right(clipped)]
     labels = _labels(ordered)
 
     placed = []
@@ -85,11 +113,13 @@ def place_objects(
         others = [j for j in range(len(ordered)) if j != index]
         gaps = {j: _gap_px(box, ordered[j]) / image_width_px for j in others}
         smallest = min(gaps.values(), default=None)
+        neighbours = {j: _neighbour(box, ordered[j], labels[j], gaps[j]) for j in others}
         nearest = tuple(
-            Neighbour(labels[j], _round(gap))
+            neighbours[j]
             for j, gap in gaps.items()
             if smallest is not None and gap - smallest <= GAP_TIE_TOLERANCE
         )
+        by_gap = sorted(others, key=lambda j: (gaps[j], j))
         centre_x = _centre_x(box) / image_width_px
         centre_y = _centre_y(box) / image_height_px
         placed.append(
@@ -106,6 +136,7 @@ def place_objects(
                 horizontal=_third(centre_x, ("left", "centre", "right")),
                 vertical=_third(centre_y, ("top", "middle", "bottom")),
                 nearest=nearest,
+                others=tuple(neighbours[j] for j in by_gap),
                 overlaps=tuple(labels[j] for j in others if _overlap(box, ordered[j])),
             )
         )
@@ -146,6 +177,76 @@ def _gap_px(a: Box, b: Box) -> float:
     dx = max(b.x_min_px - a.x_max_px, a.x_min_px - b.x_max_px, 0.0)
     dy = max(b.y_min_px - a.y_max_px, a.y_min_px - b.y_max_px, 0.0)
     return math.hypot(dx, dy)
+
+
+def position_words(horizontal: HorizontalPlace, vertical: VerticalPlace, other: str) -> str:
+    """Where one object's box lies against another's (`other`, its label), in image
+    directions. A whole-box side comes first ("left of plate 1"); boxes that overlap are placed
+    by the edges they stick out past ("at the left edge of plate 1", "at the top-left corner
+    of plate 1"), or as lying inside or across the other's outline. Up and down say "in the
+    photo": higher in the photo is usually farther from the camera, not on top. Nothing is
+    called near or close: a box can hold empty margin around its object."""
+    side_h = horizontal if horizontal in ("left", "right") else None
+    side_v = vertical if vertical in ("above", "below") else None
+    if side_h and side_v:
+        return f"{side_v} and {side_h} of {other} in the photo"
+    if side_h:
+        return f"{side_h} of {other}"
+    if side_v:
+        return f"{side_v} {other} in the photo"
+    edge_h = horizontal.removesuffix(" edge") if horizontal.endswith(" edge") else None
+    edge_v = vertical.removesuffix(" edge") if vertical.endswith(" edge") else None
+    if edge_h and edge_v:
+        return f"at the {edge_v}-{edge_h} corner of {other} in the photo"
+    if edge_h:
+        return f"at the {edge_h} edge of {other}"
+    if edge_v:
+        return f"at the {edge_v} edge of {other} in the photo"
+    if horizontal == "within" and vertical == "within":
+        return f"inside the outline of {other} in the photo"
+    if horizontal == "across" and vertical == "across":
+        return f"around {other} in the photo, which lies inside its outline"
+    return f"across {other} in the photo"
+
+
+def _neighbour(box: Box, other: Box, label: str, gap: float) -> Neighbour:
+    horizontal = _horizontal(box, other)
+    vertical = _vertical(box, other)
+    return Neighbour(
+        label, _round(gap), horizontal, vertical, position_words(horizontal, vertical, label)
+    )
+
+
+def _horizontal(box: Box, other: Box) -> HorizontalPlace:
+    """Where `box` lies against `other`'s left and right edges (see `HorizontalPlace`)."""
+    if box.x_max_px <= other.x_min_px:
+        return "left"
+    if box.x_min_px >= other.x_max_px:
+        return "right"
+    past_left, past_right = box.x_min_px < other.x_min_px, box.x_max_px > other.x_max_px
+    if past_left and past_right:
+        return "across"
+    if past_left:
+        return "left edge"
+    if past_right:
+        return "right edge"
+    return "within"
+
+
+def _vertical(box: Box, other: Box) -> VerticalPlace:
+    """Where `box` lies against `other`'s top and bottom edges (see `VerticalPlace`)."""
+    if box.y_max_px <= other.y_min_px:
+        return "above"
+    if box.y_min_px >= other.y_max_px:
+        return "below"
+    past_top, past_bottom = box.y_min_px < other.y_min_px, box.y_max_px > other.y_max_px
+    if past_top and past_bottom:
+        return "across"
+    if past_top:
+        return "top edge"
+    if past_bottom:
+        return "bottom edge"
+    return "within"
 
 
 def _overlap(a: Box, b: Box) -> bool:

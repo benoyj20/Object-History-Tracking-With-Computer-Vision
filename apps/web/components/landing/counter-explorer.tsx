@@ -883,8 +883,11 @@ function HistorySheet({
             session: data.source.sessionId,
             photo: data.source.photoId,
             focus: history.className,
+            // The objects in the photo, each with how long it stayed: the
+            // console's form of this panel (Ask would open empty).
+            tab: "photo",
           }),
-          text: "Open this session in the console",
+          text: "Open this photo in the console",
         }
       : { href: APP_PATH, text: "Ask about it in the demo console" };
   return (

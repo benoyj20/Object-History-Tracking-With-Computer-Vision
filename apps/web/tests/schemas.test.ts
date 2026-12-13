@@ -16,6 +16,7 @@ import {
   sessionSchema,
   snapshotSchema,
 } from "../lib/schemas";
+import { moveTrailsSchema, sessionMovesSchema } from "../lib/moves";
 import { spotSchema } from "../lib/spot";
 import { sessionBoxesSchema } from "../lib/session-boxes";
 import { changeConfidenceSchema } from "../lib/change-confidence";
@@ -36,6 +37,8 @@ const SCHEMA_BY_PREFIX: [string, z.ZodType][] = [
   ["session-photos", sessionPhotosSchema],
   ["session-detected-counts", sessionDetectedCountsSchema],
   ["session-boxes", sessionBoxesSchema],
+  ["session-moves", sessionMovesSchema],
+  ["move-trails", moveTrailsSchema],
   ["change-confidence", changeConfidenceSchema],
   ["events-", eventsSchema],
   ["counts-", countsSchema],

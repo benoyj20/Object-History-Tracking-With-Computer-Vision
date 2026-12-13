@@ -87,6 +87,8 @@ def test_sessions_list_photo_counts_and_changes(client: TestClient) -> None:
     # Morning: a cup removed, a spoon added, a knife removed. Evening: a cup added.
     assert morning["change_count"] == 3
     assert evening["change_count"] == 1
+    # The glass moves once, in the evening; nothing moves in the morning.
+    assert (morning["move_count"], evening["move_count"]) == (0, 1)
     assert body["sessions_without_run"] == []
 
 

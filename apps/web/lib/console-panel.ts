@@ -8,6 +8,7 @@ export const PANEL_TABS = [
   { id: "ask", label: "Ask" },
   { id: "photo", label: "In photo" },
   { id: "changes", label: "Changes" },
+  { id: "moves", label: "Moves" },
   { id: "compare", label: "Compare" },
   { id: "detector", label: "Detector" },
   { id: "where", label: "Where" },
@@ -17,6 +18,35 @@ export type PanelTab = (typeof PANEL_TABS)[number]["id"];
 
 export function isPanelTab(value: string): value is PanelTab {
   return PANEL_TABS.some((tab) => tab.id === value);
+}
+
+/**
+ * What the focused element does with keys: "text" (a field, or anything in an
+ * open dialog) takes every key; "navigation" (a tab, a slider) takes only the
+ * keys that move it; "other" takes none of the console's keys.
+ */
+export type KeyTarget = "text" | "navigation" | "other";
+
+const NAVIGATION_KEYS: ReadonlySet<string> = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+
+/**
+ * Whether `key` is the focused element's to handle, so the console's own
+ * shortcuts (B, M, zoom, arrows) leave it alone. A tab keeps only its arrows,
+ * so M or B still work right after a tab is clicked.
+ */
+export function keyBelongsToTarget(target: KeyTarget, key: string): boolean {
+  if (target === "text") return true;
+  if (target === "navigation") return NAVIGATION_KEYS.has(key);
+  return false;
 }
 
 /** The tab a key moves to from tab `index` of `count`, or null for other keys. */

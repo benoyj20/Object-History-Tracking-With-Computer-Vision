@@ -1,5 +1,5 @@
 import { COUNTER_RENDER, RENDERED_OBJECTS } from "./counter-render";
-import { formatClock, formatDay } from "./format";
+import { formatClock, formatDay, secondsForAll } from "./format";
 import { DEMO_CHANGES, DEMO_PHOTOS, type DemoChange } from "./landing-demo";
 import type { StoryPhoto } from "./landing-story";
 import { photoUrl } from "./params";
@@ -279,6 +279,9 @@ export function liveExplorer(
   const lanes = buildLanes(refs, events.data.events);
 
   const photos: StoryPhoto[] = [];
+  const seconds = secondsForAll(
+    photoBoxes.map((entry) => entry.photo.captured_at),
+  );
   for (const [index, entry] of photoBoxes.entries()) {
     const src = photoUrl(entry.photo.photo_id);
     if (!src)
@@ -292,8 +295,9 @@ export function liveExplorer(
     }
     photos.push({
       src,
-      // Video frames can be seconds apart, so keep the seconds.
-      time: formatClock(entry.photo.captured_at, true),
+      // Video frames can be seconds apart, so keep the seconds, on every
+      // photo when any has them.
+      time: formatClock(entry.photo.captured_at, seconds),
       iso: entry.photo.captured_at,
       boxes: photoBoxList,
       confirmed: Object.fromEntries(

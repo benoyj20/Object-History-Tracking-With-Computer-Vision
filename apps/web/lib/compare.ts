@@ -1,4 +1,4 @@
-import { countOf } from "./format";
+import { countOf, regionLabel } from "./format";
 import {
   problemSchema,
   snapshotSchema,
@@ -101,7 +101,7 @@ export function detectorSawAllText(objects: SnapshotObject[]): string {
 
 /** "cup 1, middle left, 86%". */
 export function describeBox(object: SnapshotObject): string {
-  return `${object.label}, ${object.region}, ${Math.round(object.confidence * 100)}%`;
+  return `${object.label}, ${regionLabel(object.region)}, ${Math.round(object.confidence * 100)}%`;
 }
 
 /** CSS aspect-ratio for a snapshot's photo; 4:3 when the size is unknown. */

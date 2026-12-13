@@ -68,6 +68,9 @@ export function useChangeOverlay(
   });
 }
 
+/** A box this near the photo's top (as a share of its height) gets its tag below. */
+const TAG_BELOW_FROM_TOP = 0.08;
+
 function spriteFor(mark: OverlayMark): string | null {
   const sprites = CHANGE_OVERLAYS[mark.className];
   if (!sprites) return null;
@@ -109,7 +112,13 @@ export function ChangeHolograms({
               />
             ) : null}
             <span
-              className="holo-mark-tag console-label absolute bottom-full left-0 mb-1 origin-bottom-left whitespace-nowrap"
+              className={
+                // Above the box, or below it where the box meets the photo's
+                // top edge (above, it would be cut off).
+                top < TAG_BELOW_FROM_TOP
+                  ? "holo-mark-tag console-label absolute top-full left-0 mt-1 origin-top-left whitespace-nowrap"
+                  : "holo-mark-tag console-label absolute bottom-full left-0 mb-1 origin-bottom-left whitespace-nowrap"
+              }
               style={{ scale: badgeScale }}
             >
               {mark.kind === "put" ? "+ " : "− "}
