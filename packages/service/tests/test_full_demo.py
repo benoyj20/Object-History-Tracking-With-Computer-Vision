@@ -114,6 +114,7 @@ def test_full_demo_settings_win_over_a_loaded_env_file() -> None:
     assert settings == {
         "OBJHIST_HISTORY_PATH": "demo/history/history.sqlite",
         "OBJHIST_SEQUENCES_DIR": "demo/sessions",
+        "OBJHIST_VIDEO_SESSIONS_DIR": "demo/sessions",
         "OBJHIST_ASSISTANT_PRESET": "demo/history/preset.toml",
         "OBJHIST_THUMBNAIL_DIR": "demo/history/thumbnails",
     }

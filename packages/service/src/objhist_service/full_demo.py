@@ -193,10 +193,13 @@ def preset_text(version: str) -> str:
 
 def service_settings(history_dir: Path, sessions_dir: Path) -> dict[str, str]:
     """The history service's settings for the demo history; relative paths are taken from the
-    repository root."""
+    repository root. The service looks for the photos of `video-...` sessions (frames from an
+    uploaded video) in its video sessions folder and for all others in its sequences folder, so
+    both point at the demo's sessions."""
     return {
         "OBJHIST_HISTORY_PATH": (history_dir / HISTORY_FILENAME).as_posix(),
         "OBJHIST_SEQUENCES_DIR": sessions_dir.as_posix(),
+        "OBJHIST_VIDEO_SESSIONS_DIR": sessions_dir.as_posix(),
         "OBJHIST_ASSISTANT_PRESET": (history_dir / PRESET_FILENAME).as_posix(),
         "OBJHIST_THUMBNAIL_DIR": (history_dir / "thumbnails").as_posix(),
     }
