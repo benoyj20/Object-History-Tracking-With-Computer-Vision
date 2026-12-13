@@ -30,6 +30,9 @@ def test_tools_are_the_read_only_queries() -> None:
         "class_moves",
         "latest_snapshot",
         "photo_detections",
+        "class_neighbours",
+        "class_durations",
+        "session_summary",
     ]
 
 
@@ -303,6 +306,9 @@ def test_photo_detections_refuse_invalid_arguments(
         ("latest_snapshot", {}),
         ("photo_detections", {"at": None}),
         ("class_moves", NO_FILTERS),
+        ("class_neighbours", {**NO_FILTERS, "class_name": "cup"}),
+        ("class_durations", {**NO_FILTERS, "kind": None}),
+        ("session_summary", {"session_id": None}),
     ],
 )
 def test_every_result_is_json(reader: HistoryReader, name: str, arguments: object) -> None:
@@ -318,7 +324,7 @@ def test_moves_on_counts_only_data_are_not_recorded(reader: HistoryReader) -> No
     assert not result.is_error
     assert result.content["moves_recorded"] is False
     assert result.content["moves"] == []
-    assert "does not record moves" in str(result.content["empty_reason"])
+    assert "whether anything moved there" in str(result.content["empty_reason"])
     assert run_tool(reader, "class_events", NO_FILTERS).content["note"] == COUNTING_NOTE
 
 
@@ -337,6 +343,7 @@ def test_moves_are_listed_with_intervals(scenario: "Scenario") -> None:
             "from_region": "top left",
             "to_region": "top left",
             "distance": 0.18,
+            "camera": "fixed",
             "happened_after": scenario.moving_photo(0).isoformat(),
             "happened_after_text": "4:00 pm on October 18",
             "happened_by": scenario.moving_photo(1).isoformat(),
@@ -348,6 +355,7 @@ def test_moves_are_listed_with_intervals(scenario: "Scenario") -> None:
             "from_region": "top left",
             "to_region": "top left",
             "distance": 0.18,
+            "camera": "fixed",
             "happened_after": scenario.moving_photo(2).isoformat(),
             "happened_after_text": "4:30 pm on October 18",
             "happened_by": scenario.moving_photo(3).isoformat(),
@@ -358,7 +366,25 @@ def test_moves_are_listed_with_intervals(scenario: "Scenario") -> None:
     assert content["truncated"] is False
     assert "unknown_intervals" not in content
     assert "assuming the camera stayed fixed" in str(content["note"])
+    assert "sessions_without_moves" not in content
     assert events_note == COUNTING_NOTE_WITH_MOVES
+
+
+def test_moves_on_counts_data_come_from_the_sessions_moves_run(scenario: "Scenario") -> None:
+    swap = scenario.add_swap_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection)
+        content = run_tool(reader, "class_moves", NO_FILTERS).content
+        morning = run_tool(reader, "class_moves", {**NO_FILTERS, "session_id": scenario.morning})
+
+    assert content["moves_recorded"] is True
+    assert content["moved_counts"] == {"cup": 1, "fork": 1}
+    assert {m["session_id"] for m in content["moves"]} == {swap}
+    assert sorted(content["sessions_without_moves"]) == sorted(
+        [scenario.morning, scenario.afternoon]
+    )
+    assert morning.content["moves_recorded"] is False
+    assert morning.content["moves"] == []
 
 
 def test_no_moves_in_a_range_says_so(scenario: "Scenario") -> None:
@@ -392,3 +418,193 @@ def test_move_arguments_are_validated(reader: HistoryReader) -> None:
     )
 
     assert result.is_error
+
+
+# Nearest boxes over many photos ---------------------------------------------------------------
+
+
+def neighbours(reader: HistoryReader, class_name: str, **filters: object) -> dict[str, object]:
+    result = run_tool(
+        reader, "class_neighbours", {**NO_FILTERS, **filters, "class_name": class_name}
+    )
+    assert not result.is_error
+    return result.content
+
+
+def test_neighbours_count_the_photos_each_class_was_nearest(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    # Boxes 40 px wide, 20 px apart: the knife (third slot, from p5) is nearest the fork.
+    content = neighbours(reader, "knife", session_id=scenario.morning)
+
+    assert (content["photos_checked"], content["photos_with_class"]) == (7, 2)
+    assert content["nearest_neighbours"] == [
+        {
+            "class_name": "fork",
+            "nearest_in_photos": 2,
+            "photos_together": 2,
+            "first_photo": {
+                "session_id": scenario.morning,
+                "photo_at": scenario.morning_photo(5).isoformat(),
+                "photo_at_text": "10:45 am on October 18",
+            },
+            "last_photo": {
+                "session_id": scenario.morning,
+                "photo_at": scenario.morning_photo(6).isoformat(),
+                "photo_at_text": "11:00 am on October 18",
+            },
+            "positions": [{"position": "right of fork", "photos": 2}],
+        }
+    ]
+    assert content["first_photo_at_text"] == "9:30 am on October 18"
+    assert content["last_photo_at_text"] == "11:00 am on October 18"
+    assert "does not show the objects were close" in str(content["note"])
+    assert "empty_reason" not in content
+
+
+def test_neighbours_rank_classes_and_count_ties_and_the_same_class(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    # "cup cup fork" (p0-p2): the second cup is as near the first cup as the fork.
+    ranked = neighbours(reader, "cup", session_id=scenario.morning)["nearest_neighbours"]
+
+    assert [(n["class_name"], n["nearest_in_photos"], n["photos_together"]) for n in ranked] == [
+        ("fork", 7, 7),
+        ("cup", 3, 3),
+    ]
+    # Box numbers are left out: "cup 1" and "cup 2" are only this photo's numbering.
+    assert ranked[1]["positions"] == [
+        {"position": "left of cup", "photos": 3},
+        {"position": "right of cup", "photos": 3},
+    ]
+
+
+def test_neighbours_read_only_the_photos_in_range(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    content = neighbours(reader, "knife", start=scenario.morning_photo(6).isoformat())
+
+    # The last morning photo and both afternoon photos; only the first shows a knife.
+    assert (content["photos_checked"], content["photos_with_class"]) == (3, 1)
+    assert content["nearest_neighbours"][0]["nearest_in_photos"] == 1
+
+
+@pytest.mark.parametrize(
+    ("class_name", "filters", "reason"),
+    [
+        ("teapot", {}, "no class named 'teapot' was ever counted"),
+        ("plate", {"session_id": "2026-10-18-0930"}, "the detector found no plate in these photos"),
+        ("plate", {"session_id": "2026-10-18-1330"}, "no other box was in a photo with the plate"),
+        ("cup", {"session_id": "no-such-session"}, "no photos were taken in that session or range"),
+    ],
+)
+def test_neighbours_say_why_none_were_found(
+    reader: HistoryReader, class_name: str, filters: dict[str, object], reason: str
+) -> None:
+    content = neighbours(reader, class_name, **filters)
+
+    assert content["nearest_neighbours"] == []
+    assert content["empty_reason"] == reason
+
+
+def test_neighbour_arguments_are_validated(reader: HistoryReader) -> None:
+    backwards = {
+        **NO_FILTERS,
+        "class_name": "cup",
+        "start": "2026-10-18T12:00:00-04:00",
+        "end": "2026-10-18T11:00:00-04:00",
+    }
+    assert run_tool(reader, "class_neighbours", backwards).is_error
+    assert run_tool(reader, "class_neighbours", NO_FILTERS).is_error
+
+
+# How long things were gone or on the counter --------------------------------------------------
+
+
+def durations(reader: HistoryReader, **filters: object) -> dict[str, object]:
+    result = run_tool(reader, "class_durations", {**NO_FILTERS, "kind": None, **filters})
+    assert not result.is_error
+    return result.content
+
+
+def test_a_thing_still_gone_at_the_last_photo_was_gone_at_least_until_it(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    content = durations(reader, session_id=scenario.morning, kind="gone")
+
+    (span,) = content["spans"]
+    assert (span["class_name"], span["kind"], span["ended"]) == ("cup", "gone", None)
+    assert span["started"]["happened_by_text"] == "10:15 am on October 18"
+    # Surely gone from 10:15 to the last photo at 11:00; nothing is known after it.
+    assert (span["shortest_text"], span["longest_text"]) == ("45 minutes", None)
+    assert span["still_at_last_photo_at_text"] == "11:00 am on October 18"
+    # Two cups that cannot be told apart.
+    assert span["paired_in_order"] is True
+    assert (span["could_be_longest"], span["could_be_shortest"]) == (True, True)
+    assert "name all of them" in str(content["note"])
+
+
+def test_how_long_things_stayed_on_the_counter(reader: HistoryReader, scenario: "Scenario") -> None:
+    spans = durations(reader, session_id=scenario.morning, kind="on_counter")["spans"]
+
+    assert [(s["class_name"], s["shortest_text"], s["longest_text"]) for s in spans] == [
+        # Already there at 9:30: the first cup until it left (by 10:15, seen until 10:00).
+        ("cup", "30 minutes", None),
+        ("cup", "1 hour 30 minutes", None),
+        ("fork", "1 hour 30 minutes", None),
+        # Put down by 10:45, still there at the last photo.
+        ("knife", "15 minutes", None),
+    ]
+
+
+def test_durations_filter_by_class_and_say_when_nothing_matches(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    assert durations(reader, class_name="Knife", kind="gone")["spans"] == []
+    assert durations(reader, class_name="Knife", kind="gone")["empty_reason"] == (
+        "no spans match these filters"
+    )
+    assert durations(reader, class_name="teapot")["empty_reason"] == (
+        "no class named 'teapot' was ever counted"
+    )
+    late = durations(reader, start="2026-10-18T13:00:00-04:00")["spans"]
+    assert {s["session_id"] for s in late} == {scenario.afternoon}
+
+
+def test_duration_arguments_are_validated(reader: HistoryReader) -> None:
+    assert run_tool(reader, "class_durations", {**NO_FILTERS, "kind": "missing"}).is_error
+    assert run_tool(reader, "class_durations", NO_FILTERS).is_error
+
+
+# A session at a glance --------------------------------------------------------------------------
+
+
+def test_a_session_summary_has_its_ends_changes_and_moves(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    content = run_tool(reader, "session_summary", {"session_id": scenario.morning}).content
+
+    assert content["photo_count"] == 7
+    assert content["first_photo"]["photo_at_text"] == "9:30 am on October 18"
+    assert content["first_photo"]["counts"] == {"cup": 2, "fork": 1}
+    assert content["last_photo"]["photo_at_text"] == "11:00 am on October 18"
+    assert content["last_photo"]["counts"] == {"cup": 1, "fork": 1, "knife": 1}
+    assert (content["changes"], content["added_counts"], content["removed_counts"]) == (
+        2,
+        {"knife": 1},
+        {"cup": 1},
+    )
+    assert content["most_changed"] == ["cup", "knife"]
+    # This data records no moves for the session: unknown, not none.
+    assert (content["moves_recorded"], content["moves"]) == (False, None)
+    assert content["classes_seen"] == ["cup", "fork", "knife"]
+
+
+def test_a_session_summary_defaults_to_the_latest_and_refuses_unknown_sessions(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    latest = run_tool(reader, "session_summary", {"session_id": None}).content
+    unknown = run_tool(reader, "session_summary", {"session_id": "nope"}).content
+
+    assert latest["session_id"] == scenario.afternoon
+    assert unknown == {"session_id": "nope", "empty_reason": "there is no such session"}

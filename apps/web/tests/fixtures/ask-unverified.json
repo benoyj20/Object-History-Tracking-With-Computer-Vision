@@ -10,7 +10,7 @@
     "claude-opus-5-5"
   ],
   "fell_back": false,
-  "prompt_version": "assistant-prompt-v9",
+  "prompt_version": "assistant-prompt-v14",
   "data": {
     "preset": "demo",
     "description": "Synthetic demo history (drawn photos, nothing real)",
@@ -50,7 +50,7 @@
         "changes_in_progress": [],
         "next_photo_at": "2026-12-01T09:24:00-05:00",
         "next_photo_at_text": "9:24 am on December 1",
-        "note": "Counts are per class: the history does not tell apart items of one class (which cup), or one item swapped for another of the same class. Moves within the counter are not count changes; class_moves lists them."
+        "note": "Counts are per class: the history does not tell apart items of one class (which cup), and does not see one item swapped for another of the same class. Moves within the counter are in class_moves."
       },
       "is_error": false
     },
@@ -96,7 +96,7 @@
           "plate",
           "spoon"
         ],
-        "note": "Counts are per class: the history does not tell apart items of one class (which cup), or one item swapped for another of the same class. Moves within the counter are not count changes; class_moves lists them."
+        "note": "Counts are per class: the history does not tell apart items of one class (which cup), and does not see one item swapped for another of the same class. Moves within the counter are in class_moves."
       },
       "is_error": false
     }

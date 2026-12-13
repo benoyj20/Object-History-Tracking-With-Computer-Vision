@@ -12,9 +12,11 @@ and after the last photo, nothing was observed; answers say "as of" the photo th
 Times are given in each photo's own UTC offset. A photo's detector boxes are read on request,
 at the confidence threshold of the counting run that covers its session.
 
-Moves are read only for a `class-count-v2` preset (ADR 0012), with the photo pairs its runs
-could not line up: between those, whether anything moved is unknown. With a `class-count-v1`
-preset the history records no moves at all, which `moves()` reports rather than an empty list.
+Moves (ADR 0012) are read for each covered session from one `class-count-v2` run: the
+preset's own run for `class-count-v2` data, otherwise the newest one made from the same
+detections as the session's counting run, as the console's Moves tab reads them. A session
+without such a run has no moves recorded, which `moves()` reports rather than an empty list:
+whether anything moved there is unknown.
 """
 
 import copy
@@ -35,9 +37,6 @@ from objhist_assistant.spatial import Box, place_objects
 REQUIRED_SCHEMA_VERSION = 4
 """Migration `0004_class_count_events` added the counting tracker's events. Moves need
 `0005_class_move_events`, which any history holding `class-count-v2` runs has."""
-
-MOVES_TRACKER_VERSION = "class-count-v2"
-"""The counting tracker version that records moves."""
 
 
 class HistoryReaderError(RuntimeError):
@@ -116,6 +115,23 @@ class DetectedCounts:
     Classes with no box are left out."""
 
 
+MoveCamera = Literal["fixed", "lined_up"]
+"""How a moves run compared photos: `fixed` compares positions directly, the camera assumed
+not to move (runs since 2026-12-12); `lined_up` first lined each pair of photos up on their
+shared background and compared only the pairs it could line up (earlier runs)."""
+
+
+def move_camera(settings: dict[str, str | float | int], tracker_run_id: object) -> MoveCamera:
+    """A moves run's camera assumption from its recorded settings: `camera: fixed`, or the
+    keypoint alignment settings earlier runs recorded instead. Raises HistoryReaderError for
+    a run with neither, which no known version of the tracker writes."""
+    if settings.get("camera") == "fixed":
+        return "fixed"
+    if "keypoint_detector" in settings:
+        return "lined_up"
+    raise HistoryReaderError(f"moves run {tracker_run_id} records no camera assumption")
+
+
 @dataclass(frozen=True)
 class Move:
     """A box of the class left one spot and a box of the class stands at another; which item
@@ -132,8 +148,9 @@ class Move:
     to_region: str
     """Where the new box is in `happened_by`, as thirds of that photo."""
     distance: float
-    """How far its standing point shifted, as a fraction of the photo's long side. Positions
-    are compared directly, assuming the camera did not move between the photos."""
+    """How far its standing point shifted, as a fraction of the photo's long side."""
+    camera: MoveCamera
+    """How the run that recorded it compared the two photos."""
 
 
 @dataclass(frozen=True)
@@ -145,6 +162,9 @@ class MovePage:
     """More moves matched than were returned."""
     moved_counts: dict[str, int]
     """Moves per class over every matching move, including those not returned."""
+    sessions_not_recorded: tuple[str, ...] = ()
+    """Sessions in the asked-about range with no moves run: whether anything moved in them
+    is unknown, and none of `moves` comes from them."""
 
 
 @dataclass(frozen=True)
@@ -245,9 +265,17 @@ class HistoryReader:
         self._photos_by_id = {photo.frame_id: photo for photo in self._photos}
         self._changes = self._load_changes()
         """Every class-count event of the preset's runs, by the time it was confirmed."""
-        self.records_moves = resolved.preset.tracker_version == MOVES_TRACKER_VERSION
-        self._moves = self._load_moves() if self.records_moves else ()
-        """Every move of the preset's runs, by the photo that showed the new spot."""
+        self._moves_runs = self._find_moves_runs()
+        """The moves run read for each covered session that has one: (run ID, settings JSON)."""
+        self._moves_lock = threading.Lock()
+        self._loaded_moves: tuple[Move, ...] | None = None
+        """Every move of those runs, by the photo that showed the new spot; read and checked
+        on first use, so an inconsistent moves run fails only the questions about moves."""
+
+    @property
+    def records_moves(self) -> bool:
+        """Whether any covered session has its moves recorded."""
+        return bool(self._moves_runs)
 
     def for_session(self, session_id: str) -> "HistoryReader":
         """A reader that sees only one covered session: its photos, its changes and its
@@ -263,7 +291,9 @@ class HistoryReader:
         scoped._photos = tuple(p for p in self._photos if p.session_id == session_id)
         scoped._photos_by_id = {p.frame_id: p for p in scoped._photos}
         scoped._changes = tuple(c for c in self._changes if c.session_id == session_id)
-        scoped._moves = tuple(m for m in self._moves if m.session_id == session_id)
+        scoped._moves_runs = {s: found for s, found in self._moves_runs.items() if s == session_id}
+        scoped._moves_lock = threading.Lock()
+        scoped._loaded_moves = None
         return scoped
 
     # Queries --------------------------------------------------------------------------------
@@ -320,6 +350,25 @@ class HistoryReader:
         """Every photo of one covered session that the preset's detector processed, by time;
         empty for an unknown session."""
         return tuple(photo for photo in self._photos if photo.session_id == session_id)
+
+    def photos_in(
+        self,
+        session_id: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> tuple[Photo, ...]:
+        """Every processed photo of the covered sessions, by time, optionally of one session
+        and taken from `start` to `end` (both timezone-aware, both optional, inclusive)."""
+        for bound in (start, end):
+            if bound is not None:
+                _require_aware(bound)
+        return tuple(
+            photo
+            for photo in self._photos
+            if (session_id is None or photo.session_id == session_id)
+            and (start is None or photo.captured_at >= start)
+            and (end is None or photo.captured_at <= end)
+        )
 
     def photo(self, frame_id: str) -> Photo | None:
         """One processed photo of a covered session, or None."""
@@ -522,12 +571,20 @@ class HistoryReader:
         for bound in (start, end):
             if bound is not None:
                 _require_aware(bound)
-        if not self.records_moves:
-            return MovePage(False, (), False, {})
+        in_range = [
+            summary.session_id
+            for summary in self.sessions()
+            if (session_id is None or summary.session_id == session_id)
+            and (end is None or summary.first_photo.captured_at <= end)
+            and (start is None or summary.last_photo.captured_at >= start)
+        ]
+        not_recorded = tuple(s for s in in_range if s not in self._moves_runs)
+        if not self._moves_runs or (in_range and len(not_recorded) == len(in_range)):
+            return MovePage(False, (), False, {}, not_recorded)
 
         matching = [
             move
-            for move in self._moves
+            for move in self._moves()
             if (class_name is None or move.class_name == class_name)
             and (session_id is None or move.session_id == session_id)
             and (end is None or move.happened_after.captured_at <= end)
@@ -541,6 +598,7 @@ class HistoryReader:
             tuple(matching[:limit]),
             len(matching) > limit,
             dict(sorted(moved_counts.items())),
+            not_recorded,
         )
 
     def _photo_at(self, at: datetime | None) -> tuple[CountsStatus, Photo | None, Photo | None]:
@@ -607,14 +665,44 @@ class HistoryReader:
         changes.sort(key=lambda c: (c.happened_by.captured_at, c.session_id, c.class_name))
         return tuple(changes)
 
+    def _find_moves_runs(self) -> dict[str, tuple[object, object]]:
+        found: dict[str, tuple[object, object]] = {}
+        own_runs = self.resolved.preset.tracker_version == MOVES_TRACKER_VERSION
+        for session_id, run in self._run_by_session.items():
+            chosen = (
+                self._run_with_settings(run.tracker_run_id)
+                if own_runs
+                else self._moves_run(session_id)
+            )
+            if chosen is not None:
+                found[session_id] = chosen
+        return found
+
+    def _run_with_settings(self, tracker_run_id: int) -> tuple[object, object]:
+        ((settings_json,),) = self._rows(
+            "SELECT settings_json FROM tracker_runs WHERE tracker_run_id = ?", (tracker_run_id,)
+        )
+        return tracker_run_id, settings_json
+
+    def _moves(self) -> tuple[Move, ...]:
+        """Raises HistoryReaderError when a moves run is inconsistent with the history."""
+        with self._moves_lock:
+            if self._loaded_moves is None:
+                self._loaded_moves = self._load_moves()
+            return self._loaded_moves
+
     def _load_moves(self) -> tuple[Move, ...]:
-        run_ids = self.resolved.tracker_run_ids
+        cameras = {
+            int(str(run_id)): move_camera(_run_settings(settings_json, run_id), run_id)
+            for run_id, settings_json in self._moves_runs.values()
+        }
+        run_ids = sorted(cameras)
         if not run_ids:
             return ()
         placeholders = ", ".join("?" for _ in run_ids)
-        rows = self._connection.execute(
-            "SELECT r.session_id, m.class_name, m.frame_before_id, m.frame_after_id, "
-            "m.distance_long_sides, "
+        rows = self._rows(
+            "SELECT m.tracker_run_id, r.session_id, m.class_name, m.frame_before_id, "
+            "m.frame_after_id, m.distance_long_sides, "
             "fb.image_width_px, fb.image_height_px, "
             "b.x_min_px, b.y_min_px, b.x_max_px, b.y_max_px, "
             "fa.image_width_px, fa.image_height_px, "
@@ -625,21 +713,23 @@ class HistoryReader:
             "JOIN frames fb ON fb.frame_id = m.frame_before_id "
             "JOIN frames fa ON fa.frame_id = m.frame_after_id "
             f"WHERE m.tracker_run_id IN ({placeholders}) ORDER BY m.event_id",
-            run_ids,
-        ).fetchall()
+            tuple(run_ids),
+        )
         moves = []
         for row in rows:
-            session_id, class_name, before_id, after_id, distance = row[:5]
-            before_box, after_box = row[5:11], row[11:17]
+            run_id, session_id, class_name, before_id, after_id, distance = row[:6]
+            before_box, after_box = row[6:12], row[12:18]
+            class_name = str(class_name)
             moves.append(
                 Move(
-                    session_id,
+                    str(session_id),
                     class_name,
-                    self._known_photo(before_id),
-                    self._known_photo(after_id),
+                    self._known_photo(str(before_id)),
+                    self._known_photo(str(after_id)),
                     _region(class_name, *before_box),
                     _region(class_name, *after_box),
-                    distance,
+                    _distance(distance),
+                    cameras[int(str(run_id))],
                 )
             )
         moves.sort(key=lambda m: (m.happened_by.captured_at, m.session_id, m.class_name))

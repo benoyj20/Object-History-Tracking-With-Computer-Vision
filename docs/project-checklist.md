@@ -180,9 +180,13 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   large as the window allows. Each
   move, and each pair of taken away then put down, has a Compare button that opens its two photos
   large with the path in words.
-  The assistant reads moves through Justin's read-only `class_moves` tool (prompt v9): per
-  class, with each move's regions and interval, and "not recorded" for data without moves; its
-  answers link to the photos the moves arrived in. Runs recorded before the fixed-camera change
+  The assistant reads moves through Justin's read-only `class_moves` tool (prompt v14): per
+  class, with each move's regions, interval and camera (`fixed` or `lined_up`), from the same
+  moves run per session as the Moves tab, and "not recorded" only for sessions without one; its
+  answers link to the photos the moves arrived in. Before an answer is shown, the agent checks its
+  times and counts against its own lookups and sends it back once to be corrected when one is not
+  there (`MAX_CORRECTIONS`), telling it to look up again what an earlier question already looked up;
+  the page still flags any that stay unmatched. Runs recorded before the fixed-camera change
   (2026-12-12) lined photos up first; the console says "between photos that could be lined up"
   for those. Tested with synthetic
   histories and stubbed tool calls only; no live answers about moves have been evaluated.
@@ -256,6 +260,16 @@ the edge cases above.
 ## Milestone 4: generative AI assistant (joint)
 
 - [ ] Allowlisted, read-only history query tools with strict input schemas over SQLite.
+  `class_neighbours` (2026-12-13, prompt v12; plain customer wording in v13) answers what an object was near over many photos:
+  per other class, in how many photos its box was the nearest, with the position words; the
+  prompt bans close, near, next to and similar words for boxes. Tested on synthetic histories and
+  run over the real Dec 9 session; no live answers evaluated.
+  `class_durations` (prompt v14) gives how long things were gone or on the counter as the
+  shortest and longest the photos allow, and marks every span that could be the longest or
+  shortest (`packages/assistant/src/objhist_assistant/durations.py`); `session_summary` gives a
+  session's first and last photo with their counts, changes, things put down and taken away,
+  and moves. Both tested on synthetic histories and run over the real Dec 9 session (its
+  absence ranges match a hand calculation); no live answers evaluated.
 - [ ] Claude tool-use loop with `claude-opus-5-5`; refusal and API errors shown clearly.
 - [ ] Answers cite history records and say "unknown" when evidence is missing.
 - [x] FastAPI history service exposing the assistant and read-only history endpoints

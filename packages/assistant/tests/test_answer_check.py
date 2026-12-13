@@ -224,6 +224,79 @@ def test_an_hour_only_start_takes_the_end_suffix() -> None:
     assert only(check_answer("between 9 and 10 am", lookups)).status == "supported"
 
 
+def test_the_photos_a_class_was_nearest_in_are_an_interval() -> None:
+    neighbours = ToolCall(
+        "class_neighbours",
+        {"class_name": "knife", "session_id": "s", "start": None, "end": None},
+        False,
+        {
+            "class_name": "knife",
+            "nearest_neighbours": [
+                {
+                    "class_name": "glass",
+                    "nearest_in_photos": 10,
+                    "first_photo": {"session_id": "s", "photo_at": at("09:00:00")},
+                    "last_photo": {"session_id": "s", "photo_at": at("09:30:00")},
+                }
+            ],
+        },
+    )
+
+    claim = only(check_answer("between 9:00 and 9:30 am", [neighbours]))
+    assert (claim.status, claim.field) == ("supported", "result.nearest_neighbours[0]")
+    assert only(check_answer("at 9:30 am", [neighbours])).status == "supported"
+
+
+def test_things_put_down_or_taken_away_in_a_session_are_counts() -> None:
+    summary = ToolCall(
+        "session_summary",
+        {"session_id": "s"},
+        False,
+        {
+            "session_id": "s",
+            "first_photo": {"session_id": "s", "photo_at": at("09:00:00"), "counts": {"cup": 2}},
+            "last_photo": {"session_id": "s", "photo_at": at("09:54:00"), "counts": {"cup": 1}},
+            "added_counts": {"knife": 1},
+            "removed_counts": {"cup": 3},
+        },
+    )
+
+    found = check_answer("3 cups were taken away and 1 knife was put down.", [summary])
+    assert [(c.text, c.status) for c in found.claims] == [
+        ("3 cups", "supported"),
+        ("1 knife", "supported"),
+    ]
+    # The session's first and last photo bound it.
+    assert only(check_answer("between 9:00 and 9:54 am", [summary])).status == "supported"
+
+
+def test_an_interval_shared_by_two_changes_cites_the_one_the_sentence_names() -> None:
+    def added(class_name: str) -> dict[str, object]:
+        return {
+            "session_id": "s",
+            "class_name": class_name,
+            "change": "added",
+            "count_before": 0,
+            "count_after": 1,
+            "happened_after": at("09:12:00"),
+            "happened_by": at("09:18:00"),
+        }
+
+    events = ToolCall(
+        "class_events",
+        {"class_name": None, "session_id": "s", "start": None, "end": None},
+        False,
+        {"events": [added("cup"), added("fork")], "truncated": False},
+    )
+
+    fork = check_answer("A knife stayed. The fork was put down between 9:12 and 9:18 am.", [events])
+    cup = check_answer("Between 9:12 and 9:18 am a cup was put down.", [events])
+    neither = check_answer("Something was put down between 9:12 and 9:18 am.", [events])
+    assert only(fork).field == "result.events[1]"
+    assert only(cup).field == "result.events[0]"
+    assert only(neither).field == "result.events[0]"
+
+
 def test_session_spans_and_photo_pairs_are_intervals() -> None:
     sessions = ToolCall(
         "list_sessions",
