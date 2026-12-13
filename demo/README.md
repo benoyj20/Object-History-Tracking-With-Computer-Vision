@@ -1,7 +1,10 @@
 # Demo
 
-Two demos: the trained detector on a few photos, and the whole object history system on a real
-session. Run every command from the repository root.
+One command runs the whole system on the files in this folder:
+
+1. the trained detector on three photos;
+2. a real session recorded as an object history (detect, save, count, find moves);
+3. the web page on that history.
 
 ## What is in this folder
 
@@ -13,88 +16,83 @@ demo:
 | `model/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15.pt` | The trained detector: YOLO26s fine-tuned on counter photos (1280 px, 15 epochs). SHA-256 starts `57f3572d41b0`. Training and scores: [docs/detector-results.md](../docs/detector-results.md). |
 | `images/kitchen-1.jpg` to `kitchen-3.jpg` | Three test-split photos, one from each of three kitchens. Downscaled to 2048 px, with EXIF and GPS removed. |
 | `sessions/video-2026-12-09-160330-r2/` | 36 still photos picked from a phone video recorded on 9 December 2026, after the detector was trained. `manifest.csv` holds their capture times. |
-| `output/`, `history/` | What the two demos below wrote. Running them again replaces these folders. |
+| `output/`, `history/` | What the demo wrote. Each run replaces them. |
 
 ## Set up once
 
-Install [uv](https://docs.astral.sh/uv/). For the web page, also install Node.js 22+ and
-pnpm 10. Then:
+Install [uv](https://docs.astral.sh/uv/), Node.js 22+ and pnpm 10. Then, from the repository
+root:
 
 ```sh
 uv sync --all-packages --extra cpu      # with an NVIDIA GPU: --extra cu130
-pnpm install                            # only for the web page
+pnpm install
 ```
 
-## 1. The detector on three photos
+## Run it
+
+From the repository root:
 
 ```sh
-uv run python -m objhist_detection.demo
+uv run python -m objhist_service.full_demo      # or: make demo
 ```
 
-For each photo, it prints what the detector found and saves a copy with the boxes drawn in
-`output/`. It also writes every box to `output/detections.json`.
+It runs each step in turn and prints what it does:
 
-The detector runs the way the history uses it: one 1280 px pass, overlapping boxes merged,
-confidence at least 0.25. It uses a GPU when there is one, otherwise the CPU (a few seconds a
-photo).
+1. **The detector on `images/`.** It prints what it found in each photo and saves a copy with the
+   boxes drawn in `output/`, plus every box in `output/detections.json`. On 13 December 2026
+   each photo showed all seven items in its hand labels: 2 cups, a fork, a glass, a knife, a
+   plate and a spoon.
 
-On 13 December 2026 each photo showed all seven items in its hand labels: 2 cups, a fork, a
-glass, a knife, a plate and a spoon.
+   ```
+   kitchen-1.jpg: knife 0.97, plate 0.97, cup 0.97, fork 0.96, cup 0.96, glass 0.95, spoon 0.94
+   kitchen-2.jpg: cup 0.97, spoon 0.97, glass 0.96, plate 0.94, fork 0.93, knife 0.91, cup 0.82
+   kitchen-3.jpg: cup 0.98, glass 0.97, spoon 0.97, fork 0.96, cup 0.96, plate 0.93, knife 0.92
+   ```
 
-```
-kitchen-1.jpg: knife 0.97, plate 0.97, cup 0.97, fork 0.96, cup 0.96, glass 0.95, spoon 0.94
-kitchen-2.jpg: cup 0.97, spoon 0.97, glass 0.96, plate 0.94, fork 0.93, knife 0.91, cup 0.82
-kitchen-3.jpg: cup 0.98, glass 0.97, spoon 0.97, fork 0.96, cup 0.96, plate 0.93, knife 0.92
-```
+2. **The detector on all 36 session photos.** It runs the way the history uses it: one 1280 px
+   pass, overlapping boxes merged, confidence at least 0.25.
+3. **Saving.** The detections go into a new SQLite history, `history/history.sqlite`.
+4. **Counting.** The tracker records what was put down and taken away.
+5. **Moves.** A second tracker run records what moved.
+6. **The recorded history.** It prints the history it recorded. The photos are snapshots, so
+   each change is the interval between the last photo before it and the first photo after it:
 
-## 2. The whole system on a real session
+   ```
+   Session video-2026-12-09-160330-r2: 36 photos on December 9, 4:03:31 pm to 4:05:02 pm (UTC-05:00)
+     at the first photo: cup 2, fork 1, glass 1, knife 1, plate 1, spoon 1
+     between 4:03:31 pm and 4:03:34 pm: spoon taken away (1 -> 0)
+     between 4:03:36 pm and 4:03:39 pm: fork taken away (1 -> 0)
+     ...
+     at the last photo: cup 2, fork 1, glass 1, knife 1, plate 1, spoon 1
+     22 changes; 0 moves on the counter
+   ```
 
-```sh
-uv run python -m objhist_service.history_demo --force
-```
+7. **The web page.** It starts the history service on this history and the web app, then opens
+   http://127.0.0.1:3000/app. There you can:
+   - step through the 36 photos with the detector's boxes;
+   - see the 22 changes, each with its interval, on the **Changes** tab;
+   - compare two photos.
 
-It runs the pipeline on `sessions/`, the same steps the web page runs for an uploaded video:
+   Press **Ctrl+C** to stop the page and the service.
 
-1. The detector runs on all 36 photos.
-2. The detections are saved in a new SQLite history, `history/history.sqlite`.
-3. The counting tracker records what was put down and taken away.
-4. A second tracker run records what moved.
+Steps 1 to 6 took about 10 seconds on an RTX 5070 laptop GPU. A CPU takes a few seconds a
+photo. The web app's first start can take a minute while it compiles.
 
-It then prints the history it recorded. `--force` replaces the history already in `history/`.
+To skip the web page, run with `--no-web`; with `--no-browser`, the page starts but no browser
+tab opens.
 
-The photos are snapshots, so each change is reported as the interval between the last photo
-before it and the first photo after it. The output starts:
-
-```
-Session video-2026-12-09-160330-r2: 36 photos on December 9, 4:03:31 pm to 4:05:02 pm (UTC-05:00)
-  at the first photo: cup 2, fork 1, glass 1, knife 1, plate 1, spoon 1
-  between 4:03:31 pm and 4:03:34 pm: spoon taken away (1 -> 0)
-  between 4:03:36 pm and 4:03:39 pm: fork taken away (1 -> 0)
-  ...
-  at the last photo: cup 2, fork 1, glass 1, knife 1, plate 1, spoon 1
-  22 changes; 0 moves on the counter
-```
-
-It took about 10 seconds on an RTX 5070 laptop GPU. A CPU takes a few seconds a photo.
-
-## 3. The web page
-
-Start the history service on the demo history in one terminal, and the web app in another:
+The web page uses ports 8000 and 3000. If the app already runs there, stop it first: Next.js
+runs only one dev server per project. To open the recorded history by hand instead, start the
+service and the web app in two terminals:
 
 ```sh
 uv run --env-file demo/history/service.env uvicorn --factory objhist_service.main:create_app --port 8000
 pnpm --filter @objhist/web dev
 ```
 
-Then open http://127.0.0.1:3000/app. You can:
-
-- step through the 36 photos with the detector's boxes;
-- see the 22 changes, each with its interval, on the **Changes** tab;
-- compare two photos.
-
-The **Ask** tab answers questions such as "when was the plate taken away?" from the history.
-It needs Claude credentials (`ANTHROPIC_API_KEY` in a `.env` file at the repository root).
-Without them, the page says the assistant is not configured and everything else still works.
+**The Ask tab** answers questions such as "when was the plate taken away?" from the history. It
+needs Claude credentials (`ANTHROPIC_API_KEY` in a `.env` file at the repository root). Without
+them, the page says the assistant is not configured and everything else still works.
 
 ## What this shows and what it does not
 

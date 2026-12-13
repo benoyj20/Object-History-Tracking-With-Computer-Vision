@@ -124,12 +124,12 @@ uv run python -m objhist_detection.detect --no-tiled --device mps \
 
 ### Demo
 
-[demo/README.md](demo/README.md) runs the trained detector on a few photos and the whole system
-on a real session (detect, count, record, then the web page):
+One command runs the whole system on the files in `demo/`: the trained detector on a few photos,
+a real session recorded as a history, and the web page on that history
+([demo/README.md](demo/README.md)):
 
 ```sh
-uv run python -m objhist_detection.demo            # or: make demo
-uv run python -m objhist_service.history_demo      # or: make demo-system
+uv run python -m objhist_service.full_demo      # or: make demo
 ```
 
 The demo's photos, session and model copy are real captures and weights, so they are handed
