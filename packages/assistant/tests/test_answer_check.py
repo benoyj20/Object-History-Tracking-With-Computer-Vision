@@ -224,6 +224,29 @@ def test_an_hour_only_start_takes_the_end_suffix() -> None:
     assert only(check_answer("between 9 and 10 am", lookups)).status == "supported"
 
 
+def test_the_photos_a_class_was_nearest_in_are_an_interval() -> None:
+    neighbours = ToolCall(
+        "class_neighbours",
+        {"class_name": "knife", "session_id": "s", "start": None, "end": None},
+        False,
+        {
+            "class_name": "knife",
+            "nearest_neighbours": [
+                {
+                    "class_name": "glass",
+                    "nearest_in_photos": 10,
+                    "first_photo": {"session_id": "s", "photo_at": at("09:00:00")},
+                    "last_photo": {"session_id": "s", "photo_at": at("09:30:00")},
+                }
+            ],
+        },
+    )
+
+    claim = only(check_answer("between 9:00 and 9:30 am", [neighbours]))
+    assert (claim.status, claim.field) == ("supported", "result.nearest_neighbours[0]")
+    assert only(check_answer("at 9:30 am", [neighbours])).status == "supported"
+
+
 def test_session_spans_and_photo_pairs_are_intervals() -> None:
     sessions = ToolCall(
         "list_sessions",

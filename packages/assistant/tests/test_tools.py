@@ -30,6 +30,7 @@ def test_tools_are_the_read_only_queries() -> None:
         "class_moves",
         "latest_snapshot",
         "photo_detections",
+        "class_neighbours",
     ]
 
 
@@ -303,6 +304,7 @@ def test_photo_detections_refuse_invalid_arguments(
         ("latest_snapshot", {}),
         ("photo_detections", {"at": None}),
         ("class_moves", NO_FILTERS),
+        ("class_neighbours", {**NO_FILTERS, "class_name": "cup"}),
     ],
 )
 def test_every_result_is_json(reader: HistoryReader, name: str, arguments: object) -> None:
@@ -412,3 +414,101 @@ def test_move_arguments_are_validated(reader: HistoryReader) -> None:
     )
 
     assert result.is_error
+
+
+# Nearest boxes over many photos ---------------------------------------------------------------
+
+
+def neighbours(reader: HistoryReader, class_name: str, **filters: object) -> dict[str, object]:
+    result = run_tool(
+        reader, "class_neighbours", {**NO_FILTERS, **filters, "class_name": class_name}
+    )
+    assert not result.is_error
+    return result.content
+
+
+def test_neighbours_count_the_photos_each_class_was_nearest(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    # Boxes 40 px wide, 20 px apart: the knife (third slot, from p5) is nearest the fork.
+    content = neighbours(reader, "knife", session_id=scenario.morning)
+
+    assert (content["photos_checked"], content["photos_with_class"]) == (7, 2)
+    assert content["nearest_neighbours"] == [
+        {
+            "class_name": "fork",
+            "nearest_in_photos": 2,
+            "photos_together": 2,
+            "first_photo": {
+                "session_id": scenario.morning,
+                "photo_at": scenario.morning_photo(5).isoformat(),
+                "photo_at_text": "10:45 am on October 18",
+            },
+            "last_photo": {
+                "session_id": scenario.morning,
+                "photo_at": scenario.morning_photo(6).isoformat(),
+                "photo_at_text": "11:00 am on October 18",
+            },
+            "positions": [{"position": "right of fork", "photos": 2}],
+        }
+    ]
+    assert content["first_photo_at_text"] == "9:30 am on October 18"
+    assert content["last_photo_at_text"] == "11:00 am on October 18"
+    assert "does not show the objects were close" in str(content["note"])
+    assert "empty_reason" not in content
+
+
+def test_neighbours_rank_classes_and_count_ties_and_the_same_class(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    # "cup cup fork" (p0-p2): the second cup is as near the first cup as the fork.
+    ranked = neighbours(reader, "cup", session_id=scenario.morning)["nearest_neighbours"]
+
+    assert [(n["class_name"], n["nearest_in_photos"], n["photos_together"]) for n in ranked] == [
+        ("fork", 7, 7),
+        ("cup", 3, 3),
+    ]
+    # Box numbers are left out: "cup 1" and "cup 2" are only this photo's numbering.
+    assert ranked[1]["positions"] == [
+        {"position": "left of cup", "photos": 3},
+        {"position": "right of cup", "photos": 3},
+    ]
+
+
+def test_neighbours_read_only_the_photos_in_range(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    content = neighbours(reader, "knife", start=scenario.morning_photo(6).isoformat())
+
+    # The last morning photo and both afternoon photos; only the first shows a knife.
+    assert (content["photos_checked"], content["photos_with_class"]) == (3, 1)
+    assert content["nearest_neighbours"][0]["nearest_in_photos"] == 1
+
+
+@pytest.mark.parametrize(
+    ("class_name", "filters", "reason"),
+    [
+        ("teapot", {}, "no class named 'teapot' was ever counted"),
+        ("plate", {"session_id": "2026-10-18-0930"}, "the detector found no plate in these photos"),
+        ("plate", {"session_id": "2026-10-18-1330"}, "no other box was in a photo with the plate"),
+        ("cup", {"session_id": "no-such-session"}, "no photos were taken in that session or range"),
+    ],
+)
+def test_neighbours_say_why_none_were_found(
+    reader: HistoryReader, class_name: str, filters: dict[str, object], reason: str
+) -> None:
+    content = neighbours(reader, class_name, **filters)
+
+    assert content["nearest_neighbours"] == []
+    assert content["empty_reason"] == reason
+
+
+def test_neighbour_arguments_are_validated(reader: HistoryReader) -> None:
+    backwards = {
+        **NO_FILTERS,
+        "class_name": "cup",
+        "start": "2026-10-18T12:00:00-04:00",
+        "end": "2026-10-18T11:00:00-04:00",
+    }
+    assert run_tool(reader, "class_neighbours", backwards).is_error
+    assert run_tool(reader, "class_neighbours", NO_FILTERS).is_error

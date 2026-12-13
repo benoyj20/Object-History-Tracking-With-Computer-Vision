@@ -6,8 +6,9 @@ about in `ToolCall.arguments`):
 
 - an interval, "between 9:12 and 9:18 am" (also "from 9:00 to 9:24 am" and "9:12-9:18 am"),
   must have both endpoints of one returned interval: a change's `happened_after` and
-  `happened_by`, a session's first and last photo, a photo and the next photo, or the
-  `start` and `end` the model asked about;
+  `happened_by`, a session's first and last photo, a photo and the next photo, the first and
+  last photo a class's box was nearest another's, or the `start` and `end` the model asked
+  about;
 - a single time, "6:55 pm", must be a returned time: a photo time, an interval endpoint, or a
   time the model asked about (`requested_at`, an `at` argument);
 - a count, "2 cups", must be a returned number for that class: a count, a change's count
@@ -240,6 +241,10 @@ def _node_intervals(node: dict[object, object], index: int, path: str) -> Iterat
         pair = _pair(node, first, second)
         if pair is not None:
             yield _Interval(*pair, index, path)
+    # The first and last photo in which a class's box was nearest (class_neighbours).
+    first, last = _photo_time(node.get("first_photo")), _photo_time(node.get("last_photo"))
+    if first is not None and last is not None:
+        yield _Interval(first, last, index, path)
     # A lookup's photo and the next photo bound the time it was asked about.
     next_photo = _moment(node.get("next_photo_at"))
     for key in ("as_of_photo", "photo"):

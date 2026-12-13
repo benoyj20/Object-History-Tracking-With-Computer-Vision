@@ -534,3 +534,78 @@ test("a cited next photo with no change of a named class is just the next photo"
     ],
   );
 });
+
+// "What was the knife close to?" over a whole session.
+const knifeNeighbours: Evidence = {
+  tool: "class_neighbours",
+  arguments: { class_name: "knife", session_id: VIDEO, start: null, end: null },
+  result: {
+    class_name: "knife",
+    session_id: VIDEO,
+    photos_checked: 36,
+    photos_with_class: 28,
+    truncated: false,
+    nearest_neighbours: [
+      {
+        class_name: "glass",
+        nearest_in_photos: 10,
+        photos_together: 20,
+        first_photo: { session_id: VIDEO, photo_at: at("03:31") },
+        last_photo: { session_id: VIDEO, photo_at: at("03:49") },
+        positions: [{ position: "below glass in the photo", photos: 10 }],
+      },
+      {
+        class_name: "plate",
+        nearest_in_photos: 5,
+        photos_together: 26,
+        first_photo: { session_id: VIDEO, photo_at: at("04:25") },
+        last_photo: { session_id: VIDEO, photo_at: at("05:02") },
+        positions: [{ position: "right of plate", photos: 5 }],
+      },
+    ],
+  },
+  is_error: false,
+};
+
+test("a neighbours lookup says how often each class's box was nearest", () => {
+  const view = describeEvidence(knifeNeighbours);
+  assert.equal(view.title, "Nearest boxes to the knife (36 photos)");
+  assert.equal(
+    view.detail,
+    "Of 28 photos with the knife, nearest: glass in 10 and plate in 5.",
+  );
+  assert.equal(view.jump, null);
+});
+
+test("the photos a neighbours answer names are shown, and only those", () => {
+  const check: AnswerCheck = {
+    status: "verified",
+    claims: [
+      claim(
+        "interval",
+        "between 4:03:31 and 4:03:49 pm",
+        0,
+        "result.nearest_neighbours[0]",
+      ),
+      claim(
+        "time",
+        "4:05:02 pm",
+        0,
+        "result.nearest_neighbours[1].last_photo.photo_at",
+      ),
+    ],
+  };
+  const { photos } = evidencePhotos(
+    [knifeNeighbours],
+    10,
+    citedEvidence([knifeNeighbours], check),
+  );
+  assert.deepEqual(
+    photos.map((photo) => [photo.at, photo.title, photo.className]),
+    [
+      [at("03:31"), "glass's box nearest the knife's", "knife"],
+      [at("03:49"), "glass's box nearest the knife's", "knife"],
+      [at("05:02"), "plate's box nearest the knife's", "knife"],
+    ],
+  );
+});

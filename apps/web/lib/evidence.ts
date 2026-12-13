@@ -37,6 +37,25 @@ const photoResult = z.object({
   photo: toolPhoto.nullable(),
   objects: z.array(z.unknown()),
 });
+// The assistant's class_neighbours result: per other class, the photos in
+// which its box was nearest the asked-about class's box.
+const neighbourPhoto = z.object({
+  session_id: z.string(),
+  photo_at: isoWithOffset,
+});
+const neighboursResult = z.object({
+  class_name: z.string(),
+  photos_checked: z.number(),
+  photos_with_class: z.number(),
+  nearest_neighbours: z.array(
+    z.object({
+      class_name: z.string(),
+      nearest_in_photos: z.number(),
+      first_photo: neighbourPhoto,
+      last_photo: neighbourPhoto,
+    }),
+  ),
+});
 const latestResult = z.object({
   session_id: z.string(),
   photo_at: isoWithOffset,
@@ -175,6 +194,25 @@ export function describeEvidence(item: Evidence): EvidenceView {
           ? `${plural(result.data.objects.length, "box", "boxes")} in the photo at ${formatMoment(result.data.photo.photo_at, true)}`
           : "No photo at or before that time.",
         jump: jumpTo(result.data.photo),
+        isError: false,
+      };
+    }
+    case "class_neighbours": {
+      const result = neighboursResult.safeParse(item.result);
+      if (!result.success) break;
+      const { class_name: subject, photos_with_class: seen } = result.data;
+      const ranked = result.data.nearest_neighbours
+        .slice(0, 3)
+        .map((n) => `${n.class_name} in ${n.nearest_in_photos}`);
+      return {
+        title: `Nearest boxes to the ${subject} (${plural(result.data.photos_checked, "photo")})`,
+        detail:
+          seen === 0
+            ? `No ${subject} in these photos.`
+            : ranked.length === 0
+              ? `No other box with the ${subject} in ${plural(seen, "photo")}.`
+              : `Of ${plural(seen, "photo")} with the ${subject}, nearest: ${joinAnd(ranked)}.`,
+        jump: null,
         isError: false,
       };
     }
@@ -463,7 +501,8 @@ function walkPath(root: unknown, path: string): unknown[] | null {
 }
 
 /** Both photos of an interval the check matched: a change's or a session's,
- * or a lookup's photo and the next one. */
+ * a lookup's photo and the next one, or the first and last photo in which a
+ * class's box was nearest. */
 function intervalEnds(node: Record<string, unknown>): number[] {
   const nested = (key: string) =>
     isRecord(node[key])
@@ -477,6 +516,8 @@ function intervalEnds(node: Record<string, unknown>): number[] {
     nested("as_of_photo"),
     nested("photo"),
     node.next_photo_at,
+    nested("first_photo"),
+    nested("last_photo"),
   ]
     .map(instantOf)
     .filter((time): time is number => time !== null);
@@ -517,6 +558,7 @@ function lookupPhotos(
   const photos = [
     ...allLookupPhotos(evidence),
     ...linkedChangePhotos(evidence, cited.classes),
+    ...neighbourPhotos(evidence),
   ].filter(isCited);
   const shown = new Set(photos.map((photo) => Date.parse(photo.at)));
   for (const photo of nextPhotos(evidence).filter(isCited)) {
@@ -562,6 +604,30 @@ function linkedChangePhotos(
         ? [{ ...jump, title: `${change.data.class_name} ${verb}` }]
         : [];
     });
+  });
+}
+
+/** The first and last photo in which each class's box was nearest, from a
+ * neighbours lookup ("plate's box nearest the knife's"). */
+function neighbourPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
+  return evidence.flatMap((item) => {
+    const parsed = neighboursResult.safeParse(item.result);
+    if (item.is_error || item.tool !== "class_neighbours" || !parsed.success)
+      return [];
+    const subject = parsed.data.class_name;
+    return parsed.data.nearest_neighbours.flatMap((n) =>
+      [n.first_photo, n.last_photo].flatMap((photo) => {
+        const jump = jumpTo(photo, subject);
+        return jump
+          ? [
+              {
+                ...jump,
+                title: `${n.class_name}'s box nearest the ${subject}'s`,
+              },
+            ]
+          : [];
+      }),
+    );
   });
 }
 

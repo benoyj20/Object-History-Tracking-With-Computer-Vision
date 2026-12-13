@@ -351,6 +351,25 @@ class HistoryReader:
         empty for an unknown session."""
         return tuple(photo for photo in self._photos if photo.session_id == session_id)
 
+    def photos_in(
+        self,
+        session_id: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> tuple[Photo, ...]:
+        """Every processed photo of the covered sessions, by time, optionally of one session
+        and taken from `start` to `end` (both timezone-aware, both optional, inclusive)."""
+        for bound in (start, end):
+            if bound is not None:
+                _require_aware(bound)
+        return tuple(
+            photo
+            for photo in self._photos
+            if (session_id is None or photo.session_id == session_id)
+            and (start is None or photo.captured_at >= start)
+            and (end is None or photo.captured_at <= end)
+        )
+
     def photo(self, frame_id: str) -> Photo | None:
         """One processed photo of a covered session, or None."""
         return self._photos_by_id.get(frame_id)

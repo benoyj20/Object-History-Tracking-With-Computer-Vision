@@ -10,9 +10,10 @@ results say so explicitly, so "nothing happened" is never confused with "no data
 """
 
 import json
+import re
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -27,6 +28,21 @@ from objhist_assistant.spatial import place_objects
 
 MAX_EVENTS_RETURNED = 100
 """Upper bound on events in one result, so a broad question cannot flood the model's context."""
+
+MAX_NEIGHBOUR_PHOTOS = 1_000
+"""Photos one class_neighbours lookup reads, one query each; the whole history holds about
+500, and the result is a short summary however many are read."""
+
+NEIGHBOURS_NOTE = (
+    "For each other class, nearest_in_photos counts the photos in which one of its boxes was "
+    "the nearest box (smallest gap between box edges; equal gaps all count) to a box of the "
+    "class asked about, and photos_together counts the photos showing both. Nearest is among "
+    "the boxes in that photo only: it does not show the objects were close, since a box holds "
+    "empty margin and the photo does not show distances on the counter. positions say where "
+    "the class asked about lay against that neighbour, in photo_detections' words with box "
+    "numbers left out, and in how many photos. Photos in which the detector missed the class "
+    "are not counted."
+)
 
 COUNTING_NOTE = (
     "Counts are per class: the history does not tell apart items of one class (which cup), "
@@ -77,6 +93,19 @@ class CountsAtInput(_ToolInput):
 
 class ClassEventsInput(_ToolInput):
     class_name: Annotated[str, Field(min_length=1, max_length=64)] | None
+    session_id: Annotated[str, Field(min_length=1, max_length=128)] | None
+    start: AwareDatetime | None
+    end: AwareDatetime | None
+
+    @model_validator(mode="after")
+    def _start_before_end(self) -> Self:
+        if self.start is not None and self.end is not None and self.start > self.end:
+            raise ValueError("start must not be after end")
+        return self
+
+
+class NeighboursInput(_ToolInput):
+    class_name: Annotated[str, Field(min_length=1, max_length=64)]
     session_id: Annotated[str, Field(min_length=1, max_length=128)] | None
     start: AwareDatetime | None
     end: AwareDatetime | None
@@ -338,6 +367,91 @@ def _photo_detections(reader: HistoryReader, arguments: str) -> dict[str, object
     return result
 
 
+@dataclass
+class _Neighbour:
+    """One class found nearest to the asked-about class, over the photos read."""
+
+    class_name: str
+    photos: list[Photo] = field(default_factory=list)
+    positions: Counter[str] = field(default_factory=Counter)
+
+
+def _class_neighbours(reader: HistoryReader, arguments: str) -> dict[str, object]:
+    tool_input = NeighboursInput.model_validate_json(arguments)
+    class_name = tool_input.class_name.lower()
+    photos = reader.photos_in(tool_input.session_id, tool_input.start, tool_input.end)
+    truncated = len(photos) > MAX_NEIGHBOUR_PHOTOS
+    photos = photos[:MAX_NEIGHBOUR_PHOTOS]
+    found: dict[str, _Neighbour] = {}
+    together: Counter[str] = Counter()
+    with_class = 0
+    for photo in photos:
+        detections = reader.photo_detections_of(photo.frame_id)
+        if detections is None or not detections.boxes:
+            continue
+        placed = place_objects(
+            list(detections.boxes), detections.image_width_px, detections.image_height_px
+        )
+        subjects = [o for o in placed if o.class_name == class_name]
+        if not subjects:
+            continue
+        with_class += 1
+        classes = {o.label: o.class_name for o in placed}
+        others = [o.class_name for o in placed if o.class_name != class_name]
+        together.update(set(others) | ({class_name} if len(subjects) > 1 else set()))
+        positions: dict[str, set[str]] = {}
+        for subject in subjects:
+            for neighbour in subject.nearest:
+                other = classes[neighbour.label]
+                words = re.sub(rf"\b{re.escape(neighbour.label)}\b", other, neighbour.position)
+                positions.setdefault(other, set()).add(words)
+        for other, words_seen in positions.items():
+            entry = found.setdefault(other, _Neighbour(other))
+            entry.photos.append(photo)
+            entry.positions.update(words_seen)
+    ranked = sorted(found.values(), key=lambda n: (-len(n.photos), n.class_name))
+    result: dict[str, object] = {
+        "class_name": class_name,
+        "session_id": tool_input.session_id,
+        "photos_checked": len(photos),
+        "photos_with_class": with_class,
+        "truncated": truncated,
+        "nearest_neighbours": [
+            {
+                "class_name": n.class_name,
+                "nearest_in_photos": len(n.photos),
+                "photos_together": together[n.class_name],
+                "first_photo": {
+                    "session_id": n.photos[0].session_id,
+                    **_times("photo_at", n.photos[0]),
+                },
+                "last_photo": {
+                    "session_id": n.photos[-1].session_id,
+                    **_times("photo_at", n.photos[-1]),
+                },
+                "positions": [
+                    {"position": words, "photos": count}
+                    for words, count in sorted(n.positions.items(), key=lambda p: (-p[1], p[0]))
+                ],
+            }
+            for n in ranked
+        ],
+        "note": NEIGHBOURS_NOTE,
+    }
+    if photos:
+        result.update(_times("first_photo_at", photos[0]))
+        result.update(_times("last_photo_at", photos[-1]))
+    if not photos:
+        result["empty_reason"] = "no photos were taken in that session or range"
+    elif class_name not in reader.class_names():
+        result["empty_reason"] = f"no class named {class_name!r} was ever counted"
+    elif with_class == 0:
+        result["empty_reason"] = f"the detector found no {class_name} in these photos"
+    elif not ranked:
+        result["empty_reason"] = f"no other box was in a photo with the {class_name}"
+    return result
+
+
 @dataclass(frozen=True)
 class _ToolSpec:
     definition: dict[str, object]
@@ -479,6 +593,31 @@ _TOOLS: dict[str, _ToolSpec] = {
             "strict": True,
         },
         _photo_detections,
+    ),
+    "class_neighbours": _ToolSpec(
+        {
+            "name": "class_neighbours",
+            "description": (
+                "Across every photo of a session or time range, which other classes' boxes "
+                "were nearest to the boxes of one class: for each, in how many photos it was "
+                "the nearest, in how many both were seen, the first and last of those photos, "
+                "and where the class lay against it ('right of plate') in how many photos. Use "
+                "it for what something was near, close to, beside or next to over time, rather "
+                "than reading one photo. session_id, start and end are optional (null = the "
+                "whole history); start/end keep photos taken in that range. Nearest is among "
+                "the boxes of a photo, not a distance on the counter."
+            ),
+            "input_schema": _object_schema(
+                {
+                    "class_name": {"type": "string", "description": "the class, e.g. 'knife'"},
+                    "session_id": _nullable({"type": "string"}, "session to read; null for all"),
+                    "start": _nullable(_DATE_TIME, "ISO 8601 time with a UTC offset, or null"),
+                    "end": _nullable(_DATE_TIME, "ISO 8601 time with a UTC offset, or null"),
+                }
+            ),
+            "strict": True,
+        },
+        _class_neighbours,
     ),
 }
 

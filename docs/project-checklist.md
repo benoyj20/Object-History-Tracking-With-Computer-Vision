@@ -180,7 +180,7 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   large as the window allows. Each
   move, and each pair of taken away then put down, has a Compare button that opens its two photos
   large with the path in words.
-  The assistant reads moves through Justin's read-only `class_moves` tool (prompt v11): per
+  The assistant reads moves through Justin's read-only `class_moves` tool (prompt v12): per
   class, with each move's regions, interval and camera (`fixed` or `lined_up`), from the same
   moves run per session as the Moves tab, and "not recorded" only for sessions without one; its
   answers link to the photos the moves arrived in. Before an answer is shown, the agent checks its
@@ -260,6 +260,10 @@ the edge cases above.
 ## Milestone 4: generative AI assistant (joint)
 
 - [ ] Allowlisted, read-only history query tools with strict input schemas over SQLite.
+  `class_neighbours` (2026-12-13, prompt v12) answers what an object was near over many photos:
+  per other class, in how many photos its box was the nearest, with the position words; the
+  prompt bans close, near, next to and similar words for boxes. Tested on synthetic histories and
+  run over the real Dec 9 session; no live answers evaluated.
 - [ ] Claude tool-use loop with `claude-opus-5-5`; refusal and API errors shown clearly.
 - [ ] Answers cite history records and say "unknown" when evidence is missing.
 - [x] FastAPI history service exposing the assistant and read-only history endpoints
