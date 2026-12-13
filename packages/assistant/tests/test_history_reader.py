@@ -352,3 +352,82 @@ def test_a_session_reader_leaves_the_full_reader_unchanged(
 def test_a_session_reader_for_an_unknown_session_is_refused(reader: HistoryReader) -> None:
     with pytest.raises(KeyError, match="no-such-session"):
         reader.for_session("no-such-session")
+
+
+def moves_reader(scenario: "Scenario", connection: sqlite3.Connection) -> HistoryReader:
+    return scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
+
+
+def test_counts_only_data_records_no_moves(reader: HistoryReader) -> None:
+    page = reader.moves()
+
+    assert not reader.records_moves
+    assert (page.recorded, page.moves, page.unaligned) == (False, (), ())
+
+
+def test_moves_are_read_with_their_interval_and_regions(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = moves_reader(scenario, connection)
+        page = reader.moves()
+
+    assert reader.records_moves and page.recorded
+    (move,) = page.moves
+    assert (move.session_id, move.class_name) == (scenario.moving, "fork")
+    assert move.happened_after.captured_at == scenario.moving_photo(0)
+    assert move.happened_by.captured_at == scenario.moving_photo(1)
+    assert (move.from_region, move.to_region) == ("top left", "top left")
+    assert move.distance == pytest.approx(0.18)
+    assert page.moved_counts == {"fork": 1}
+    assert not page.truncated
+
+
+def test_photo_pairs_not_lined_up_are_reported(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        page = moves_reader(scenario, connection).moves(start=scenario.moving_photo(2))
+
+    assert page.moves == ()
+    (pair,) = page.unaligned
+    assert pair.after.captured_at == scenario.moving_photo(2)
+    assert pair.until.captured_at == scenario.moving_photo(3)
+
+
+def test_moves_filtered_by_class_session_and_time(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = moves_reader(scenario, connection)
+
+        assert reader.moves(class_name="cup").moves == ()
+        assert reader.moves(class_name="cup").moved_counts == {}
+        assert reader.moves(session_id=scenario.morning).moves == ()
+        assert reader.moves(session_id=scenario.morning).unaligned == ()
+        assert reader.moves(end=scenario.moving_photo(0)).moves != ()
+        assert reader.moves(start=scenario.moving_photo(1)).moves != ()
+        assert reader.moves(start=scenario.moving_photo(2)).moves == ()
+
+
+def test_move_limit_counts_every_match(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        page = moves_reader(scenario, connection).moves(limit=0)
+
+    assert (page.moves, page.truncated, page.moved_counts) == ((), True, {"fork": 1})
+
+
+def test_a_session_reader_keeps_that_sessions_moves(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        page = moves_reader(scenario, connection).for_session(scenario.moving).moves()
+
+    assert [m.class_name for m in page.moves] == ["fork"]
+    assert len(page.unaligned) == 1
+
+
+def test_moves_data_leaves_counting_sessions_without_a_run(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = moves_reader(scenario, connection)
+
+    assert [s.session_id for s in reader.sessions()] == [scenario.moving]
+    assert set(reader.resolved.sessions_without_run) == {scenario.morning, scenario.afternoon}

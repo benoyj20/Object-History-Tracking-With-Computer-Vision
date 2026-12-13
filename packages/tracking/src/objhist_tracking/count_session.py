@@ -110,7 +110,7 @@ def run_counter(
         final_counts=result.final_counts,
         tracker_version=settings.tracker_version,
         move_count=len(result.moves),
-        unaligned_gaps=result.unaligned_gaps,
+        unaligned_gaps=len(result.unaligned_gaps),
     )
 
 
@@ -164,6 +164,11 @@ def _save_run(
                 )
                 for move in result.moves
             ],
+        )
+        connection.executemany(
+            "INSERT INTO class_move_gaps (tracker_run_id, frame_before_id, frame_after_id) "
+            "VALUES (?, ?, ?)",
+            [(tracker_run_id, before, after) for before, after in result.unaligned_gaps],
         )
     return tracker_run_id
 

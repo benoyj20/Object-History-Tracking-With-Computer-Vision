@@ -60,9 +60,9 @@ def frame(index: int) -> str:
     return f"{SESSION_ID}/f{index}.jpg"
 
 
-def counter_photo() -> Image.Image:
+def counter_photo(seed: int = 3) -> Image.Image:
     """A 1000 x 1000 px random texture standing in for the counter, for lining photos up."""
-    blocks = np.random.default_rng(3).integers(0, 256, size=(100, 100), dtype=np.uint8)
+    blocks = np.random.default_rng(seed).integers(0, 256, size=(100, 100), dtype=np.uint8)
     image = cv2.resize(blocks, (1000, 1000), interpolation=cv2.INTER_NEAREST)
     return Image.fromarray(cv2.GaussianBlur(image, (5, 5), 1.0)).convert("RGB")
 
@@ -294,6 +294,22 @@ def test_run_stores_moves(history: sqlite3.Connection) -> None:
         (summary.tracker_run_id,),
     ).fetchall()
     assert rows == [("fork", frame(0), frame(1), 480.0, 780.0, pytest.approx(0.3))]
+
+
+def test_run_stores_the_photo_pairs_it_could_not_line_up(history: sqlite3.Connection) -> None:
+    import_session(history, session(FORK_MOVED))
+
+    def camera_lost_after_f0(frame_id: str) -> Image.Image:
+        return counter_photo(3 if frame_id == frame(0) else 4)
+
+    summary = run_counter(history, SESSION_ID, load_photo=camera_lost_after_f0)
+
+    assert (summary.move_count, summary.unaligned_gaps) == (0, 1)
+    gaps = history.execute(
+        "SELECT frame_before_id, frame_after_id FROM class_move_gaps WHERE tracker_run_id = ?",
+        (summary.tracker_run_id,),
+    ).fetchall()
+    assert gaps == [(frame(0), frame(1))]
 
 
 def test_counting_without_moves_is_version_1(history: sqlite3.Connection) -> None:

@@ -46,9 +46,17 @@ fits a shift, rotation and zoom to the detected boxes. On these sessions that fa
   unchanged. When the count changes, moves wait for the counting rule's confirmation, and the
   comparison is with the first photo of the confirming run. The interval runs from the last
   photo with a box at the old spot to the first with one at the new spot.
-- **Storage:** migration `0005_class_move_events` adds `class_move_events`, one row per move
-  with both detections and the distance. Every threshold above is stored in the run's
-  `settings_json`.
+- **Storage:** migration `0005_class_move_events` adds two tables. `class_move_events` holds
+  one row per move, with both detections and the distance. `class_move_gaps` holds each pair
+  of consecutive photos that could not be lined up, so readers can tell "unknown" from "no
+  move". Every threshold above is stored in the run's `settings_json`.
+- **Assistant:** with a `class-count-v2` preset, the history reader loads moves and the pairs
+  that could not be lined up. A read-only tool, `class_moves`, returns moves with their
+  interval, regions and distance, plus the photo pairs where moves are unknown. With a
+  `class-count-v1` preset it reports that moves are not recorded. The prompt
+  (`assistant-prompt-v5`) sends movement questions to that tool instead of comparing photos,
+  and forbids reporting "nothing moved" across an unknown pair. The answer check reads move
+  intervals, unknown pairs and per-class move counts.
 - **Dependency:** `packages/tracking` now declares `opencv-python`, the same package and
   version the detector already installs.
 
@@ -72,5 +80,5 @@ fits a shift, rotation and zoom to the detected boxes. On these sessions that fa
     not yet checked.
 - Applying migration `0005` to a history means code without it refuses to write that history.
   Main's code, which writes video uploads, is affected until this merges.
-- The assistant, history service and web app do not read moves yet. That is separate work,
-  shared with Benoy.
+- The history service and web app do not show moves yet. The web app lists a `class_moves`
+  lookup without a summary of its result. That is separate work, shared with Benoy.

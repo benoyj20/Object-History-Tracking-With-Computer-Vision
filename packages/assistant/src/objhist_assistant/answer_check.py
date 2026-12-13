@@ -124,9 +124,14 @@ class _Count:
     field: str
 
 
-_INTERVAL_KEYS = (("happened_after", "happened_by"), ("first_photo_at", "last_photo_at"))
-"""A change's interval and a session's span, in the tools' results."""
-_COUNT_MAPS = ("counts", "confirmed_counts", "detected_in_this_photo")
+_INTERVAL_KEYS = (
+    ("happened_after", "happened_by"),
+    ("first_photo_at", "last_photo_at"),
+    ("not_lined_up_after", "not_lined_up_by"),
+)
+"""A change's or move's interval, a session's span, and a photo pair where moves are unknown,
+in the tools' results."""
+_COUNT_MAPS = ("counts", "confirmed_counts", "detected_in_this_photo", "moved_counts")
 """Per-class counts in the tools' results; a class left out of one has a count of 0."""
 
 

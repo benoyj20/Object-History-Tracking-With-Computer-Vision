@@ -123,7 +123,7 @@ def test_objects_in_place_do_not_move() -> None:
     result = count_still(scene([("fork", 500, 500)], [("fork", 500, 500)]))
 
     assert result.moves == ()
-    assert result.unaligned_gaps == 0
+    assert result.unaligned_gaps == ()
 
 
 def test_a_move_with_an_unchanged_count_is_recorded_at_once() -> None:
@@ -156,7 +156,7 @@ def test_camera_movement_is_not_a_move() -> None:
     result = count_classes(frames, MOVES, [shift(150, -100)])
 
     assert result.moves == ()
-    assert result.unaligned_gaps == 0
+    assert result.unaligned_gaps == ()
 
 
 def test_a_move_is_measured_after_lining_up_the_camera() -> None:
@@ -287,7 +287,7 @@ def test_photos_that_cannot_be_lined_up_leave_moves_unknown() -> None:
     result = count_classes(frames, MOVES, [None, None])
 
     assert result.moves == ()
-    assert result.unaligned_gaps == 2
+    assert result.unaligned_gaps == (("f0", "f1"), ("f1", "f2"))
 
 
 def test_positions_restart_after_a_gap() -> None:
@@ -298,7 +298,7 @@ def test_positions_restart_after_a_gap() -> None:
     result = count_classes(frames, MOVES, [None, IDENTITY, IDENTITY])
 
     assert moves(result) == [("fork", "f2", "f3")]
-    assert result.unaligned_gaps == 1
+    assert result.unaligned_gaps == (("f0", "f1"),)
 
 
 def test_counting_is_the_same_with_and_without_moves() -> None:

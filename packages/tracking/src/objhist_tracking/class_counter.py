@@ -146,9 +146,9 @@ class CountResult:
     """Each class's confirmed count after the last photo; classes never seen are left out."""
     moves: tuple[MoveEvent, ...] = ()
     """Empty without `MoveSettings`."""
-    unaligned_gaps: int = 0
-    """Consecutive photo pairs that could not be lined up, so moves across them are unknown.
-    Always 0 without `MoveSettings`."""
+    unaligned_gaps: tuple[tuple[str, str], ...] = ()
+    """Consecutive photo pairs (earlier frame ID, later frame ID) that could not be lined up,
+    so moves across them are unknown. Always empty without `MoveSettings`."""
 
 
 @dataclass
@@ -191,14 +191,14 @@ def count_classes(
     states: dict[str, _ClassCount] = {}
     events: list[CountEvent] = []
     moves: list[MoveEvent] = []
-    unaligned_gaps = 0
+    unaligned_gaps: list[tuple[str, str]] = []
     previous_frame_id: str | None = None
     for index, frame in enumerate(frames):
         boxes = placed_boxes(frame, settings.min_confidence)
         if settings.moves is not None and previous_frame_id is not None:
             transform = camera_moves[index - 1]
             if transform is None:
-                unaligned_gaps += 1
+                unaligned_gaps.append((previous_frame_id, frame.frame_id))
             for state in states.values():
                 _carry(state, transform)
         for class_name in sorted(boxes.keys() | states.keys()):
@@ -223,7 +223,7 @@ def count_classes(
         tuple(events),
         {name: state.confirmed for name, state in sorted(states.items()) if state.confirmed},
         tuple(moves),
-        unaligned_gaps,
+        tuple(unaligned_gaps),
     )
 
 
