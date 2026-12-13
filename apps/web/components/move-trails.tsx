@@ -20,11 +20,10 @@ import { cn } from "@/lib/utils";
  * dashed ghost of the box at its old spot, an arrow along the counter from
  * where it stood to where it stands now, and a tag on its new box.
  *
- * The old spot is in the photo before, and the camera may have moved between
- * the two, so the service lines the photos up from the counter's own texture
- * (`GET /move-trails`) and only then is the ghost drawn. When they could not
- * be lined up, or the trails could not be loaded, the new box is still
- * tagged and the caption says which. Decorative (aria-hidden): `moveCaption` (lib/moves.ts) says it in words.
+ * The old spot is in the photo before; moves assume a fixed camera, so the
+ * service gives it where its box stood (`GET /move-trails`) and the ghost is
+ * drawn there. When the two photos differ in size, or the trails could not be
+ * loaded, the new box is still tagged and the caption says which. Decorative (aria-hidden): `moveCaption` (lib/moves.ts) says it in words.
  */
 
 type Loaded =

@@ -10,6 +10,7 @@ Two sessions on 2026-10-18 in a -04:00 time zone, photos 15 minutes apart:
   away between 10:00 (p2) and 10:15 (p3); a knife is put down between 10:30 (p4) and 10:45 (p5).
 - afternoon (p0-p1, 13:30-13:45): one plate.
 
+`add_moving_session` adds a third session counted with moves (`class-count-v2`).
 `Scenario.add_swap_session` adds a third session, counted with moves, on request.
 """
 
@@ -19,9 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import numpy as np
 import pytest
-from PIL import Image, ImageFilter
 
 from objhist_assistant.history_reader import HistoryReader, open_history_readonly
 from objhist_assistant.presets import Preset, resolve_preset
@@ -54,17 +53,12 @@ the 0.08 move threshold."""
 SWAP_SESSION = "2026-10-19-0900"
 
 
-def _still_counter(_frame_id: str) -> Image.Image:
-    """The same textured counter in every photo, so the camera never moves."""
-    noise = np.random.default_rng(0).integers(0, 256, (1000, 1000), dtype=np.uint8)
-    return Image.fromarray(noise).filter(ImageFilter.GaussianBlur(1.5)).convert("RGB")
-
-
 def _session(
     session_id: str, start: datetime, photos: list[str], detector_version: str
 ) -> SessionDetections:
-    """One photo per string of space-separated class names, `PHOTO_INTERVAL` apart. A name
-    ending in '?' is a weak detection (confidence 0.3)."""
+    """One photo per string of space-separated class names, `PHOTO_INTERVAL` apart. Each name
+    takes the next 60 px slot from the left; '_' leaves its slot empty. A name ending in '?' is
+    a weak detection (confidence 0.3)."""
     run = DetectorRun(
         version=detector_version,
         weights_sha256="0" * 64,
@@ -94,11 +88,17 @@ def _session(
                         ),
                     )
                     for slot, name in enumerate(names.split())
+                    if name != "_"
                 ),
             )
             for index, names in enumerate(photos)
         ),
     )
+
+
+# The fork moves from slot 0 to slot 3 (180 px, 0.18 of the photo) between p0 and p1, and back
+# between p2 and p3.
+MOVING_PHOTOS = ["fork plate", "_ plate _ fork", "_ plate _ fork", "fork plate"]
 
 
 @dataclass(frozen=True)
@@ -107,14 +107,32 @@ class Scenario:
     detector: str = "test-detector-000000000000-single1280"
     morning: str = "2026-10-18-0930"
     afternoon: str = "2026-10-18-1330"
+    moving: str = "2026-10-18-1600"
     morning_start: datetime = datetime(2026, 10, 18, 9, 30, tzinfo=EASTERN)
     afternoon_start: datetime = datetime(2026, 10, 18, 13, 30, tzinfo=EASTERN)
+    moving_start: datetime = datetime(2026, 10, 18, 16, 0, tzinfo=EASTERN)
 
     def morning_photo(self, index: int) -> datetime:
         return self.morning_start + index * PHOTO_INTERVAL
 
     def afternoon_photo(self, index: int) -> datetime:
         return self.afternoon_start + index * PHOTO_INTERVAL
+
+    def moving_photo(self, index: int) -> datetime:
+        return self.moving_start + index * PHOTO_INTERVAL
+
+    def add_moving_session(self) -> int:
+        """Import `MOVING_PHOTOS` and count them with moves; returns the run's ID."""
+        connection = open_history_store(self.path)
+        try:
+            import_session(
+                connection,
+                _session(self.moving, self.moving_start, MOVING_PHOTOS, self.detector),
+            )
+            summary = run_counter(connection, self.moving, self.detector, moves=True)
+            return summary.tracker_run_id
+        finally:
+            connection.close()
 
     def preset(self, **changes: object) -> Preset:
         values: dict[str, object] = {
@@ -161,7 +179,7 @@ class Scenario:
         if moves:
             connection = open_history_store(self.path)
             try:
-                run_counter(connection, SWAP_SESSION, None, min_confidence, _still_counter)
+                run_counter(connection, SWAP_SESSION, None, min_confidence, moves=True)
             finally:
                 connection.close()
         return SWAP_SESSION

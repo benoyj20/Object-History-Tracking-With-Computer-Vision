@@ -8,6 +8,7 @@ import { PanelHeading, PanelSubheading } from "@/components/panel-heading";
 import { movesSentence, sessionDigest } from "@/lib/digest";
 import { capitalise, formatInterval } from "@/lib/format";
 import {
+  cameraCaveat,
   movePath,
   moveShare,
   moveFit,
@@ -490,8 +491,8 @@ function RangeMoves({
         </p>
       ) : found.length === 0 ? (
         <p className="text-sm text-graphite">
-          No move was recorded between these photos. Moves across photos that
-          could not be lined up are unknown.
+          No move was recorded between these photos.{" "}
+          {cameraCaveat(moves?.camera ?? null)}
         </p>
       ) : (
         <>

@@ -18,6 +18,8 @@ import {
   plural,
 } from "@/lib/format";
 import {
+  cameraCaveat,
+  noMoveText,
   isShiftWithinPlace,
   movePath,
   moveShare,
@@ -218,10 +220,17 @@ export function MoveLog({
                   An object lifted out of view and put down elsewhere shows in
                   Changes instead, as taken away and put down.
                 </li>
-                <li>
-                  Between photos that could not be lined up (too little counter
-                  in view), moves are unknown, not absent.
-                </li>
+                {moves?.status === "recorded" && moves.camera === "lined_up" ? (
+                  <li>
+                    Between photos that could not be lined up (too little
+                    counter in view), moves are unknown, not absent.
+                  </li>
+                ) : (
+                  <li>
+                    Moves assume the camera did not move between photos: if it
+                    moved, things that stayed put can seem to have moved.
+                  </li>
+                )}
                 <li>
                   The distance threshold is provisional: it has not yet been
                   checked against labelled moves.
@@ -396,11 +405,11 @@ export function MoveLog({
           ) : null}
           {steps.length > 0 ? null : (
             <p className="text-sm text-graphite">
-              No move was recorded between photos that could be lined up
+              {noMoveText(moves?.camera ?? null).slice(0, -1)}
               {threshold
                 ? ` (shifts of ${threshold} of the photo’s long side or more)`
                 : ""}
-              . Moves across photos that could not be lined up are unknown.
+              . {cameraCaveat(moves?.camera ?? null)}
             </p>
           )}
         </>

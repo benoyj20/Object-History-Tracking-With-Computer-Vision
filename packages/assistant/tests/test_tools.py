@@ -1,16 +1,19 @@
 """The allowlisted tools: their schemas, argument validation, and results."""
 
 import json
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 import pytest
 
-from objhist_assistant import tools
-from objhist_assistant.agent import ToolCall
-from objhist_assistant.answer_check import check_answer
 from objhist_assistant.history_reader import HistoryReader, open_history_readonly
-from objhist_assistant.tools import TOOL_DEFINITIONS, run_tool
+from objhist_assistant.tools import (
+    COUNTING_NOTE,
+    COUNTING_NOTE_WITH_MOVES,
+    TOOL_DEFINITIONS,
+    run_tool,
+)
 
 if TYPE_CHECKING:
     # Test modules cannot import conftest at run time (importlib mode); type checkers can.
@@ -24,9 +27,9 @@ def test_tools_are_the_read_only_queries() -> None:
         "list_sessions",
         "counts_at",
         "class_events",
+        "class_moves",
         "latest_snapshot",
         "photo_detections",
-        "class_moves",
     ]
 
 
@@ -309,152 +312,83 @@ def test_every_result_is_json(reader: HistoryReader, name: str, arguments: objec
     json.dumps(result.content)
 
 
-# Moves ----------------------------------------------------------------------------------------
+def test_moves_on_counts_only_data_are_not_recorded(reader: HistoryReader) -> None:
+    result = run_tool(reader, "class_moves", NO_FILTERS)
 
-SWAP = "2026-10-19-0900"
-"""The session `Scenario.add_swap_session` adds: the cup and the fork trade ends of the row
-between 9:15 and 9:30 am."""
-
-
-def _moves(
-    scenario: "Scenario", arguments: dict[str, object], min_confidence: float | None = None
-) -> dict[str, object]:
-    """Add the swap session, its moves recorded at `min_confidence`, and look its moves up."""
-    scenario.add_swap_session(min_confidence)
-    connection = open_history_readonly(scenario.path)
-    try:
-        result = run_tool(scenario.reader(connection), "class_moves", arguments)
-    finally:
-        connection.close()
-    assert not result.is_error, result.content
-    return result.content
+    assert not result.is_error
+    assert result.content["moves_recorded"] is False
+    assert result.content["moves"] == []
+    assert "does not record moves" in str(result.content["empty_reason"])
+    assert run_tool(reader, "class_events", NO_FILTERS).content["note"] == COUNTING_NOTE
 
 
-def _moves_again(scenario: "Scenario", arguments: dict[str, object]) -> dict[str, object]:
-    """Look moves up again without adding the swap session a second time."""
-    connection = open_history_readonly(scenario.path)
-    try:
-        result = run_tool(scenario.reader(connection), "class_moves", arguments)
-    finally:
-        connection.close()
-    assert not result.is_error, result.content
-    return result.content
+def test_moves_are_listed_with_intervals(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
+        content = run_tool(reader, "class_moves", NO_FILTERS).content
+        events_note = run_tool(reader, "class_events", NO_FILTERS).content["note"]
 
-
-def test_class_moves_lists_each_move_with_its_interval_and_regions(scenario: "Scenario") -> None:
-    content = _moves(scenario, NO_FILTERS)
-
+    assert content["moves_recorded"] is True
     assert content["moves"] == [
         {
-            "session_id": SWAP,
-            "class_name": name,
+            "session_id": scenario.moving,
+            "class_name": "fork",
             "from_region": "top left",
             "to_region": "top left",
-            "distance_long_sides": 0.18,
-            "happened_after": "2026-10-19T09:15:00-04:00",
-            "happened_after_text": "9:15 am on October 19",
-            "happened_by": "2026-10-19T09:30:00-04:00",
-            "happened_by_text": "9:30 am on October 19",
-        }
-        for name in ("cup", "fork")
+            "distance": 0.18,
+            "happened_after": scenario.moving_photo(0).isoformat(),
+            "happened_after_text": "4:00 pm on October 18",
+            "happened_by": scenario.moving_photo(1).isoformat(),
+            "happened_by_text": "4:15 pm on October 18",
+        },
+        {
+            "session_id": scenario.moving,
+            "class_name": "fork",
+            "from_region": "top left",
+            "to_region": "top left",
+            "distance": 0.18,
+            "happened_after": scenario.moving_photo(2).isoformat(),
+            "happened_after_text": "4:30 pm on October 18",
+            "happened_by": scenario.moving_photo(3).isoformat(),
+            "happened_by_text": "4:45 pm on October 18",
+        },
     ]
-    assert content["moves_per_class"] == {"cup": 1, "fork": 1}
-    assert content["all_moves_between"] == {
-        "happened_after": "2026-10-19T09:15:00-04:00",
-        "happened_after_text": "9:15 am on October 19",
-        "happened_by": "2026-10-19T09:30:00-04:00",
-        "happened_by_text": "9:30 am on October 19",
-    }
+    assert content["moved_counts"] == {"fork": 2}
     assert content["truncated"] is False
-    assert content["sessions_recorded"] == [{"session_id": SWAP, "min_move_distance": 0.08}]
-    # The other two sessions were counted without moves: unknown, not "nothing moved".
-    assert content["sessions_not_recorded"] == ["2026-10-18-0930", "2026-10-18-1330"]
-    assert "not that nothing moved" in str(content["note"])
-    # Only the distance was measured after lining the photos up; each region is its own photo's.
-    assert "each in its own photo" in str(content["note"])
+    assert "unknown_intervals" not in content
+    assert "assuming the camera stayed fixed" in str(content["note"])
+    assert events_note == COUNTING_NOTE_WITH_MOVES
 
 
-def test_class_moves_filter_by_class_and_time(scenario: "Scenario") -> None:
-    # The move's interval ends at 9:30, so a range starting then still overlaps it.
-    arguments = {**NO_FILTERS, "class_name": "Cup", "start": "2026-10-19T09:30:00-04:00"}
-
-    content = _moves(scenario, arguments)
-
-    moves = content["moves"]
-    assert isinstance(moves, list)
-    assert [move["class_name"] for move in moves] == ["cup"]
-    assert content["moves_per_class"] == {"cup": 1}
-
-
-@pytest.mark.parametrize(
-    ("arguments", "reason"),
-    [
-        ({"class_name": "spatula"}, "no class named 'spatula' was ever counted"),
-        (
-            {"session_id": "2026-10-18-0930"},
-            "moves were not recorded for these sessions, so whether anything moved is unknown",
-        ),
-        (
-            {"start": "2026-10-19T09:31:00-04:00"},
-            (
-                "no recorded move matches these filters; photos that could not be lined up "
-                "are not compared, so this does not show that nothing moved"
-            ),
-        ),
-        ({"session_id": "2026-01-01-0000"}, "no session 2026-01-01-0000 in the history"),
-    ],
-)
-def test_class_moves_say_why_none_are_listed(
-    scenario: "Scenario", arguments: dict[str, object], reason: str
-) -> None:
-    content = _moves(scenario, {**NO_FILTERS, **arguments})
+def test_no_moves_in_a_range_says_so(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
+        content = run_tool(
+            reader,
+            "class_moves",
+            {**NO_FILTERS, "end": scenario.morning_photo(0).isoformat()},
+        ).content
 
     assert content["moves"] == []
-    assert content["all_moves_between"] is None
-    assert content["empty_reason"] == reason
+    assert content["empty_reason"] == "no moves match these filters"
 
 
-def test_class_moves_of_an_uncounted_session_are_unknown(scenario: "Scenario") -> None:
-    """A session in the history that the selected data never counted is not "no such
-    session": whether anything moved there is unknown."""
-    uncounted = "2026-10-20-0900"
-    start = datetime(2026, 10, 20, 9, 0, tzinfo=timezone(timedelta(hours=-4)))
-    scenario.add_session(uncounted, start, ["cup", "cup"], count=False)
+def test_moves_of_an_unknown_class_say_so(scenario: "Scenario") -> None:
+    scenario.add_moving_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
+        content = run_tool(reader, "class_moves", {**NO_FILTERS, "class_name": "Teapot"}).content
 
-    only = _moves(scenario, {**NO_FILTERS, "session_id": uncounted})
-    everything = _moves_again(scenario, NO_FILTERS)
+    assert content["empty_reason"] == "no class named 'teapot' was ever counted"
 
-    assert only["sessions_not_recorded"] == [uncounted]
-    assert only["empty_reason"] == (
-        "moves were not recorded for these sessions, so whether anything moved is unknown"
+
+def test_move_arguments_are_validated(reader: HistoryReader) -> None:
+    result = run_tool(
+        reader,
+        "class_moves",
+        {**NO_FILTERS, "start": "2026-10-18T12:00:00-04:00", "end": "2026-10-18T11:00:00-04:00"},
     )
-    assert uncounted in everything["sessions_not_recorded"]
 
-
-def test_class_moves_from_other_detections_are_not_recorded(scenario: "Scenario") -> None:
-    content = _moves(scenario, {**NO_FILTERS, "session_id": SWAP}, min_confidence=0.5)
-
-    assert content["sessions_not_recorded"] == [SWAP]
-    assert "not recorded" in str(content["empty_reason"])
-
-
-def test_class_moves_are_truncated_but_still_counted(
-    scenario: "Scenario", monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(tools, "MAX_EVENTS_RETURNED", 1)
-
-    content = _moves(scenario, NO_FILTERS)
-
-    assert content["truncated"] is True
-    assert isinstance(content["moves"], list) and len(content["moves"]) == 1
-    assert content["moves_per_class"] == {"cup": 1, "fork": 1}
-    assert content["all_moves_between"] is not None
-
-
-def test_an_answer_about_a_move_is_checked_against_its_interval(scenario: "Scenario") -> None:
-    content = _moves(scenario, {**NO_FILTERS, "class_name": "cup"})
-    call = ToolCall("class_moves", {**NO_FILTERS, "class_name": "cup"}, False, content)
-
-    check = check_answer("A cup moved between 9:15 and 9:30 am on October 19.", [call])
-
-    assert check.status == "verified"
+    assert result.is_error

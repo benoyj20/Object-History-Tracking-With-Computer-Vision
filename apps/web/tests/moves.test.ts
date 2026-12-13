@@ -18,7 +18,9 @@ import {
   sessionMovesSchema,
   standingPoint,
   layoutTags,
+  cameraCaveat,
   moveCaption,
+  noMoveText,
   tagPlacement,
   trailOnCounter,
   type Move,
@@ -77,9 +79,15 @@ test("moves not recorded cannot list any", () => {
     status: "not_recorded",
     tracker_run_id: null,
     min_move_distance: null,
+    camera: null,
     moves: [],
   };
   assert.equal(sessionMovesSchema.safeParse(notRecorded).success, true);
+  // A recorded run always says how it compared photos.
+  assert.equal(
+    sessionMovesSchema.safeParse({ ...recorded, camera: null }).success,
+    false,
+  );
   assert.equal(
     sessionMovesSchema.safeParse({ ...notRecorded, moves: recorded.moves })
       .success,
@@ -87,11 +95,24 @@ test("moves not recorded cannot list any", () => {
   );
 });
 
-test("a trail is the move that arrived in its photo, lined up", () => {
+test("a trail is the move that arrived in its photo, with its old spot", () => {
   assert.equal(trails.photo.photo_id, glass.after.photo.photo_id);
   assert.deepEqual(trails.trails[0].move, glass);
-  assert.equal(trails.trails[0].lined_up, "lined_up");
-  assert.ok(trails.trails[0].from_box);
+  assert.deepEqual(trails.trails[0].from_box, glass.before.position);
+});
+
+test("no recorded move says what it covers, by how photos were compared", () => {
+  assert.equal(noMoveText("fixed"), "No move was recorded.");
+  assert.equal(
+    noMoveText("lined_up", "glass"),
+    "No glass move was recorded between photos that could be lined up.",
+  );
+  assert.match(cameraCaveat("fixed") ?? "", /assuming the camera did not move/);
+  assert.match(
+    cameraCaveat("lined_up") ?? "",
+    /could not be lined up are unknown/,
+  );
+  assert.equal(cameraCaveat(null), null);
 });
 
 test("movesInto picks the moves that arrived in a photo", () => {

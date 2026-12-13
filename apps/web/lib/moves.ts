@@ -38,7 +38,8 @@ export const moveSchema = z.strictObject({
   class_name: z.string(),
   before: moveEndSchema,
   after: moveEndSchema,
-  /** Where the object stands, after lining the photos up, in units of the photo's long side. */
+  /** How far the point it stands on shifted, in units of the photo's long side
+   * (compared directly for a `fixed` run, after lining up for a `lined_up` one). */
   distance_long_sides: z.number().positive(),
 });
 export type Move = z.infer<typeof moveSchema>;
@@ -49,20 +50,27 @@ export const sessionMovesSchema = z
     status: z.enum(["recorded", "not_recorded"]),
     tracker_run_id: z.number().int().positive().nullable(),
     min_move_distance: z.number().positive().nullable(),
+    /** `fixed`: positions compared directly, the camera assumed still (ADR
+     * 0012). `lined_up`: runs before 2026-12-12 lined each pair of photos up
+     * first and never compared photos they could not line up. */
+    camera: z.enum(["fixed", "lined_up"]).nullable(),
     moves: z.array(moveSchema),
   })
   .refine(
     (value) =>
-      value.status === "recorded" ||
-      (value.moves.length === 0 && value.tracker_run_id === null),
+      value.status === "recorded"
+        ? value.camera !== null
+        : value.moves.length === 0 &&
+          value.tracker_run_id === null &&
+          value.camera === null,
     { message: "moves that were not recorded cannot list any" },
   );
 export type SessionMoves = z.infer<typeof sessionMovesSchema>;
 
 export const moveTrailSchema = z.strictObject({
   move: moveSchema,
-  lined_up: z.enum(["lined_up", "not_lined_up", "photo_unavailable"]),
-  /** The old spot in this photo's frame; may lie partly outside 0–1. */
+  /** The old spot drawn where it stood in its own photo, the camera assumed
+   * still; null when the two photos differ in size. */
   from_box: referenceBoxSchema.nullable(),
 });
 export type MoveTrail = z.infer<typeof moveTrailSchema>;
@@ -73,6 +81,30 @@ export const moveTrailsSchema = z.strictObject({
   trails: z.array(moveTrailSchema),
 });
 export type MoveTrails = z.infer<typeof moveTrailsSchema>;
+
+/**
+ * "No move was recorded", saying what it covers: a `lined_up` run never
+ * compared photos it could not line up, so its "none" is only between those
+ * that lined up. `className` names the class ("No glass move …").
+ */
+export function noMoveText(
+  camera: SessionMoves["camera"],
+  className: string | null = null,
+): string {
+  const what = className === null ? "move" : `${className} move`;
+  return camera === "lined_up"
+    ? `No ${what} was recorded between photos that could be lined up.`
+    : `No ${what} was recorded.`;
+}
+
+/** What the run's way of comparing photos leaves unknown or open to error. */
+export function cameraCaveat(camera: SessionMoves["camera"]): string | null {
+  if (camera === "lined_up")
+    return "Moves across photos that could not be lined up are unknown.";
+  if (camera === "fixed")
+    return "Moves compare where things stood in each photo, assuming the camera did not move: if it moved, things that stayed put can seem to have moved.";
+  return null;
+}
 
 /** Server-side: the moves of one session, validated. */
 export async function getSessionMoves(
@@ -566,9 +598,7 @@ export function moveCaption(
     }
     if (trails === null)
       return `${base}, where it stood could not be loaded, so it is not drawn`;
-    if (trail?.lined_up === "photo_unavailable")
-      return `${base}, its earlier photo is not on this machine, so where it stood is not drawn`;
-    return `${base}, the two photos could not be lined up, so where it stood is not drawn`;
+    return `${base}, its earlier photo is a different size, so where it stood is not drawn`;
   });
   const first = arrived[0];
   const when = formatInterval(

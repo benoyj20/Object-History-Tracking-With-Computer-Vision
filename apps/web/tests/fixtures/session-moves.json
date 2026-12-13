@@ -3,6 +3,7 @@
   "status": "recorded",
   "tracker_run_id": 4,
   "min_move_distance": 0.08,
+  "camera": "fixed",
   "moves": [
     {
       "class_name": "glass",

@@ -52,11 +52,13 @@ const toolChange = z.object({
   happened_after: isoWithOffset.nullable(),
   happened_by: isoWithOffset,
 });
+// The assistant's class_moves result (objhist_assistant.tools): data whose
+// tracker records no moves says moves_recorded false and lists nothing.
 const movesResult = z.object({
+  moves_recorded: z.boolean(),
   moves: z.array(z.unknown()),
-  truncated: z.boolean(),
-  moves_per_class: z.record(z.string(), z.number()),
-  sessions_not_recorded: z.array(z.string()),
+  truncated: z.boolean().default(false),
+  moved_counts: z.record(z.string(), z.number()).default({}),
 });
 const toolMove = z.object({
   session_id: z.string(),
@@ -211,29 +213,26 @@ export function describeEvidence(item: Evidence): EvidenceView {
       const result = movesResult.safeParse(item.result);
       if (!result.success) break;
       const scope = lookupScope(item.arguments);
-      const total = Object.values(result.data.moves_per_class).reduce(
+      const total = Object.values(result.data.moved_counts).reduce(
         (sum, n) => sum + n,
         0,
       );
       const [latest] = parsedMoves(result.data.moves);
-      // Photos that could not be lined up are never compared, so no recorded
-      // move is not the same as nothing moving.
       const listed = result.data.truncated
         ? `; oldest ${result.data.moves.length} listed${latest ? `, the newest of them: ${describeMove(latest)}` : ""}`
         : latest
           ? `; latest: ${describeMove(latest)}`
           : "";
-      const found =
-        total === 0
-          ? "No move recorded between photos that could be lined up."
+      // Unrecorded moves are unknown, not none; recorded ones assume the
+      // camera stayed still (ADR 0012).
+      const found = !result.data.moves_recorded
+        ? "This data does not record moves, so whether anything moved is unknown."
+        : total === 0
+          ? "No move recorded."
           : `${plural(total, "move")} found${listed}.`;
-      const unknown = result.data.sessions_not_recorded.length;
       return {
         title: scope ? `Moves (${scope})` : "Moves",
-        detail:
-          unknown > 0
-            ? `${found} Moves were not recorded for ${plural(unknown, "session")}, so whether anything moved there is unknown.`
-            : found,
+        detail: found,
         jump: latest
           ? jumpTo(
               { session_id: latest.session_id, photo_at: latest.happened_by },

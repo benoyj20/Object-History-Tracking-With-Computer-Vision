@@ -152,9 +152,10 @@ test("a changes lookup gives one photo per change, newest first", () => {
   );
 });
 
+/** A class_moves result as the assistant's tool gives it. */
 function movesLookup(
   moves: object[],
-  notRecorded: string[] = [],
+  recorded = true,
   perClass: Record<string, number> = {},
   truncated = false,
 ): Evidence {
@@ -166,13 +167,9 @@ function movesLookup(
       start: null,
       end: null,
     },
-    result: {
-      moves,
-      moves_per_class: perClass,
-      truncated,
-      sessions_recorded: [],
-      sessions_not_recorded: notRecorded,
-    },
+    result: recorded
+      ? { moves_recorded: true, moves, truncated, moved_counts: perClass }
+      : { moves_recorded: false, moves: [], empty_reason: "not recorded" },
     is_error: false,
   };
 }
@@ -187,7 +184,7 @@ const move = (
   class_name: "glass",
   from_region: from,
   to_region: to,
-  distance_long_sides: 0.4,
+  distance: 0.4,
   happened_after: after,
   happened_by: by,
 });
@@ -199,7 +196,7 @@ test("a moves lookup gives one photo per move, newest first, where it arrived", 
         move("2026-12-01T09:12:00-05:00", "2026-12-01T09:18:00-05:00"),
         move("2026-12-01T18:40:00-05:00", "2026-12-01T18:45:00-05:00"),
       ],
-      [],
+      true,
       { glass: 2 },
     ),
   ]);
@@ -216,7 +213,7 @@ test("a moves lookup says how many moved and where the latest went", () => {
   const view = describeEvidence(
     movesLookup(
       [move("2026-12-01T09:12:00-05:00", "2026-12-01T09:18:00-05:00")],
-      [],
+      true,
       { glass: 1 },
     ),
   );
@@ -232,20 +229,24 @@ test("a moves lookup says how many moved and where the latest went", () => {
   });
 });
 
-test("a moves lookup with sessions not recorded says moves there are unknown", () => {
-  const view = describeEvidence(movesLookup([], [SESSION]));
+test("a moves lookup on data without moves says whether anything moved is unknown", () => {
+  const view = describeEvidence(movesLookup([], false));
   assert.equal(
     view.detail,
-    "No move recorded between photos that could be lined up. Moves were not recorded for 1 session, so whether anything moved there is unknown.",
+    "This data does not record moves, so whether anything moved is unknown.",
   );
   assert.equal(view.jump, null);
+});
+
+test("a moves lookup that found none says no move was recorded", () => {
+  assert.equal(describeEvidence(movesLookup([])).detail, "No move recorded.");
 });
 
 test("every class a lookup found gets a photo, even when it shares one", () => {
   const glass = move("2026-12-01T09:12:00-05:00", "2026-12-01T09:18:00-05:00");
   const spoon = { ...glass, class_name: "spoon" };
   const pointers = classPhotos([
-    movesLookup([spoon, glass], [], { glass: 1, spoon: 1 }),
+    movesLookup([spoon, glass], true, { glass: 1, spoon: 1 }),
   ]);
   // One photo shows both arrivals; the photo row lists it once, but both
   // classes named in the answer can still point at it.
@@ -262,7 +263,7 @@ test("a cut-off moves lookup does not call its newest listed move the latest", (
   const view = describeEvidence(
     movesLookup(
       [move("2026-12-01T09:12:00-05:00", "2026-12-01T09:18:00-05:00")],
-      [],
+      true,
       { glass: 150 },
       true,
     ),
@@ -283,7 +284,7 @@ test("a photo where several things happened names them all", () => {
         { ...glass, class_name: "spoon" },
         { ...glass, class_name: "spoon" },
       ],
-      [],
+      true,
       { glass: 1, spoon: 2 },
     ),
   ]);

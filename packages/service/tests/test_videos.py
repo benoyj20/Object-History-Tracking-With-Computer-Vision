@@ -189,10 +189,10 @@ def test_the_pipeline_runs_the_served_detector_on_the_video_folder(
     assert detect[detect.index("--sequences-dir") + 1].endswith("video-sessions")
     assert counted[counted.index("--detector") + 1] == DEMO_DETECTOR_VERSION
     assert "--moves" not in counted
-    # The moves run reads the same detections, and lines up the video's own frames.
+    # The moves run reads the same detections and needs no frames (a fixed camera).
     assert moved[: len(counted) - 2] == counted[:-2]
     assert "--moves" in moved
-    assert moved[moved.index("--sequences-dir") + 1].endswith("video-sessions")
+    assert "--sequences-dir" not in moved
     assert imported[-2:] == ["--history", str(videos.demo.history_path)]
 
 

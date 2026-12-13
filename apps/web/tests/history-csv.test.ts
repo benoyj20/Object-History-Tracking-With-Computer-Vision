@@ -61,6 +61,7 @@ const recorded = (moves: Move[]): SessionMoves => ({
   status: "recorded",
   tracker_run_id: 7,
   min_move_distance: 0.08,
+  camera: "fixed",
   moves,
 });
 
@@ -135,6 +136,7 @@ test("moves that were not recorded are marked, never left out silently", () => {
       status: "not_recorded",
       tracker_run_id: null,
       min_move_distance: null,
+      camera: null,
       moves: [],
     } satisfies SessionMoves,
     null,

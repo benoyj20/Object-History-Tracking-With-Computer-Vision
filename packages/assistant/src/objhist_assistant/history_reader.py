@@ -11,6 +11,10 @@ last photo that showed the old count and the first that showed the new one. Betw
 and after the last photo, nothing was observed; answers say "as of" the photo they rest on.
 Times are given in each photo's own UTC offset. A photo's detector boxes are read on request,
 at the confidence threshold of the counting run that covers its session.
+
+Moves are read only for a `class-count-v2` preset (ADR 0012), with the photo pairs its runs
+could not line up: between those, whether anything moved is unknown. With a `class-count-v1`
+preset the history records no moves at all, which `moves()` reports rather than an empty list.
 """
 
 import copy
@@ -26,10 +30,14 @@ from pathlib import Path
 from typing import Literal
 
 from objhist_assistant.presets import CONFIDENCE_MATCH_TOLERANCE, ResolvedPreset
-from objhist_assistant.spatial import Box
+from objhist_assistant.spatial import Box, place_objects
 
 REQUIRED_SCHEMA_VERSION = 4
-"""Migration `0004_class_count_events` added the counting tracker's events."""
+"""Migration `0004_class_count_events` added the counting tracker's events. Moves need
+`0005_class_move_events`, which any history holding `class-count-v2` runs has."""
+
+MOVES_TRACKER_VERSION = "class-count-v2"
+"""The counting tracker version that records moves."""
 
 
 class HistoryReaderError(RuntimeError):
@@ -106,6 +114,37 @@ class DetectedCounts:
     """Boxes per class the detector found in `photo` at the counting run's confidence
     threshold: the per-photo counts the counting tracker read, before its confirmation rule.
     Classes with no box are left out."""
+
+
+@dataclass(frozen=True)
+class Move:
+    """A box of the class left one spot and a box of the class stands at another; which item
+    of the class moved is not known."""
+
+    session_id: str
+    class_name: str
+    happened_after: Photo
+    """The last photo with a box at the old spot."""
+    happened_by: Photo
+    """The first photo with a box at the new spot."""
+    from_region: str
+    """Where the old box was in `happened_after`, as thirds of that photo ("bottom left")."""
+    to_region: str
+    """Where the new box is in `happened_by`, as thirds of that photo."""
+    distance: float
+    """How far its standing point shifted, as a fraction of the photo's long side. Positions
+    are compared directly, assuming the camera did not move between the photos."""
+
+
+@dataclass(frozen=True)
+class MovePage:
+    recorded: bool
+    """False when the preset's tracker records no moves; then nothing is known about moves."""
+    moves: tuple[Move, ...]
+    truncated: bool
+    """More moves matched than were returned."""
+    moved_counts: dict[str, int]
+    """Moves per class over every matching move, including those not returned."""
 
 
 @dataclass(frozen=True)
@@ -206,6 +245,9 @@ class HistoryReader:
         self._photos_by_id = {photo.frame_id: photo for photo in self._photos}
         self._changes = self._load_changes()
         """Every class-count event of the preset's runs, by the time it was confirmed."""
+        self.records_moves = resolved.preset.tracker_version == MOVES_TRACKER_VERSION
+        self._moves = self._load_moves() if self.records_moves else ()
+        """Every move of the preset's runs, by the photo that showed the new spot."""
 
     def for_session(self, session_id: str) -> "HistoryReader":
         """A reader that sees only one covered session: its photos, its changes and its
@@ -221,6 +263,7 @@ class HistoryReader:
         scoped._photos = tuple(p for p in self._photos if p.session_id == session_id)
         scoped._photos_by_id = {p.frame_id: p for p in scoped._photos}
         scoped._changes = tuple(c for c in self._changes if c.session_id == session_id)
+        scoped._moves = tuple(m for m in self._moves if m.session_id == session_id)
         return scoped
 
     # Queries --------------------------------------------------------------------------------
@@ -466,6 +509,40 @@ class HistoryReader:
         ]
         return EventPage(tuple(matching[:limit]), len(matching) > limit)
 
+    def moves(
+        self,
+        class_name: str | None = None,
+        session_id: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int = 100,
+    ) -> MovePage:
+        """Moves, oldest first, optionally for one class or session, and only those whose
+        interval overlaps `start`..`end` (both timezone-aware, both optional)."""
+        for bound in (start, end):
+            if bound is not None:
+                _require_aware(bound)
+        if not self.records_moves:
+            return MovePage(False, (), False, {})
+
+        matching = [
+            move
+            for move in self._moves
+            if (class_name is None or move.class_name == class_name)
+            and (session_id is None or move.session_id == session_id)
+            and (end is None or move.happened_after.captured_at <= end)
+            and (start is None or move.happened_by.captured_at >= start)
+        ]
+        moved_counts: dict[str, int] = defaultdict(int)
+        for move in matching:
+            moved_counts[move.class_name] += 1
+        return MovePage(
+            True,
+            tuple(matching[:limit]),
+            len(matching) > limit,
+            dict(sorted(moved_counts.items())),
+        )
+
     def _photo_at(self, at: datetime | None) -> tuple[CountsStatus, Photo | None, Photo | None]:
         """The status of `at`, the last photo at or before it, and the next photo after it.
         `at=None` means the latest photo."""
@@ -530,6 +607,44 @@ class HistoryReader:
         changes.sort(key=lambda c: (c.happened_by.captured_at, c.session_id, c.class_name))
         return tuple(changes)
 
+    def _load_moves(self) -> tuple[Move, ...]:
+        run_ids = self.resolved.tracker_run_ids
+        if not run_ids:
+            return ()
+        placeholders = ", ".join("?" for _ in run_ids)
+        rows = self._connection.execute(
+            "SELECT r.session_id, m.class_name, m.frame_before_id, m.frame_after_id, "
+            "m.distance_long_sides, "
+            "fb.image_width_px, fb.image_height_px, "
+            "b.x_min_px, b.y_min_px, b.x_max_px, b.y_max_px, "
+            "fa.image_width_px, fa.image_height_px, "
+            "a.x_min_px, a.y_min_px, a.x_max_px, a.y_max_px "
+            "FROM class_move_events m JOIN tracker_runs r USING (tracker_run_id) "
+            "JOIN detections b ON b.detection_id = m.detection_before_id "
+            "JOIN detections a ON a.detection_id = m.detection_after_id "
+            "JOIN frames fb ON fb.frame_id = m.frame_before_id "
+            "JOIN frames fa ON fa.frame_id = m.frame_after_id "
+            f"WHERE m.tracker_run_id IN ({placeholders}) ORDER BY m.event_id",
+            run_ids,
+        ).fetchall()
+        moves = []
+        for row in rows:
+            session_id, class_name, before_id, after_id, distance = row[:5]
+            before_box, after_box = row[5:11], row[11:17]
+            moves.append(
+                Move(
+                    session_id,
+                    class_name,
+                    self._known_photo(before_id),
+                    self._known_photo(after_id),
+                    _region(class_name, *before_box),
+                    _region(class_name, *after_box),
+                    distance,
+                )
+            )
+        moves.sort(key=lambda m: (m.happened_by.captured_at, m.session_id, m.class_name))
+        return tuple(moves)
+
     def _known_photo(self, frame_id: str) -> Photo:
         photo = self._photos_by_id.get(frame_id)
         if photo is None:
@@ -568,6 +683,22 @@ def _distance(value: object) -> float:
     if not isinstance(value, float | int) or not math.isfinite(value) or value <= 0:
         raise HistoryReaderError(f"a move has distance {value!r}, which is not above 0")
     return float(value)
+
+
+def _region(
+    class_name: str,
+    width_px: int,
+    height_px: int,
+    x_min_px: float,
+    y_min_px: float,
+    x_max_px: float,
+    y_max_px: float,
+) -> str:
+    """A box's region of its own photo, as `photo_detections` names regions."""
+    (placed,) = place_objects(
+        [Box(class_name, 1.0, x_min_px, y_min_px, x_max_px, y_max_px)], width_px, height_px
+    )
+    return f"{placed.vertical} {placed.horizontal}"
 
 
 def _interval_start(change: CountChange) -> datetime:

@@ -199,7 +199,9 @@ then `import_detections` and `count_session` as for photos. Design and threshold
 
 The console's moves (the Moves tab, the arrows on the photo and the 3D counter, and the move
 counts in Compare, Where and the session list) come from a second counting run per session that
-lines the photos up ([ADR 0012](docs/adr/0012-class-count-moves.md)). Uploaded videos get it
+compares where boxes stand, assuming a fixed camera such as a phone stand
+([ADR 0012](docs/adr/0012-class-count-moves.md)); a handheld camera's shifts can show up as
+moves. Uploaded videos get it
 automatically. For photo sessions, back up the history, then run it with the same detector and
 confidence threshold as the session's counting run, and restart the service:
 
@@ -207,8 +209,7 @@ confidence threshold as the session's counting run, and restart the service:
 uv run python -m objhist_tracking.count_session <sessions> --moves [--min-confidence <same>]
 ```
 
-`--sequences-dir` points at the photos (default `data/raw/sequences`; video sessions live in
-`data/raw/video-sessions`). The first run migrates the history to schema 5, which older code
+It reads only the stored detections, not the photos. The first run migrates the history to schema 5, which older code
 refuses to write to. Until a session has this run, the page says its moves were not recorded,
 which is not the same as nothing having moved.
 

@@ -23,7 +23,7 @@ import {
   dayAndZone,
   formatInterval,
 } from "@/lib/format";
-import { movePath, type SessionMoves } from "@/lib/moves";
+import { noMoveText, movePath, type SessionMoves } from "@/lib/moves";
 import { photoUrl } from "@/lib/params";
 import { problemSchema, type PhotoRef } from "@/lib/schemas";
 import {
@@ -485,7 +485,7 @@ function MovesNote({
   if (count === 0)
     return (
       <p className="text-graphite">
-        No {className} move was recorded between photos that could be lined up.
+        {noMoveText(moves?.camera ?? null, className)}
       </p>
     );
   const moved = `${capitalise(classPlural(className))} moved ${count === 1 ? "once" : `${count} times`}.`;

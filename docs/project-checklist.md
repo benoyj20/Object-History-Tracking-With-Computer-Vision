@@ -153,16 +153,17 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
 - [ ] Added, removed, and moved events with placement intervals between snapshots.
   Added and removed are written with intervals between two photos (an object present in the
   first photo gets an open start). The class-count tracker `class-count-v2` (2026-12-11,
-  [ADR 0012](adr/0012-class-count-moves.md), proposed) also writes moved events per class,
-  after lining photos up from counter keypoints (SIFT and a RANSAC homography). Its threshold
+  revised 2026-12-12, [ADR 0012](adr/0012-class-count-moves.md), proposed) also writes moved
+  events per class. It compares positions directly, assuming a fixed camera such as a phone
+  stand, so handheld sessions get false moves wherever the camera shifted. Its threshold
   (0.08 long-side units) still needs agreement in the
   [evaluation protocol](evaluation-protocol.md), and no labelled moves exist to measure it.
   The object tracker writes no moves; observations keep every position.
   The history service serves the recorded moves and the web console shows them (2026-12-11,
   `feature/moves-on-website`): a Moves tab (class filter, oldest or newest first, or most moves
   first; while a class is chosen the « Move » stepper and the M key step through that class)
-  and, on the photo a move arrived in, its old spot and an arrow, drawn only when the two
-  photos line up, with "moved" tags laid out so they do not cover each other. The Compare
+  and, on the photo a move arrived in, its old spot (where its box stood, the camera assumed
+  fixed) and an arrow, with "moved" tags laid out so they do not cover each other. The Compare
   tab lists the moves between any two photos, marking those that may have happened just
   outside them; the session summary counts them by class; In photo tells a moved box where it
   came from or goes; Where draws a
@@ -179,11 +180,11 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   large as the window allows. Each
   move, and each pair of taken away then put down, has a Compare button that opens its two photos
   large with the path in words.
-  The assistant has a read-only `class_moves` tool (prompt v6): it answers per class with each
-  move's regions and interval, and says moves are unknown, not absent, for sessions without a
-  moves run; its answers link to the photos the moves arrived in. The moves run does not store
-  which photo pairs could not be lined up, so where none is listed the assistant says no move
-  was recorded, never that nothing moved. Tested with synthetic
+  The assistant reads moves through Justin's read-only `class_moves` tool (prompt v9): per
+  class, with each move's regions and interval, and "not recorded" for data without moves; its
+  answers link to the photos the moves arrived in. Runs recorded before the fixed-camera change
+  (2026-12-12) lined photos up first; the console says "between photos that could be lined up"
+  for those. Tested with synthetic
   histories and stubbed tool calls only; no live answers about moves have been evaluated.
   A Download CSV button in the session bar saves the session (`apps/web/lib/history-csv.ts`):
   one row per change and move with the session, both photo times (local clock times a

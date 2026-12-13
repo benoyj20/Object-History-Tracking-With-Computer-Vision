@@ -282,10 +282,10 @@ class VideoJobs:
                     count_args += ["--min-confidence", str(served.min_confidence)]
                 self._history_step("Counting the objects", count_args, log)
                 # A second run beside the first records moves (`class-count-v2`, ADR 0012),
-                # lining the frames up from the counter. The preset still reads the first run's
-                # counts, so the session's history is unchanged; the page reads the moves.
-                moves_args = [*count_args, "--moves", "--sequences-dir"]
-                moves_args.append(str(self._settings.resolved_video_sessions_dir))
+                # comparing the stored boxes directly (a fixed camera). The preset still reads
+                # the first run's counts, so the session's history is unchanged; the page reads
+                # the moves.
+                moves_args = [*count_args, "--moves"]
                 try:
                     self._history_step("Finding what moved", moves_args, log)
                 except _StepFailed:

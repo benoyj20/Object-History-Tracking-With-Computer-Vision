@@ -4,7 +4,7 @@
     "session_id": "2026-12-01-1830",
     "captured_at": "2026-12-01T18:50:00-05:00"
   },
-  "method": "keypoint homography (objhist_tracking.keypoint_alignment), chained if needed",
+  "method": "fixed camera: the old box at its own place in the photo",
   "trails": [
     {
       "move": {
@@ -43,9 +43,8 @@
         },
         "distance_long_sides": 0.734
       },
-      "lined_up": "lined_up",
       "from_box": {
-        "left": 0.778,
+        "left": 0.777,
         "top": 0.195,
         "right": 0.871,
         "bottom": 0.417

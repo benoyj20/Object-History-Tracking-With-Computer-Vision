@@ -203,9 +203,11 @@ test("one class left over is singular", () => {
   );
 });
 
-test("no recorded move is not presented as nothing moving", () => {
+test("no recorded move says what it covers", () => {
+  assert.equal(movesSentence(movesOf()), "No move was recorded.");
+  // A run that lined photos up never compared those it could not line up.
   assert.equal(
-    movesSentence(movesOf()),
+    movesSentence({ ...movesOf(), camera: "lined_up" }),
     "No move was recorded between photos that could be lined up.",
   );
 });
@@ -217,6 +219,7 @@ test("moves that were not recorded or not loaded say so or stay out", () => {
       status: "not_recorded",
       tracker_run_id: null,
       min_move_distance: null,
+      camera: null,
       moves: [],
     }),
     "Moves were not recorded.",

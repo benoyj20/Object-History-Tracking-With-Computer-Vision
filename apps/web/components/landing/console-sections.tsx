@@ -649,7 +649,7 @@ const SIDE_PANEL: Instrument[] = [
     zone: "Tab · Moves",
     tab: "moves",
     title: "Moves",
-    body: "Where things went: each move between its two photos, which open side by side to compare, and on the photo a ghost of the old spot with an arrow to the new one, drawn only when the camera can be lined up. Things lifted and set down again are paired too.",
+    body: "Where things went: each move between its two photos, which open side by side to compare, and on the photo a ghost of the old spot with an arrow to the new one. Things lifted and set down again are paired too.",
     art: <MovesArt />,
   },
   {
@@ -1494,7 +1494,7 @@ export function Questions() {
     ],
     [
       "Does it notice when something is moved but stays on the counter?",
-      "Yes, when the two photos can be lined up. If a glass stands somewhere else in the next photo, the console says a glass moved and draws an arrow from where it stood. Like the counts, it says “a glass”, never which one, and across photos it could not line up it does not guess.",
+      "Yes, with the camera kept still, as on a phone stand. If a glass stands somewhere else in the next photo, the console says a glass moved and draws an arrow from where it stood. Like the counts, it says “a glass”, never which one; if the camera itself moved, things that stayed put can seem to move.",
     ],
     [
       "What if the detector makes a mistake?",

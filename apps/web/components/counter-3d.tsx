@@ -70,8 +70,7 @@ import {
  * showed it. "Replay changes" plays the session's confirmed changes once, from
  * the first photo's detections; under reduced motion it is a stepper. An
  * object that moved here has a dashed ring where it stood and an arc along
- * the counter to where it stands, when the two photos lined up and the old
- * spot is in view (the caption under the stage says it in words). Other
+ * the counter to where it stands, when the old spot is in view (the caption under the stage says it in words). Other
  * photos' boxes are fetched only for these layers, once per session
  * (lib/snapshot-cache.ts), and cancelled when the view, the photo or the page
  * goes away.

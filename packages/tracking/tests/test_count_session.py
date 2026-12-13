@@ -6,10 +6,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import cv2
-import numpy as np
 import pytest
-from PIL import Image
 
 from objhist_core import BoundingBox, Detection, DetectorRun, FrameDetections, SessionDetections
 from objhist_tracking.count_session import main, run_counter
@@ -60,24 +57,6 @@ def frame(index: int) -> str:
     return f"{SESSION_ID}/f{index}.jpg"
 
 
-def counter_photo() -> Image.Image:
-    """A 1000 x 1000 px random texture standing in for the counter, for lining photos up."""
-    blocks = np.random.default_rng(3).integers(0, 256, size=(100, 100), dtype=np.uint8)
-    image = cv2.resize(blocks, (1000, 1000), interpolation=cv2.INTER_NEAREST)
-    return Image.fromarray(cv2.GaussianBlur(image, (5, 5), 1.0)).convert("RGB")
-
-
-def still_camera(frame_id: str) -> Image.Image:
-    """Every photo taken from the same spot."""
-    return counter_photo()
-
-
-def write_photos(sequences_dir: Path, count: int) -> None:
-    (sequences_dir / SESSION_ID).mkdir(parents=True)
-    for index in range(count):
-        counter_photo().save(sequences_dir / frame(index), quality=95)
-
-
 # Two cups and a fork; one cup is missed in f1 only, and a fork is added in f2 and stays.
 CUP_MISSED_ONCE_AND_FORK_ADDED = [
     [detection("cup", 300), detection("cup", 700), detection("fork")],
@@ -120,7 +99,7 @@ def test_run_records_its_configuration_and_writes_no_objects(
 ) -> None:
     import_session(history, session(CUP_MISSED_ONCE_AND_FORK_ADDED))
 
-    summary = run_counter(history, SESSION_ID, load_photo=still_camera)
+    summary = run_counter(history, SESSION_ID, moves=True)
 
     row = history.execute(
         "SELECT tracker_version, detector_version, appearance_model, confidence_threshold, "
@@ -131,7 +110,7 @@ def test_run_records_its_configuration_and_writes_no_objects(
     settings = json.loads(row[4])
     assert settings["change_confirmation_frames"] == 2
     assert settings["min_move_distance"] == 0.08
-    assert settings["keypoint_detector"] == "sift"
+    assert settings["camera"] == "fixed"
     for table in ("objects", "observations", "events"):
         assert history.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
 
@@ -209,52 +188,13 @@ def test_command_counts_a_session(tmp_path: Path, capsys: pytest.CaptureFixture[
     import_session(connection, session(CUP_MISSED_ONCE_AND_FORK_ADDED))
     connection.close()
 
-    write_photos(tmp_path / "sequences", 4)
-
-    exit_code = main(
-        [
-            SESSION_ID,
-            "--history",
-            str(history_path),
-            "--moves",
-            "--sequences-dir",
-            str(tmp_path / "sequences"),
-        ]
-    )
+    exit_code = main([SESSION_ID, "--history", str(history_path), "--moves"])
 
     assert exit_code == 0
     out = capsys.readouterr().out
     assert "(class-count-v2)" in out
-    assert "start: 2 cup, 1 fork; then 1 added, 0 removed, 0 moved (0 photo gaps" in out
+    assert "start: 2 cup, 1 fork; then 1 added, 0 removed, 0 moved;" in out
     assert "end: 2 cup, 2 fork" in out
-
-
-def test_command_stops_at_a_missing_photo(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    history_path = tmp_path / "history.sqlite"
-    connection = open_history_store(history_path)
-    import_session(connection, session(CUP_MISSED_ONCE_AND_FORK_ADDED))
-    connection.close()
-    write_photos(tmp_path / "sequences", 3)
-
-    exit_code = main(
-        [
-            SESSION_ID,
-            "--history",
-            str(history_path),
-            "--moves",
-            "--sequences-dir",
-            str(tmp_path / "sequences"),
-        ]
-    )
-
-    assert exit_code == 1
-    error = capsys.readouterr().err
-    assert f"photo {frame(3)} cannot be read" in error and "leave out --moves" in error
-    connection = open_history_store(history_path)
-    assert connection.execute("SELECT count(*) FROM tracker_runs").fetchone() == (0,)
-    connection.close()
 
 
 def test_command_without_a_history_does_not_create_one(
@@ -278,13 +218,9 @@ FORK_MOVED = [
 def test_run_stores_moves(history: sqlite3.Connection) -> None:
     import_session(history, session(FORK_MOVED))
 
-    summary = run_counter(history, SESSION_ID, load_photo=still_camera)
+    summary = run_counter(history, SESSION_ID, moves=True)
 
-    assert (summary.tracker_version, summary.move_count, summary.unaligned_gaps) == (
-        "class-count-v2",
-        1,
-        0,
-    )
+    assert (summary.tracker_version, summary.move_count) == ("class-count-v2", 1)
     rows = history.execute(
         "SELECT m.class_name, m.frame_before_id, m.frame_after_id, before.x_min_px, "
         "after.x_min_px, m.distance_long_sides FROM class_move_events m "
@@ -316,11 +252,3 @@ def test_command_counts_without_moves_by_default(
     assert main([SESSION_ID, "--history", str(history_path)]) == 0
     out = capsys.readouterr().out
     assert "(class-count-v1)" in out and " moved" not in out
-
-
-def test_photo_folder_without_moves_is_refused(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with pytest.raises(SystemExit):
-        main([SESSION_ID, "--sequences-dir", str(tmp_path)])
-    assert "only used with --moves" in capsys.readouterr().err

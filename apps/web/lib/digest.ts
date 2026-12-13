@@ -8,7 +8,7 @@ import {
   joinAnd,
 } from "./format";
 import { oneDay } from "./moment-diff";
-import { movesPerClass, type SessionMoves } from "./moves";
+import { noMoveText, movesPerClass, type SessionMoves } from "./moves";
 import type { PhotoRef } from "./schemas";
 import type { Lane } from "./timeline";
 
@@ -128,8 +128,7 @@ export function movesSentence(
 ): string | null {
   if (moves === null) return null;
   if (moves.status === "not_recorded") return "Moves were not recorded.";
-  if (moves.moves.length === 0)
-    return "No move was recorded between photos that could be lined up.";
+  if (moves.moves.length === 0) return noMoveText(moves.camera);
   const perClass = movesPerClass(moves.moves);
   const listed = perClass
     .slice(0, maxClasses)

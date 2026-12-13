@@ -30,7 +30,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from objhist_core import BoundingBox, Detection, DetectorRun, FrameDetections, SessionDetections
-from objhist_tracking.count_session import photo_loader, run_counter
+from objhist_tracking.count_session import run_counter
 from objhist_tracking.history_store import open_history_store
 from objhist_tracking.import_detections import import_session
 
@@ -124,14 +124,8 @@ def build_demo(folder: Path, *, images: bool = True) -> DemoHistory:
         for session in DEMO_SESSIONS:
             import_session(connection, _detections(session))
             run_counter(connection, session.session_id, DEMO_DETECTOR_VERSION, None)
-            if images:
-                run_counter(
-                    connection,
-                    session.session_id,
-                    DEMO_DETECTOR_VERSION,
-                    None,
-                    photo_loader(sequences_dir),
-                )
+            # Moves compare the stored boxes directly (a fixed camera), so they need no photos.
+            run_counter(connection, session.session_id, DEMO_DETECTOR_VERSION, None, moves=True)
     finally:
         connection.close()
     preset_path = folder / "preset.toml"

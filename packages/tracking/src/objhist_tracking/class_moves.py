@@ -7,46 +7,36 @@ is now somewhere new. It cannot see two identical cups trading places, and it ca
 cup taken away from one spot while another cup is put down elsewhere from one cup moving.
 
 A box's position is the middle of its bottom edge, where the object meets the counter, in
-units of the photo's long side. Photos are lined up from the counter's own texture
-(`keypoint_alignment`): the homography between consecutive photos maps the countertop plane,
-so it carries the point where an object stands correctly, while a box's centre (halfway up a
-tall glass) is off that plane. Earlier positions are carried into the later photo's
-coordinates. When two photos cannot be lined up, nothing is said about moves across that gap:
-it is unknown, not "nothing moved".
+units of the photo's long side. Positions in different photos are compared directly: moves
+assume a fixed camera, such as a phone on a stand, so the same spot on the counter is the same
+pixel in every photo (ADR 0012). If the camera moves between photos, every object appears to
+move with it, and those false moves are recorded as moves.
 """
 
 import math
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
-from PIL import Image
 from scipy.optimize import linear_sum_assignment
 
 from objhist_tracking.camera_alignment import Point
-from objhist_tracking.keypoint_alignment import (
-    Homography,
-    KeypointSettings,
-    estimate_homography,
-    photo_keypoints,
-)
 from objhist_tracking.tracker import TrackerDetection, TrackerFrame, TrackerInputError
 
 MIN_MOVE_DISTANCE = 0.08
-"""How far, in long-side units after lining the photos up, the point where a box stands must
-shift to be a move. On the first-kitchen sessions (2026-12-11), boxes of objects left in place
-landed a median 0.005 from their earlier spot after keypoint alignment, and objects that were
-rearranged moved 0.1 to 0.6. Provisional: chosen by reasoning on these measurements, not on
-labelled moves, of which there are none yet."""
+"""How far, in long-side units, the point where a box stands must shift to be a move. Objects
+left in place on a stand video line up within about 0.004 (Benoy, 2026-12-12). On the
+handheld first-kitchen sessions, where the camera itself shifted a median 0.020 and at most
+0.062 between photos, rearranged objects moved 0.1 to 0.6. Provisional: chosen by reasoning on
+these measurements, not on labelled moves, of which there are none yet."""
 
-PhotoLoader = Callable[[str], Image.Image]
-"""Returns the upright photo (EXIF orientation applied, as detection boxes are) of a frame ID."""
+CAMERA_ASSUMPTION = "fixed"
+"""Recorded with every run: positions are compared without lining the photos up."""
 
 
 @dataclass(frozen=True)
 class MoveSettings:
     min_move_distance: float = MIN_MOVE_DISTANCE
-    keypoints: KeypointSettings = field(default_factory=KeypointSettings)
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.min_move_distance) or self.min_move_distance <= 0:
@@ -56,20 +46,17 @@ class MoveSettings:
         return {
             "min_move_distance": self.min_move_distance,
             "move_position": "box bottom centre",
-            **self.keypoints.as_record(),
+            "camera": CAMERA_ASSUMPTION,
         }
 
 
 @dataclass(frozen=True)
 class PlacedBox:
-    """One detection's standing point, carried into the coordinates of the latest photo seen."""
+    """One detection's standing point in its photo."""
 
     detection_id: int
     frame_id: str
     position: Point
-
-    def carried(self, transform: Homography) -> "PlacedBox":
-        return PlacedBox(self.detection_id, self.frame_id, transform.apply(self.position))
 
 
 @dataclass(frozen=True)
@@ -77,7 +64,7 @@ class BoxShift:
     before: PlacedBox
     after: PlacedBox
     distance: float
-    """Between the two standing points after lining the photos up, in long-side units."""
+    """Between the two standing points, in long-side units."""
 
 
 def placed_boxes(frame: TrackerFrame, min_confidence: float) -> dict[str, tuple[PlacedBox, ...]]:
@@ -94,36 +81,13 @@ def placed_boxes(frame: TrackerFrame, min_confidence: float) -> dict[str, tuple[
     return {name: tuple(boxes) for name, boxes in by_class.items()}
 
 
-def camera_moves(
-    frames: Sequence[TrackerFrame], load_photo: PhotoLoader, settings: KeypointSettings
-) -> tuple[Homography | None, ...]:
-    """The camera move between each consecutive pair of photos (one fewer than the photos),
-    None where they cannot be lined up. Keypoints inside any detection box, whatever its
-    confidence, are ignored: objects may have moved, and the counter is the reference."""
-    moves: list[Homography | None] = []
-    previous = None
-    for frame in frames:
-        photo = load_photo(frame.frame_id)
-        if (photo.width, photo.height) != (frame.image_width_px, frame.image_height_px):
-            raise TrackerInputError(
-                f"photo {frame.frame_id} is {photo.width}x{photo.height} px, but its detections "
-                f"were made on {frame.image_width_px}x{frame.image_height_px} px"
-            )
-        current = photo_keypoints(photo, [d.box for d in frame.detections], settings)
-        if previous is not None:
-            alignment = estimate_homography(previous, current, settings)
-            moves.append(None if alignment is None else alignment.transform)
-        previous = current
-    return tuple(moves)
-
-
 def moved_boxes(
     before: Sequence[PlacedBox], after: Sequence[PlacedBox], settings: MoveSettings
 ) -> tuple[BoxShift, ...]:
-    """Pair one class's earlier boxes (already carried into the later photo's coordinates)
-    with its later ones, one to one, keeping the total distance smallest, and return the pairs
-    that moved at least `min_move_distance`. With different numbers of boxes, the extra ones
-    stay unpaired: they are the items counting records as added or removed."""
+    """Pair one class's earlier boxes with its later ones, one to one, keeping the total
+    distance smallest, and return the pairs that moved at least `min_move_distance`. With
+    different numbers of boxes, the extra ones stay unpaired: they are the items counting
+    records as added or removed."""
     if not before or not after:
         return ()
     distances = np.array(
