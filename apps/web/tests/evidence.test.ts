@@ -3,12 +3,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  citedInstants,
   classPhotos,
   describeEvidence,
   evidencePhotos,
   MAX_EVIDENCE_PHOTOS,
 } from "../lib/evidence";
-import { askResponseSchema, type Evidence } from "../lib/schemas";
+import {
+  askResponseSchema,
+  type AnswerCheck,
+  type Evidence,
+} from "../lib/schemas";
 
 const answer = askResponseSchema.parse(
   JSON.parse(
@@ -335,4 +340,136 @@ test("a photo where several things happened names them all", () => {
     },
   ]);
   assert.equal(mixed.photos[0].title, "glass and spoon moved; cup put down");
+});
+
+// "How many cups were there at 4:04 pm?": the lookups returned every cup
+// change of the session, but the answer rests on two photos only.
+const VIDEO = "video-2026-12-09-160330-r2";
+const at = (clock: string) => `2026-12-09T16:${clock}-05:00`;
+const cupChange = (kind: string, after: string, by: string) => ({
+  session_id: VIDEO,
+  class_name: "cup",
+  change: kind,
+  count_before: kind === "added" ? 1 : 2,
+  count_after: kind === "added" ? 2 : 1,
+  happened_after: at(after),
+  happened_by: at(by),
+});
+const cupLookups: Evidence[] = [
+  {
+    tool: "counts_at",
+    arguments: { at: at("04:00") },
+    result: {
+      requested_at: at("04:00"),
+      as_of_photo: { session_id: VIDEO, photo_at: at("03:57") },
+      next_photo_at: at("04:04"),
+      counts: { cup: 1 },
+    },
+    is_error: false,
+  },
+  {
+    tool: "class_events",
+    arguments: { class_name: "cup", session_id: VIDEO },
+    result: {
+      events: [
+        cupChange("added", "03:57", "04:04"),
+        cupChange("removed", "04:16", "04:21"),
+        cupChange("added", "04:28", "04:33"),
+        cupChange("removed", "04:36", "04:40"),
+        cupChange("added", "04:42", "04:45"),
+      ],
+      truncated: false,
+    },
+    is_error: false,
+  },
+];
+const claim = (
+  kind: "time" | "interval" | "count",
+  text: string,
+  index: number | null,
+  field: string | null,
+  status: "supported" | "unsupported" = "supported",
+) => ({ kind, text, status, evidence_index: index, field });
+const cupCheck: AnswerCheck = {
+  status: "verified",
+  claims: [
+    claim("time", "4:04 pm", 0, "result.requested_at"),
+    claim("time", "4:03:57 pm", 0, "result.as_of_photo.photo_at"),
+    claim("count", "1 cup", 0, "result.counts.cup"),
+    claim(
+      "interval",
+      "between 4:03:57 pm and 4:04:04 pm",
+      1,
+      "result.events[0]",
+    ),
+    claim("count", "2", 1, "result.events[0].count_after"),
+  ],
+};
+
+test("the photos row shows only the photos the answer's statements rest on", () => {
+  const cited = citedInstants(cupLookups, cupCheck);
+  const { photos } = evidencePhotos(cupLookups, Number.MAX_SAFE_INTEGER, cited);
+  assert.deepEqual(
+    photos.map((photo) => photo.at),
+    [at("03:57"), at("04:04")],
+  );
+  assert.match(photos[0].title, /^Counts at 4:04/);
+  assert.equal(photos[1].title, "cup put down");
+  // The word "cup" opens the change the answer is about, not the newest one.
+  assert.equal(classPhotos(cupLookups, cited).get("cup")?.at, at("04:04"));
+});
+
+test("an unmatched statement adds no photo", () => {
+  const check: AnswerCheck = {
+    status: "unverified",
+    claims: [
+      claim(
+        "interval",
+        "between 4:03:57 pm and 4:04:04 pm",
+        1,
+        "result.events[0]",
+      ),
+      claim("time", "4:45 pm", null, null, "unsupported"),
+    ],
+  };
+  const cited = citedInstants(cupLookups, check);
+  assert.deepEqual(
+    evidencePhotos(cupLookups, 10, cited).photos.map((photo) => photo.at),
+    // An interval rests on both its photos; the 4:45 pm one was never matched.
+    [at("03:57"), at("04:04")],
+  );
+});
+
+test("an answer the check read nothing from keeps every photo the lookups found", () => {
+  const none: AnswerCheck = { status: "no_claims", claims: [] };
+  assert.equal(citedInstants(cupLookups, none), null);
+  assert.equal(evidencePhotos(cupLookups, 10, null).photos.length, 6);
+  // A field that is not in the lookup is no evidence either.
+  const stray: AnswerCheck = {
+    status: "verified",
+    claims: [claim("count", "3 cups", 1, "result.events[9].count_after")],
+  };
+  assert.equal(citedInstants(cupLookups, stray), null);
+});
+
+test("a count read from a photo's boxes cites that photo", () => {
+  const detections: Evidence[] = [
+    {
+      tool: "photo_detections",
+      arguments: { at: at("04:45") },
+      result: {
+        photo: { session_id: VIDEO, photo_at: at("04:45") },
+        objects: [{ class_name: "cup" }, { class_name: "cup" }],
+      },
+      is_error: false,
+    },
+  ];
+  const check: AnswerCheck = {
+    status: "verified",
+    claims: [claim("count", "2 cups", 0, "result.objects")],
+  };
+  assert.deepEqual(
+    [...(citedInstants(detections, check) ?? [])],
+    [Date.parse(at("04:45"))],
+  );
 });

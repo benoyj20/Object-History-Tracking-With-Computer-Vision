@@ -8,7 +8,7 @@ import {
   regionLabel,
 } from "./format";
 import { isSessionId } from "./params";
-import { isoWithOffset, type Evidence } from "./schemas";
+import { isoWithOffset, type AnswerCheck, type Evidence } from "./schemas";
 
 /*
  * Describes the assistant's history lookups in plain words. The tool results
@@ -293,6 +293,7 @@ export const MAX_EVIDENCE_PHOTOS = 4;
 export function evidencePhotos(
   evidence: readonly Evidence[],
   limit: number = MAX_EVIDENCE_PHOTOS,
+  cited: ReadonlySet<number> | null = null,
 ): { photos: EvidencePhoto[]; more: number } {
   const seen = new Map<string, number>();
   const cards: {
@@ -300,7 +301,7 @@ export function evidencePhotos(
     titles: string[];
     classes: Set<string | null>;
   }[] = [];
-  for (const photo of lookupPhotos(evidence)) {
+  for (const photo of lookupPhotos(evidence, cited)) {
     const key = `${photo.session}|${Date.parse(photo.at)}`;
     const at = seen.get(key);
     if (at === undefined) {
@@ -363,18 +364,138 @@ function mergeTitles(titles: readonly string[]): string {
  */
 export function classPhotos(
   evidence: readonly Evidence[],
+  cited: ReadonlySet<number> | null = null,
 ): Map<string, EvidencePhoto> {
   const pointers = new Map<string, EvidencePhoto>();
-  for (const photo of lookupPhotos(evidence)) {
+  for (const photo of lookupPhotos(evidence, cited)) {
     if (photo.className && !pointers.has(photo.className))
       pointers.set(photo.className, photo);
   }
   return pointers;
 }
 
-/** Every photo the lookups were about, in lookup order, repeats included.
- * Rejected lookups are skipped. */
-function lookupPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
+/**
+ * The capture instants (ms since the epoch) of the photos an answer's matched
+ * statements rest on, read from where the answer check found each one: an
+ * interval gives both of its photos, a time its own, and a count the photo it
+ * was counted in. Null when the check matched nothing, so there is nothing to
+ * narrow the lookups' photos to.
+ */
+export function citedInstants(
+  evidence: readonly Evidence[],
+  check: AnswerCheck,
+): Set<number> | null {
+  const instants = new Set<number>();
+  let matched = false;
+  for (const claim of check.claims) {
+    if (claim.status !== "supported" || claim.evidence_index === null) continue;
+    const item = evidence[claim.evidence_index];
+    if (!item || claim.field === null) continue;
+    const chain = walkPath(
+      { result: item.result, arguments: item.arguments },
+      claim.field,
+    );
+    if (chain === null) continue;
+    matched = true;
+    const value = chain[chain.length - 1];
+    const time = instantOf(value);
+    if (time !== null) {
+      instants.add(time);
+    } else if (claim.kind === "interval" && isRecord(value)) {
+      for (const end of intervalEnds(value)) instants.add(end);
+    } else {
+      // A count: the photo of the nearest enclosing change, photo or lookup.
+      const anchor = chain
+        .slice(0, -1)
+        .reverse()
+        .map(anchorOf)
+        .find((found) => found !== null);
+      if (anchor != null) instants.add(anchor);
+    }
+  }
+  return matched ? instants : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function instantOf(value: unknown): number | null {
+  return isoWithOffset.safeParse(value).success
+    ? Date.parse(value as string)
+    : null;
+}
+
+/** The values along a check field such as `result.events[1].count_after`,
+ * from the root down; null when the path is not in the lookup. */
+function walkPath(root: unknown, path: string): unknown[] | null {
+  const chain: unknown[] = [root];
+  let node: unknown = root;
+  for (const [, key, index] of path.matchAll(/([^.[\]]+)|\[(\d+)\]/g)) {
+    if (index !== undefined) {
+      if (!Array.isArray(node)) return null;
+      node = node[Number(index)];
+    } else {
+      if (!isRecord(node) || !(key in node)) return null;
+      node = node[key];
+    }
+    chain.push(node);
+  }
+  return chain;
+}
+
+/** Both photos of an interval the check matched: a change's or a session's,
+ * or a lookup's photo and the next one. */
+function intervalEnds(node: Record<string, unknown>): number[] {
+  const nested = (key: string) =>
+    isRecord(node[key])
+      ? (node[key] as Record<string, unknown>).photo_at
+      : null;
+  return [
+    node.happened_after,
+    node.happened_by,
+    node.first_photo_at,
+    node.last_photo_at,
+    nested("as_of_photo"),
+    nested("photo"),
+    node.next_photo_at,
+  ]
+    .map(instantOf)
+    .filter((time): time is number => time !== null);
+}
+
+/** The photo a count inside `node` was read from, if `node` names one. */
+function anchorOf(node: unknown): number | null {
+  if (!isRecord(node)) return null;
+  const nested = (key: string) =>
+    isRecord(node[key])
+      ? (node[key] as Record<string, unknown>).photo_at
+      : null;
+  for (const value of [
+    node.happened_by,
+    node.photo_at,
+    nested("as_of_photo"),
+    nested("photo"),
+  ]) {
+    const time = instantOf(value);
+    if (time !== null) return time;
+  }
+  return null;
+}
+
+/** Every photo the lookups were about, in lookup order, repeats included;
+ * only those at `cited` instants when given. Rejected lookups are skipped. */
+function lookupPhotos(
+  evidence: readonly Evidence[],
+  cited: ReadonlySet<number> | null = null,
+): EvidencePhoto[] {
+  const photos = allLookupPhotos(evidence);
+  return cited === null
+    ? photos
+    : photos.filter((photo) => cited.has(Date.parse(photo.at)));
+}
+
+function allLookupPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
   return evidence.flatMap((item) => {
     const view = describeEvidence(item);
     if (view.isError) return [];

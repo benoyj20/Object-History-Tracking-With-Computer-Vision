@@ -27,6 +27,7 @@ import {
   type Turn,
 } from "@/lib/ask-state";
 import {
+  citedInstants,
   classPhotos,
   describeEvidence,
   evidencePhotos,
@@ -150,13 +151,18 @@ function TurnView({
   onRetry: (() => void) | null;
 }) {
   const [pendingSince] = useState(() => Date.now());
-  const photos = turn.answer
-    ? evidencePhotos(turn.answer.evidence, Number.MAX_SAFE_INTEGER)
+  // Only the photos the answer's matched statements rest on, not everything
+  // its lookups returned; all of them when it states nothing the check read.
+  const cited = turn.answer
+    ? citedInstants(turn.answer.evidence, turn.answer.check)
     : null;
-  // A word in the answer naming a class the lookups found a change or move
-  // of points at the first photo that shows one.
+  const photos = turn.answer
+    ? evidencePhotos(turn.answer.evidence, Number.MAX_SAFE_INTEGER, cited)
+    : null;
+  // A word in the answer naming a class points at the first of those photos
+  // that shows a change or move of it.
   const pointers = turn.answer
-    ? classPhotos(turn.answer.evidence)
+    ? classPhotos(turn.answer.evidence, cited)
     : new Map<string, EvidencePhoto>();
   const check = turn.answer ? describeAnswerCheck(turn.answer.check) : null;
   return (
@@ -191,7 +197,7 @@ function TurnView({
               if (photo) onJump(photo.session, photo.at, name);
             }}
             // Names the photo the word opens (the newest change or move of
-            // that class the lookups found), which may not be the photo a
+            // that class among the answer's photos), which may not be the photo a
             // sentence is about, such as the latest one.
             mentionLabel={(name) => {
               const photo = pointers.get(name);
