@@ -19,6 +19,7 @@ from objhist_assistant.agent import (
     DEFAULT_MODEL,
     EFFORT,
     FALLBACK_BETA,
+    MAX_CORRECTIONS,
     MAX_TOOL_ROUNDS,
     MODEL_ENV_VAR,
     AssistantError,
@@ -139,7 +140,7 @@ def tool_results(request: dict[str, object]) -> list[dict[str, object]]:
 def test_request_carries_the_prompt_tools_and_settings(
     api: FakeApi, conversation: Conversation
 ) -> None:
-    api.replies.append(message(text("Two cups.")))
+    api.replies.append(message(text("Some cups.")))
 
     conversation.ask("  How many cups?  ")
 
@@ -165,7 +166,7 @@ def test_request_carries_the_prompt_tools_and_settings(
 
 
 def test_fallback_can_be_turned_off(api: FakeApi, reader: HistoryReader) -> None:
-    api.replies.append(message(text("Two cups.")))
+    api.replies.append(message(text("Some cups.")))
     conversation = Conversation(api.client(), reader, refusal_fallback=False)
 
     conversation.ask("How many cups?")
@@ -205,6 +206,7 @@ def test_direct_answer(api: FakeApi, conversation: Conversation, reader: History
     assert answer.record["data"] == reader.resolved.as_record()
     assert answer.record["prompt_version"] == PROMPT_VERSION
     assert answer.record["asked_at"] == "2026-10-18T12:00:00-04:00"
+    assert answer.record["corrected_claims"] == []
 
 
 def test_tool_call_result_is_sent_back(
@@ -245,7 +247,7 @@ def test_parallel_tool_calls_answer_in_one_message(
             tool_use("t2", "latest_snapshot", {}),
             stop_reason="tool_use",
         ),
-        message(text("One plate.")),
+        message(text("A plate.")),
     ]
 
     conversation.ask("What is on the counter?")
@@ -272,14 +274,89 @@ def test_invalid_tool_call_gets_an_error_result(api: FakeApi, conversation: Conv
 
 
 def test_conversation_keeps_earlier_turns(api: FakeApi, conversation: Conversation) -> None:
-    api.replies += [message(text("Two cups.")), message(text("One fork."))]
+    api.replies += [message(text("Some cups.")), message(text("A fork."))]
 
     conversation.ask("How many cups?")
     conversation.ask("And forks?")
 
     messages = api.requests[1]["messages"]
     assert [m["role"] for m in messages] == ["user", "assistant", "user"]
-    assert messages[1]["content"] == [text("Two cups.")]
+    assert messages[1]["content"] == [text("Some cups.")]
+
+
+# Answers checked against their lookups -------------------------------------------------------
+
+CUP_EVENTS = {"class_name": "cup", "session_id": None, "start": None, "end": None}
+WRONG = "A cup was taken away between 3:57 and 10:15 am."
+RIGHT = "A cup was taken away between 10:00 and 10:15 am."
+
+
+def looked_up_cups() -> dict[str, object]:
+    return message(tool_use("t1", "class_events", CUP_EVENTS), stop_reason="tool_use")
+
+
+def test_a_time_not_in_the_lookups_is_sent_back_and_corrected(
+    api: FakeApi, conversation: Conversation
+) -> None:
+    api.replies += [looked_up_cups(), message(text(WRONG)), message(text(RIGHT))]
+
+    answer = conversation.ask("When was a cup taken away?")
+
+    assert (answer.outcome, answer.text) == ("answered", RIGHT)
+    assert answer.record["corrected_claims"] == [["between 3:57 and 10:15 am"]]
+    sent_back = api.requests[2]["messages"]
+    assert sent_back[-2] == {"role": "assistant", "content": [text(WRONG)]}
+    (request,) = sent_back[-1]["content"]
+    assert sent_back[-1]["role"] == "user"
+    assert "“between 3:57 and 10:15 am”" in request["text"]
+    assert "_text fields" in request["text"]
+
+
+def test_an_answer_is_sent_back_at_most_once(api: FakeApi, conversation: Conversation) -> None:
+    still_wrong = "A cup was taken away between 3:57 and 10:15:30 am."
+    api.replies += [looked_up_cups(), message(text(WRONG)), message(text(still_wrong))]
+
+    answer = conversation.ask("When was a cup taken away?")
+
+    # Returned as written: the caller's check shows its unmatched statement on the page.
+    assert (answer.outcome, answer.text) == ("answered", still_wrong)
+    assert len(answer.record["corrected_claims"]) == MAX_CORRECTIONS == 1
+    assert len(api.requests) == 3
+
+
+def test_a_matching_answer_is_not_sent_back(api: FakeApi, conversation: Conversation) -> None:
+    api.replies += [looked_up_cups(), message(text(RIGHT))]
+
+    answer = conversation.ask("When was a cup taken away?")
+
+    assert answer.text == RIGHT
+    assert answer.record["corrected_claims"] == []
+    assert len(api.requests) == 2
+
+
+def test_a_correction_does_not_use_up_a_lookup_round(
+    api: FakeApi, conversation: Conversation
+) -> None:
+    api.replies += [looked_up_cups() for _ in range(MAX_TOOL_ROUNDS)]
+    api.replies += [message(text(WRONG)), message(text(RIGHT))]
+
+    answer = conversation.ask("When was a cup taken away?")
+
+    assert (answer.outcome, answer.text) == ("answered", RIGHT)
+
+
+def test_the_next_question_follows_the_corrected_answer(
+    api: FakeApi, conversation: Conversation
+) -> None:
+    api.replies += [looked_up_cups(), message(text(WRONG)), message(text(RIGHT))]
+    api.replies.append(message(text("A fork.")))
+
+    conversation.ask("When was a cup taken away?")
+    conversation.ask("And forks?")
+
+    messages = api.requests[-1]["messages"]
+    assert messages[-2] == {"role": "assistant", "content": [text(RIGHT)]}
+    assert [m["role"] for m in messages].count("assistant") == 3
 
 
 # Turns that do not end in an answer ----------------------------------------------------------
@@ -288,7 +365,7 @@ def test_conversation_keeps_earlier_turns(api: FakeApi, conversation: Conversati
 def test_refusal_is_reported_and_rolled_back(api: FakeApi, conversation: Conversation) -> None:
     api.replies += [
         message(text("partial"), stop_reason="refusal"),
-        message(text("Two cups.")),
+        message(text("Some cups.")),
     ]
 
     declined = conversation.ask("Something the model declines")
@@ -322,7 +399,7 @@ def test_tool_rounds_are_bounded(api: FakeApi, conversation: Conversation) -> No
         message(tool_use(f"t{i}", "list_sessions", {}), stop_reason="tool_use")
         for i in range(MAX_TOOL_ROUNDS + 1)
     ]
-    api.replies.append(message(text("Two cups.")))
+    api.replies.append(message(text("Some cups.")))
 
     answer = conversation.ask("Loop forever")
     conversation.ask("How many cups?")
@@ -346,7 +423,7 @@ def test_tool_rounds_are_bounded(api: FakeApi, conversation: Conversation) -> No
 def test_api_errors_are_explained_and_rolled_back(
     api: FakeApi, conversation: Conversation, reply: Reply, message_part: str
 ) -> None:
-    api.replies += [reply, message(text("Two cups."))]
+    api.replies += [reply, message(text("Some cups."))]
 
     with pytest.raises(AssistantError, match=re.escape(message_part)):
         conversation.ask("How many cups?")
@@ -363,7 +440,7 @@ def test_failing_tool_leaves_the_conversation_usable(
 
     api.replies += [
         message(tool_use("t1", "list_sessions", {}), stop_reason="tool_use"),
-        message(text("Two cups.")),
+        message(text("Some cups.")),
     ]
     monkeypatch.setattr("objhist_assistant.agent.run_tool", broken_tool)
 
@@ -398,7 +475,7 @@ def test_unusable_questions_are_refused(
 
 def test_fallback_is_recorded(api: FakeApi, conversation: Conversation) -> None:
     api.replies.append(
-        message(fallback_block(), text("Two cups."), model=FALLBACK_MODEL, fallback=True)
+        message(fallback_block(), text("Some cups."), model=FALLBACK_MODEL, fallback=True)
     )
 
     answer = conversation.ask("How many cups?")

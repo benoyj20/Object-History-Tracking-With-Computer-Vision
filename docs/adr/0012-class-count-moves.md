@@ -99,3 +99,13 @@ are taken from a fixed phone stand. On his stand video, objects already line up 
   never compared those they could not line up; the console words "no move recorded" for each.
   The console also counts moves in Compare and the session summary, draws them in Where and on
   the 3D counter, and pairs a class taken away and later put down.
+- Update 2026-12-13 (Benoy, `fix/assistant-exact-times`): with the default `class-count-v1`
+  preset, `class_moves` said moves were not recorded while the Moves tab showed them, because
+  only the preset's own runs were read. The history reader now reads each covered session's
+  moves from the same run the Moves tab uses (the preset's own `class-count-v2` run, or the
+  newest one made from the same detections), and loads them on first use, so an inconsistent
+  moves run fails only questions about moves. A session without one is listed in
+  `sessions_without_moves`, and `moves_recorded` is false only when no session asked about has
+  moves. Each move carries its run's `camera`, read by `move_camera`, which the service's
+  `/sessions/{session_id}/moves` now shares. The default preset stays `class-count-v1`: the
+  counts are the same, and switching it waits for this ADR's acceptance.

@@ -44,15 +44,19 @@ COUNTING_NOTE_WITH_MOVES = (
 
 MOVES_NOTE = (
     "A move means a box of this class left one spot and a box of the class stands at another "
-    "in a later photo. Positions are compared directly, assuming the camera stayed fixed (as "
-    "on a phone stand); if the camera moved between two photos, every object seems to move, "
-    "so when most classes moved between the same two photos, say the camera may have moved "
-    "rather than reporting each as certain. It cannot say which item of the class moved; two "
+    "in a later photo. Each move's camera says how its two photos were compared. fixed: "
+    "positions compared directly, assuming the camera stayed fixed (as on a phone stand); if "
+    "the camera moved between two photos, every object seems to move, so when most classes "
+    "moved between the same two photos, say the camera may have moved rather than reporting "
+    "each as certain. lined_up: the photos were first lined up on their shared background, so "
+    "a small camera shift is not a move. It cannot say which item of the class moved; two "
     "identical items trading places is not seen; and one item taken away while another of its "
     "class is put down elsewhere looks like a move. from_region and to_region are thirds of "
     "each photo as the camera saw it, not directions in the kitchen; distance is a fraction of "
     "the photo's long side. moved_counts counts every matching move, including any not listed. "
-    "The move rule has not yet been checked against labelled moves."
+    "sessions_without_moves lists sessions in the range whose moves were not recorded: "
+    "whether anything moved in them is unknown, so never say nothing moved there. The move "
+    "rule has not yet been checked against labelled moves."
 )
 
 
@@ -164,6 +168,7 @@ def _move(move: Move) -> dict[str, object]:
         "from_region": move.from_region,
         "to_region": move.to_region,
         "distance": round(move.distance, 2),
+        "camera": move.camera,
         **_times("happened_after", move.happened_after),
         **_times("happened_by", move.happened_by),
     }
@@ -259,8 +264,8 @@ def _class_moves(reader: HistoryReader, arguments: str) -> dict[str, object]:
             "moves_recorded": False,
             "moves": [],
             "empty_reason": (
-                f"the selected data ({reader.resolved.preset.tracker_version}) does not record "
-                "moves, so the history cannot say whether anything moved"
+                "moves were not recorded for the sessions asked about, so the history cannot "
+                "say whether anything moved there"
             ),
         }
     result: dict[str, object] = {
@@ -271,6 +276,8 @@ def _class_moves(reader: HistoryReader, arguments: str) -> dict[str, object]:
         "known_classes": list(known),
         "note": MOVES_NOTE,
     }
+    if page.sessions_not_recorded:
+        result["sessions_without_moves"] = list(page.sessions_not_recorded)
     if not page.moves:
         result["empty_reason"] = (
             f"no class named {class_name!r} was ever counted"
@@ -410,8 +417,9 @@ _TOOLS: dict[str, _ToolSpec] = {
                 "the class, where it was and where it went (regions of each photo), how far, "
                 "and the interval it happened in: after the photo at happened_after and by the "
                 "photo at happened_by. It cannot say which item of the class moved. "
-                "moves_recorded=false means this data does not record moves at all. Moves "
-                "assume the camera did not move between photos. Filters "
+                "moves_recorded=false means no moves were recorded for the sessions asked "
+                "about, so whether anything moved is unknown. camera says how each move's "
+                "photos were compared. Filters "
                 "are optional (null = any); start/end keep moves whose interval overlaps that "
                 f"range. At most {MAX_EVENTS_RETURNED} moves; truncated=true means more matched. "
                 "Use it rather than comparing photos yourself."

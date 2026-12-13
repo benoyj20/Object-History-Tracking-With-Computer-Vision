@@ -30,9 +30,11 @@ import re
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from objhist_assistant.agent import ToolCall
+if TYPE_CHECKING:
+    # Only for annotations: the agent imports this module to check answers before showing them.
+    from objhist_assistant.agent import ToolCall
 
 ClaimKind = Literal["time", "interval", "count"]
 ClaimStatus = Literal["supported", "unsupported"]
@@ -64,7 +66,7 @@ class AnswerCheck:
 
 
 def check_answer(
-    text: str, tool_calls: Sequence[ToolCall], known_classes: Iterable[str] = ()
+    text: str, tool_calls: "Sequence[ToolCall]", known_classes: Iterable[str] = ()
 ) -> AnswerCheck:
     """Check `text` against the results of `tool_calls`. `known_classes` adds class names
     (for example every class the history counted) to those named in the results, so a count
@@ -142,7 +144,7 @@ class _Facts:
     class_names: frozenset[str]
 
     @classmethod
-    def collect(cls, tool_calls: Sequence[ToolCall]) -> "_Facts":
+    def collect(cls, tool_calls: "Sequence[ToolCall]") -> "_Facts":
         moments: list[tuple[datetime, int, str]] = []
         intervals: list[_Interval] = []
         counts: list[_Count] = []

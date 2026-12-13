@@ -158,6 +158,7 @@ function movesLookup(
   recorded = true,
   perClass: Record<string, number> = {},
   truncated = false,
+  unrecorded: string[] = [],
 ): Evidence {
   return {
     tool: "class_moves",
@@ -168,7 +169,13 @@ function movesLookup(
       end: null,
     },
     result: recorded
-      ? { moves_recorded: true, moves, truncated, moved_counts: perClass }
+      ? {
+          moves_recorded: true,
+          moves,
+          truncated,
+          moved_counts: perClass,
+          ...(unrecorded.length ? { sessions_without_moves: unrecorded } : {}),
+        }
       : { moves_recorded: false, moves: [], empty_reason: "not recorded" },
     is_error: false,
   };
@@ -233,9 +240,20 @@ test("a moves lookup on data without moves says whether anything moved is unknow
   const view = describeEvidence(movesLookup([], false));
   assert.equal(
     view.detail,
-    "This data does not record moves, so whether anything moved is unknown.",
+    "Moves were not recorded here, so whether anything moved is unknown.",
   );
   assert.equal(view.jump, null);
+});
+
+test("a moves lookup names how many sessions it could not see moves in", () => {
+  assert.equal(
+    describeEvidence(movesLookup([], true, {}, false, ["s1"])).detail,
+    "No move recorded. Moves were not recorded for 1 session, so whether anything moved in it is unknown.",
+  );
+  assert.equal(
+    describeEvidence(movesLookup([], true, {}, false, ["s1", "s2"])).detail,
+    "No move recorded. Moves were not recorded for 2 sessions, so whether anything moved in them is unknown.",
+  );
 });
 
 test("a moves lookup that found none says no move was recorded", () => {

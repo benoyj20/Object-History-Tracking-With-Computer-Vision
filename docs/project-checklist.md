@@ -180,9 +180,12 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   large as the window allows. Each
   move, and each pair of taken away then put down, has a Compare button that opens its two photos
   large with the path in words.
-  The assistant reads moves through Justin's read-only `class_moves` tool (prompt v9): per
-  class, with each move's regions and interval, and "not recorded" for data without moves; its
-  answers link to the photos the moves arrived in. Runs recorded before the fixed-camera change
+  The assistant reads moves through Justin's read-only `class_moves` tool (prompt v10): per
+  class, with each move's regions, interval and camera (`fixed` or `lined_up`), from the same
+  moves run per session as the Moves tab, and "not recorded" only for sessions without one; its
+  answers link to the photos the moves arrived in. Before an answer is shown, the agent checks its
+  times and counts against its own lookups and sends it back once to be corrected when one is not
+  there (`MAX_CORRECTIONS`); the page still flags any that stay unmatched. Runs recorded before the fixed-camera change
   (2026-12-12) lined photos up first; the console says "between photos that could be lined up"
   for those. Tested with synthetic
   histories and stubbed tool calls only; no live answers about moves have been evaluated.

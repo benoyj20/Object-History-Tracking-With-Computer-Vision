@@ -318,7 +318,7 @@ def test_moves_on_counts_only_data_are_not_recorded(reader: HistoryReader) -> No
     assert not result.is_error
     assert result.content["moves_recorded"] is False
     assert result.content["moves"] == []
-    assert "does not record moves" in str(result.content["empty_reason"])
+    assert "whether anything moved there" in str(result.content["empty_reason"])
     assert run_tool(reader, "class_events", NO_FILTERS).content["note"] == COUNTING_NOTE
 
 
@@ -337,6 +337,7 @@ def test_moves_are_listed_with_intervals(scenario: "Scenario") -> None:
             "from_region": "top left",
             "to_region": "top left",
             "distance": 0.18,
+            "camera": "fixed",
             "happened_after": scenario.moving_photo(0).isoformat(),
             "happened_after_text": "4:00 pm on October 18",
             "happened_by": scenario.moving_photo(1).isoformat(),
@@ -348,6 +349,7 @@ def test_moves_are_listed_with_intervals(scenario: "Scenario") -> None:
             "from_region": "top left",
             "to_region": "top left",
             "distance": 0.18,
+            "camera": "fixed",
             "happened_after": scenario.moving_photo(2).isoformat(),
             "happened_after_text": "4:30 pm on October 18",
             "happened_by": scenario.moving_photo(3).isoformat(),
@@ -358,7 +360,25 @@ def test_moves_are_listed_with_intervals(scenario: "Scenario") -> None:
     assert content["truncated"] is False
     assert "unknown_intervals" not in content
     assert "assuming the camera stayed fixed" in str(content["note"])
+    assert "sessions_without_moves" not in content
     assert events_note == COUNTING_NOTE_WITH_MOVES
+
+
+def test_moves_on_counts_data_come_from_the_sessions_moves_run(scenario: "Scenario") -> None:
+    swap = scenario.add_swap_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection)
+        content = run_tool(reader, "class_moves", NO_FILTERS).content
+        morning = run_tool(reader, "class_moves", {**NO_FILTERS, "session_id": scenario.morning})
+
+    assert content["moves_recorded"] is True
+    assert content["moved_counts"] == {"cup": 1, "fork": 1}
+    assert {m["session_id"] for m in content["moves"]} == {swap}
+    assert sorted(content["sessions_without_moves"]) == sorted(
+        [scenario.morning, scenario.afternoon]
+    )
+    assert morning.content["moves_recorded"] is False
+    assert morning.content["moves"] == []
 
 
 def test_no_moves_in_a_range_says_so(scenario: "Scenario") -> None:

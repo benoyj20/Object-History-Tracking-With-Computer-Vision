@@ -12,8 +12,14 @@ CUP_EVENTS = {"class_name": "cup", "session_id": None, "start": None, "end": Non
 
 
 def ask(
-    client: TestClient, api: "FakeApi", scripted: type["Scripted"], text: str
+    client: TestClient,
+    api: "FakeApi",
+    scripted: type["Scripted"],
+    text: str,
+    rewritten: str | None = None,
 ) -> dict[str, object]:
+    """Ask with scripted lookups and answer `text`; `rewritten` is the model's reply when the
+    answer is sent back because something in it was not in the lookups."""
     api.replies += [
         scripted.message(
             scripted.tool_use("t1", "counts_at", AT),
@@ -22,6 +28,8 @@ def ask(
         ),
         scripted.message(scripted.text(text)),
     ]
+    if rewritten is not None:
+        api.replies.append(scripted.message(scripted.text(rewritten)))
     response = client.post("/ask", json={"question": "How many cups at 9:20?"})
     assert response.status_code == 200
     return response.json()
@@ -66,8 +74,10 @@ def test_an_unmatched_statement_is_flagged_and_the_answer_kept(
     client: TestClient, api: "FakeApi", scripted: type["Scripted"]
 ) -> None:
     text = "At 9:20 am there were 3 cups; one was taken at 9:15 am."
-    body = ask(client, api, scripted, text)
+    # Sent back once, the model repeats it: the page shows it with what did not match.
+    body = ask(client, api, scripted, text, rewritten=text)
 
+    assert len(api.requests) == 3
     assert body["text"] == text
     check = body["check"]
     assert check["status"] == "unverified"

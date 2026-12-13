@@ -30,6 +30,7 @@ from objhist_assistant.history_reader import (
     MovedBox,
     Photo,
     SessionMoves,
+    move_camera,
 )
 from objhist_assistant.spatial import PlacedObject, place_objects, placement_order
 from objhist_core import BoundingBox
@@ -119,15 +120,12 @@ def session_moves(session_id: SessionId, history: History) -> SessionMovesOut:
 
 
 def _camera(found: SessionMoves) -> Literal["fixed", "lined_up"]:
-    """A run records `camera: fixed` since 2026-12-12; earlier ones recorded their keypoint
-    alignment settings instead. A run with neither is not one this service knows."""
-    if found.settings.get("camera") == "fixed":
-        return "fixed"
-    if "keypoint_detector" in found.settings:
-        return "lined_up"
-    raise _inconsistent(
-        HistoryReaderError(f"moves run {found.tracker_run_id} records no camera assumption")
-    )
+    """How the run compared photos, as the assistant's moves are labelled (`move_camera`).
+    A run that records neither assumption is not one this service knows."""
+    try:
+        return move_camera(found.settings, found.tracker_run_id)
+    except HistoryReaderError as error:
+        raise _inconsistent(error) from error
 
 
 PhotoId = Annotated[str, Query(min_length=1, max_length=300, description="A frame ID.")]

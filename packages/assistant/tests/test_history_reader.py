@@ -12,6 +12,7 @@ from objhist_assistant.history_reader import (
     REQUIRED_SCHEMA_VERSION,
     HistoryReader,
     HistoryReaderError,
+    move_camera,
     open_history_readonly,
 )
 from objhist_tracking.history_store import apply_migrations, load_migrations
@@ -415,6 +416,64 @@ def test_a_session_reader_keeps_that_sessions_moves(scenario: "Scenario") -> Non
         page = moves_reader(scenario, connection).for_session(scenario.moving).moves()
 
     assert [m.class_name for m in page.moves] == ["fork", "fork"]
+
+
+def test_counts_data_reads_each_sessions_matching_moves_run(scenario: "Scenario") -> None:
+    # The console's Moves tab reads this run too: the assistant must not call these moves
+    # unrecorded because the preset's own runs are counts only.
+    swap = scenario.add_swap_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection)
+        page = reader.moves()
+        swap_only = reader.moves(session_id=swap)
+        morning_only = reader.moves(session_id=scenario.morning)
+
+    assert reader.resolved.preset.tracker_version == "class-count-v1"
+    assert reader.records_moves and page.recorded
+    assert sorted(m.class_name for m in page.moves) == ["cup", "fork"]
+    assert {(m.session_id, m.camera) for m in page.moves} == {(swap, "fixed")}
+    assert set(page.sessions_not_recorded) == {scenario.morning, scenario.afternoon}
+    assert (swap_only.recorded, swap_only.sessions_not_recorded) == (True, ())
+    assert (morning_only.recorded, morning_only.moves) == (False, ())
+    assert morning_only.sessions_not_recorded == (scenario.morning,)
+
+
+def test_moves_in_a_time_range_name_only_its_unrecorded_sessions(scenario: "Scenario") -> None:
+    swap = scenario.add_swap_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        reader = scenario.reader(connection)
+        swap_start = reader.photos(swap)[0].captured_at
+        page = reader.moves(start=swap_start)
+
+    assert page.recorded
+    assert page.sessions_not_recorded == ()
+
+
+def test_a_session_reader_keeps_only_its_moves_run(scenario: "Scenario") -> None:
+    scenario.add_swap_session()
+    with closing(open_history_readonly(scenario.path)) as connection:
+        morning = scenario.reader(connection).for_session(scenario.morning)
+
+    assert not morning.records_moves
+    assert morning.moves().recorded is False
+
+
+@pytest.mark.parametrize(
+    ("settings", "camera"),
+    [
+        ({"camera": "fixed", "min_move_distance": 0.08}, "fixed"),
+        ({"keypoint_detector": "sift", "min_move_distance": 0.08}, "lined_up"),
+    ],
+)
+def test_move_camera_reads_the_runs_assumption(
+    settings: dict[str, str | float | int], camera: str
+) -> None:
+    assert move_camera(settings, 7) == camera
+
+
+def test_move_camera_refuses_a_run_with_no_assumption() -> None:
+    with pytest.raises(HistoryReaderError, match="moves run 7 records no camera"):
+        move_camera({"min_move_distance": 0.08}, 7)
 
 
 def test_moves_data_leaves_counting_sessions_without_a_run(scenario: "Scenario") -> None:

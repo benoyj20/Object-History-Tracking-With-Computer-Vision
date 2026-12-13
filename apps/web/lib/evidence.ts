@@ -52,13 +52,15 @@ const toolChange = z.object({
   happened_after: isoWithOffset.nullable(),
   happened_by: isoWithOffset,
 });
-// The assistant's class_moves result (objhist_assistant.tools): data whose
-// tracker records no moves says moves_recorded false and lists nothing.
+// The assistant's class_moves result (objhist_assistant.tools): when no
+// session asked about has its moves recorded, moves_recorded is false and
+// nothing is listed; otherwise sessions_without_moves names those that do not.
 const movesResult = z.object({
   moves_recorded: z.boolean(),
   moves: z.array(z.unknown()),
   truncated: z.boolean().default(false),
   moved_counts: z.record(z.string(), z.number()).default({}),
+  sessions_without_moves: z.array(z.string()).default([]),
 });
 const toolMove = z.object({
   session_id: z.string(),
@@ -223,13 +225,20 @@ export function describeEvidence(item: Evidence): EvidenceView {
         : latest
           ? `; latest: ${describeMove(latest)}`
           : "";
-      // Unrecorded moves are unknown, not none; recorded ones assume the
-      // camera stayed still (ADR 0012).
+      // Unrecorded moves are unknown, not none (ADR 0012).
+      const unrecorded = result.data.sessions_without_moves.length;
       const found = !result.data.moves_recorded
-        ? "This data does not record moves, so whether anything moved is unknown."
-        : total === 0
-          ? "No move recorded."
-          : `${plural(total, "move")} found${listed}.`;
+        ? "Moves were not recorded here, so whether anything moved is unknown."
+        : [
+            total === 0
+              ? "No move recorded."
+              : `${plural(total, "move")} found${listed}.`,
+            unrecorded > 0
+              ? `Moves were not recorded for ${plural(unrecorded, "session")}, so whether anything moved in ${unrecorded === 1 ? "it" : "them"} is unknown.`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
       return {
         title: scope ? `Moves (${scope})` : "Moves",
         detail: found,

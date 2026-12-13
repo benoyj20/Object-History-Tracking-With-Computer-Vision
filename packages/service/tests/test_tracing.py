@@ -153,6 +153,8 @@ def test_turns_of_one_conversation_share_a_session(
     api.replies += [
         scripted.message(scripted.text("First.")),
         scripted.message(scripted.text("It was 6 cups.")),
+        # Sent back because no lookup gave 6 cups; the model repeats it.
+        scripted.message(scripted.text("It was 6 cups.")),
     ]
 
     with client:

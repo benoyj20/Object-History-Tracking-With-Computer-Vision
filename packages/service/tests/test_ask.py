@@ -20,7 +20,7 @@ def test_answer_carries_evidence_and_provenance(
     at = {"at": "2026-12-01T09:20:00-05:00"}
     api.replies += [
         scripted.message(scripted.tool_use("t1", "counts_at", at), stop_reason="tool_use"),
-        scripted.message(scripted.text("One cup, between 9:12 and 9:18 am.")),
+        scripted.message(scripted.text("One cup, as of 9:18 am.")),
     ]
 
     response = client.post("/ask", json={"question": "How many cups at 9:20?"})
@@ -28,7 +28,7 @@ def test_answer_carries_evidence_and_provenance(
     assert response.status_code == 200
     body = response.json()
     assert body["outcome"] == "answered"
-    assert body["text"] == "One cup, between 9:12 and 9:18 am."
+    assert body["text"] == "One cup, as of 9:18 am."
     assert body["turn"] == 1
     assert len(body["conversation_id"]) == 32
     assert body["asked_at"] == "2026-12-01T20:00:00-05:00"
@@ -68,7 +68,7 @@ def test_a_question_about_one_session_sees_only_that_session(
         scripted.message(
             scripted.tool_use("t2", "counts_at", {"at": None}), stop_reason="tool_use"
         ),
-        scripted.message(scripted.text("Two cups.")),
+        scripted.message(scripted.text("Some cups.")),
     ]
 
     response = client.post(

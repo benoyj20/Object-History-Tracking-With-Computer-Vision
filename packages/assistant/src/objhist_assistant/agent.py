@@ -4,6 +4,12 @@
 tool call the model makes through `tools.run_tool`, and returns the model's final answer with
 the record of what produced it (data preset, model, prompt version, tool calls).
 
+Before an answer is returned, `answer_check.check_answer` looks for each time and count it states
+in what the turn's lookups returned. When one is not there, the model is shown those statements
+and asked to write the answer again from the lookup results, at most `MAX_CORRECTIONS` times; the
+record keeps the statements it was asked to correct. The answer returned is still checked by the
+caller, so one that stays wrong is shown with its unmatched statements, never passed as checked.
+
 A turn that does not end in an answer (the model declines, the reply is cut off, the tool-round
 limit is reached, or the API fails) is removed from the conversation, so the stored history
 always alternates complete question and answer turns and a failed turn can simply be asked
@@ -31,6 +37,7 @@ from anthropic.types.beta import (
     BetaToolUseBlock,
 )
 
+from objhist_assistant.answer_check import check_answer
 from objhist_assistant.history_reader import HistoryReader
 from objhist_assistant.prompt import PROMPT_VERSION, SYSTEM_PROMPT
 from objhist_assistant.tools import TOOL_DEFINITIONS, run_tool
@@ -49,6 +56,10 @@ MAX_OUTPUT_TOKENS = 16_000
 MAX_TOOL_ROUNDS = 8
 """Requests per question that may end in tool calls. The four tools answer any question in a
 few rounds; reaching the limit means the model is going in circles."""
+
+MAX_CORRECTIONS = 1
+"""Times one answer is sent back because a time or count in it is not in its lookups. One
+rewrite fixes a mistyped time; more would only repeat a disagreement the page shows anyway."""
 
 REQUEST_TIMEOUT_SECONDS = 120.0
 """Per request. The SDK retries timeouts, rate limits, and server errors twice by default."""
@@ -143,6 +154,8 @@ class Conversation:
         tool_calls: list[ToolCall] = []
         models: list[str] = []
         fell_back = False
+        corrected: list[list[str]] = []
+        """For each time the answer was sent back, the statements it was asked to correct."""
 
         def finish(outcome: Outcome, text: str, stop_reason: str | None) -> Answer:
             if outcome != "answered":
@@ -161,13 +174,18 @@ class Conversation:
                     {"name": c.name, "arguments": c.arguments, "is_error": c.is_error}
                     for c in tool_calls
                 ],
+                "corrected_claims": corrected,
             }
             return Answer(
                 outcome, text, tuple(tool_calls), tuple(dict.fromkeys(models)), fell_back, record
             )
 
         try:
-            for _ in range(MAX_TOOL_ROUNDS + 1):
+            requests = 0
+            # A request that answers ends the loop, except when the answer is sent back: that
+            # request does not count against the lookup rounds.
+            while requests < MAX_TOOL_ROUNDS + 1 + len(corrected):
+                requests += 1
                 response = self._send()
                 models.append(response.model)
                 fell_back = fell_back or _served_by_fallback(response)
@@ -184,7 +202,14 @@ class Conversation:
                     if not text:
                         return finish("incomplete", NO_TEXT_MESSAGE, response.stop_reason)
                     self._messages.append({"role": "assistant", "content": content})
-                    return finish("answered", text, response.stop_reason)
+                    unmatched = self._unmatched(text, tool_calls)
+                    if not unmatched or len(corrected) >= MAX_CORRECTIONS:
+                        return finish("answered", text, response.stop_reason)
+                    corrected.append(unmatched)
+                    self._messages.append(
+                        {"role": "user", "content": [_correction_request(unmatched)]}
+                    )
+                    continue
                 tool_uses = [b for b in content if b.type == "tool_use"]
                 if response.stop_reason != "tool_use" or not tool_uses:
                     return finish("incomplete", UNEXPECTED_STOP_MESSAGE, response.stop_reason)
@@ -204,6 +229,11 @@ class Conversation:
             raise
 
         return finish("incomplete", TOOL_LIMIT_MESSAGE, "tool_use")
+
+    def _unmatched(self, text: str, tool_calls: Sequence[ToolCall]) -> list[str]:
+        """The times and counts in `text` that the turn's lookups did not return."""
+        check = check_answer(text, tool_calls, self._reader.class_names())
+        return [claim.text for claim in check.claims if claim.status == "unsupported"]
 
     def _run(self, tool_use: BetaToolUseBlock) -> tuple[ToolCall, BetaToolResultBlockParam]:
         result = run_tool(self._reader, tool_use.name, tool_use.input)
@@ -252,6 +282,20 @@ def _question_content(question: str, asked_at: datetime) -> list[BetaTextBlockPa
         {"type": "text", "text": f"Current time: {asked_at.isoformat(timespec='seconds')}"},
         {"type": "text", "text": question},
     ]
+
+
+def _correction_request(unmatched: Sequence[str]) -> BetaTextBlockParam:
+    quoted = ", ".join(f"“{claim}”" for claim in unmatched)
+    return {
+        "type": "text",
+        "text": (
+            "Before your answer is shown: these statements in it are not in what your lookups "
+            f"returned: {quoted}. Write the whole answer again for the same question, copying "
+            "every time from the _text fields and every count exactly as the lookups give them "
+            "(look again if you need to), and leave out anything they do not show. Reply with "
+            "the answer only."
+        ),
+    }
 
 
 def _served_by_fallback(response: BetaMessage) -> bool:
