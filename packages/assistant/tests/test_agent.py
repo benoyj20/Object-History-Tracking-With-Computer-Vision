@@ -310,6 +310,25 @@ def test_a_time_not_in_the_lookups_is_sent_back_and_corrected(
     assert sent_back[-1]["role"] == "user"
     assert "“between 3:57 and 10:15 am”" in request["text"]
     assert "_text fields" in request["text"]
+    assert "not in what this question's lookups returned" in request["text"]
+
+
+def test_a_follow_up_from_memory_is_sent_back_to_look_it_up(
+    api: FakeApi, conversation: Conversation
+) -> None:
+    api.replies += [looked_up_cups(), message(text(RIGHT))]
+    # The follow-up repeats the earlier interval without a lookup of its own.
+    api.replies += [message(text(RIGHT)), looked_up_cups(), message(text(RIGHT))]
+
+    conversation.ask("When was a cup taken away?")
+    answer = conversation.ask("Remind me when?")
+
+    (request,) = api.requests[3]["messages"][-1]["content"]
+    assert "you made no history lookups for this question" in request["text"]
+    assert "never an earlier question's" in request["text"]
+    assert answer.text == RIGHT
+    assert [c.name for c in answer.tool_calls] == ["class_events"]
+    assert answer.record["corrected_claims"] == [["between 10:00 and 10:15 am"]]
 
 
 def test_an_answer_is_sent_back_at_most_once(api: FakeApi, conversation: Conversation) -> None:

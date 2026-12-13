@@ -207,7 +207,10 @@ class Conversation:
                         return finish("answered", text, response.stop_reason)
                     corrected.append(unmatched)
                     self._messages.append(
-                        {"role": "user", "content": [_correction_request(unmatched)]}
+                        {
+                            "role": "user",
+                            "content": [_correction_request(unmatched, looked_up=bool(tool_calls))],
+                        }
                     )
                     continue
                 tool_uses = [b for b in content if b.type == "tool_use"]
@@ -284,16 +287,22 @@ def _question_content(question: str, asked_at: datetime) -> list[BetaTextBlockPa
     ]
 
 
-def _correction_request(unmatched: Sequence[str]) -> BetaTextBlockParam:
+def _correction_request(unmatched: Sequence[str], *, looked_up: bool) -> BetaTextBlockParam:
     quoted = ", ".join(f"“{claim}”" for claim in unmatched)
+    lookups = (
+        "you made no history lookups for this question, and"
+        if not looked_up
+        else "they are not in what this question's lookups returned, and"
+    )
     return {
         "type": "text",
         "text": (
-            "Before your answer is shown: these statements in it are not in what your lookups "
-            f"returned: {quoted}. Write the whole answer again for the same question, copying "
-            "every time from the _text fields and every count exactly as the lookups give them "
-            "(look again if you need to), and leave out anything they do not show. Reply with "
-            "the answer only."
+            f"Before your answer is shown: these statements in it cannot be checked: {quoted}; "
+            f"{lookups} answers are checked only against the lookups made for the question "
+            "they answer, never an earlier question's. Use the tools now to look up what the "
+            "answer states, then write the whole answer again, copying every time from the "
+            "_text fields and every count exactly as the lookups give them, and leave out "
+            "anything they do not show. Reply with the answer only."
         ),
     }
 
