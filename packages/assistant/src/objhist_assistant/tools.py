@@ -22,7 +22,6 @@ from objhist_assistant.history_reader import (
     HistoryReader,
     Move,
     Photo,
-    UnalignedPair,
 )
 from objhist_assistant.spatial import place_objects
 
@@ -44,14 +43,15 @@ COUNTING_NOTE_WITH_MOVES = (
 
 MOVES_NOTE = (
     "A move means a box of this class left one spot and a box of the class stands at another "
-    "in a later photo, once the photos are lined up to take out the camera's own movement. "
-    "It cannot say which item of the class moved; two identical items trading places is not "
-    "seen; and one item taken away while another of its class is put down elsewhere looks like "
-    "a move. from_region and to_region are thirds of each photo as the camera saw it, not "
-    "directions in the kitchen; distance is a fraction of the photo's long side. Between the "
-    "photos in unknown_intervals the camera could not be followed, so whether anything moved "
-    "there is unknown, not 'nothing moved'. moved_counts counts every matching move, including "
-    "any not listed. The move rule has not yet been checked against labelled moves."
+    "in a later photo. Positions are compared directly, assuming the camera stayed fixed (as "
+    "on a phone stand); if the camera moved between two photos, every object seems to move, "
+    "so when most classes moved between the same two photos, say the camera may have moved "
+    "rather than reporting each as certain. It cannot say which item of the class moved; two "
+    "identical items trading places is not seen; and one item taken away while another of its "
+    "class is put down elsewhere looks like a move. from_region and to_region are thirds of "
+    "each photo as the camera saw it, not directions in the kitchen; distance is a fraction of "
+    "the photo's long side. moved_counts counts every matching move, including any not listed. "
+    "The move rule has not yet been checked against labelled moves."
 )
 
 
@@ -168,14 +168,6 @@ def _move(move: Move) -> dict[str, object]:
     }
 
 
-def _unaligned(pair: UnalignedPair) -> dict[str, object]:
-    return {
-        "session_id": pair.session_id,
-        **_times("not_lined_up_after", pair.after),
-        **_times("not_lined_up_by", pair.until),
-    }
-
-
 def _list_sessions(reader: HistoryReader, arguments: str) -> dict[str, object]:
     NoInput.model_validate_json(arguments)
     return {
@@ -270,14 +262,11 @@ def _class_moves(reader: HistoryReader, arguments: str) -> dict[str, object]:
                 "moves, so the history cannot say whether anything moved"
             ),
         }
-    unknown = page.unaligned[:MAX_EVENTS_RETURNED]
     result: dict[str, object] = {
         "moves_recorded": True,
         "moves": [_move(move) for move in page.moves],
         "truncated": page.truncated,
         "moved_counts": page.moved_counts,
-        "unknown_intervals": [_unaligned(pair) for pair in unknown],
-        "unknown_intervals_truncated": len(page.unaligned) > len(unknown),
         "known_classes": list(known),
         "note": MOVES_NOTE,
     }
@@ -286,7 +275,6 @@ def _class_moves(reader: HistoryReader, arguments: str) -> dict[str, object]:
             f"no class named {class_name!r} was ever counted"
             if class_name is not None and class_name not in known
             else "no moves match these filters"
-            + (" (moves are unknown in unknown_intervals)" if unknown else "")
         )
     return result
 
@@ -419,8 +407,8 @@ _TOOLS: dict[str, _ToolSpec] = {
                 "the class, where it was and where it went (regions of each photo), how far, "
                 "and the interval it happened in: after the photo at happened_after and by the "
                 "photo at happened_by. It cannot say which item of the class moved. "
-                "moves_recorded=false means this data does not record moves at all. "
-                "unknown_intervals are photo pairs where moves could not be measured. Filters "
+                "moves_recorded=false means this data does not record moves at all. Moves "
+                "assume the camera did not move between photos. Filters "
                 "are optional (null = any); start/end keep moves whose interval overlaps that "
                 f"range. At most {MAX_EVENTS_RETURNED} moves; truncated=true means more matched. "
                 "Use it rather than comparing photos yourself."

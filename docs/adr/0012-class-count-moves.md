@@ -1,6 +1,7 @@
-# 0012: Moves in the class-count history, aligned by counter keypoints
+# 0012: Moves in the class-count history, assuming a fixed camera
 
-Date: 2026-12-11. Status: proposed (by Justin; awaiting Benoy's agreement).
+Date: 2026-12-11, revised 2026-12-12. Status: proposed (by Justin; revised to Benoy's
+fixed-camera suggestion; awaiting his agreement to the revision).
 
 ## Context
 
@@ -12,13 +13,20 @@ measurements, not tuned. The first-kitchen sessions are rearranged between shots
 photos 16 seconds apart show the fork and knife swapping sides and the plate and mug shifting
 (data card, 2026-12-11).
 
-Moves need the camera's own movement taken out. The existing alignment (`camera_alignment`)
-fits a shift, rotation and zoom to the detected boxes. On these sessions that failed:
+A move compares where objects stand in two photos, so a camera that moves between them makes
+every object appear to move. Two ways of taking the camera's movement out were tried:
 
-- A handheld camera above a counter also tilts, which that transform cannot model.
-- Only 5 to 8 boxes are available, and several of them move between shots.
-- Over all 19 sessions, only 14 of 436 photo pairs lined up every box. A first version of the
-  move rule built on it reported 912 moves, most of them alignment residue.
+- **Fitting a transform to the detected boxes** (`camera_alignment`) failed. Only 14 of 436 photo
+  pairs lined up every box, because a handheld camera also tilts and several of the 5 to 8 boxes
+  move between shots. A move rule built on it reported 912 moves, most of them alignment
+  residue.
+- **Matching counter keypoints** (SIFT, with a RANSAC homography) worked on textured counters
+  but failed on plain ones: 0 of 137 photo pairs failed in the first kitchen, 23 of 152 in the
+  second and 76 of 142 in the third. Benoy saw the same comparing it with the box alignment.
+
+Benoy's review (2026-12-12) proposed not taking out camera movement at all, and assuming videos
+are taken from a fixed phone stand. On his stand video, objects already line up within about
+0.4% of the frame (0.004 long-side units) without any alignment.
 
 ## Decision
 
@@ -26,58 +34,53 @@ fits a shift, rotation and zoom to the detected boxes. On these sessions that fa
   moves are added. `count_session --moves` writes it. Without the flag, the command still
   writes `class-count-v1`, so the default assistant preset, the demo history and video uploads
   are unchanged. Assistant presets may name `class-count-v2`. Once this ADR is accepted, the
-  defaults switch together: the command, the default preset, and video uploads (which must then
-  pass their frames folder as `--sequences-dir`).
-- **Line photos up from the counter, not the objects** (`objhist_tracking.keypoint_alignment`):
-  - Each photo is shrunk to 1280 px on its long side, and SIFT keypoints are found outside every
-    detection box.
-  - Matches must pass the ratio test (0.75) and be mutual nearest neighbours.
-  - RANSAC with a fixed seed fits a homography. Each sample uses 4 points and the normalised
-    direct linear transform, solved by SVD. The winner is refit on its inliers.
-  - The fit is refused when fewer than 15 matches agree, or less than half of them, or when the
-    homography would flip, fold, or zoom the photo past 2x. Moves across a refused pair are
-    unknown, not "no move".
-  - The countertop is a plane, so a homography maps it exactly.
+  defaults can switch together: the command, the default preset, and video uploads.
+- **The camera is assumed fixed.** Positions in different photos are compared directly, with no
+  alignment. Each run records `"camera": "fixed"` in its `settings_json`. Moves need only the
+  stored detections, not the photos.
 - **Position is where an object stands:** the middle of its box's bottom edge, in long-side
-  units. That point is on the counter plane, while a tall glass's box centre is not.
-- **A move** is a box of a class whose standing point, after alignment, is at least 0.08
-  long-side units from the matched earlier one. Boxes are paired one to one by minimum total
-  distance (Hungarian assignment). No confirmation is needed while the class's count is
-  unchanged. When the count changes, moves wait for the counting rule's confirmation, and the
-  comparison is with the first photo of the confirming run. The interval runs from the last
-  photo with a box at the old spot to the first with one at the new spot.
-- **Storage:** migration `0005_class_move_events` adds two tables. `class_move_events` holds
-  one row per move, with both detections and the distance. `class_move_gaps` holds each pair
-  of consecutive photos that could not be lined up, so readers can tell "unknown" from "no
-  move". Every threshold above is stored in the run's `settings_json`.
-- **Assistant:** with a `class-count-v2` preset, the history reader loads moves and the pairs
-  that could not be lined up. A read-only tool, `class_moves`, returns moves with their
-  interval, regions and distance, plus the photo pairs where moves are unknown. With a
+  units. That point is on the counter, while a tall glass's box centre moves when its top is
+  hidden.
+- **A move** is a box of a class whose standing point is at least 0.08 long-side units from the
+  matched earlier one. That is 20 times the stand video's 0.004 jitter. Boxes are paired one to
+  one by minimum total distance (Hungarian assignment). No confirmation is needed while the
+  class's count is unchanged. When the count changes, moves wait for the counting rule's
+  confirmation, and the comparison is with the first photo of the confirming run. The interval
+  runs from the last photo with a box at the old spot to the first with one at the new spot.
+- **Storage:** migration `0005_class_move_events` adds `class_move_events`, one row per move,
+  with both detections and the distance. The threshold is stored in the run's `settings_json`.
+- **Assistant:** with a `class-count-v2` preset, the history reader loads moves. A read-only
+  tool, `class_moves`, returns moves with their interval, regions and distance. With a
   `class-count-v1` preset it reports that moves are not recorded. The prompt
-  (`assistant-prompt-v5`) sends movement questions to that tool instead of comparing photos,
-  and forbids reporting "nothing moved" across an unknown pair. The answer check reads move
-  intervals, unknown pairs and per-class move counts.
-- **Dependency:** `packages/tracking` now declares `opencv-python`, the same package and
-  version the detector already installs.
+  (`assistant-prompt-v5`) sends movement questions to that tool instead of comparing photos.
+  The prompt and the tool's note say moves assume a fixed camera: when most classes moved
+  between the same two photos, the answer should say the camera may have moved. The answer
+  check reads move intervals and per-class move counts.
 
 ## Consequences
 
+- **Handheld sessions get false moves.** Wherever the camera shifts by more than the 0.08
+  threshold between photos, every object appears to move. Measured on 2026-12-12 over the 19
+  photo sessions, where the shift could be estimated with keypoint alignment:
+  - First kitchen (`2026-10-12-*`): camera shift median 0.020, largest 0.062. No pair crossed
+    the threshold. The fixed-camera rule gave 357 moves, against 349 with alignment.
+  - Second kitchen (`2026-10-18-*`): 12 of 129 measured pairs shifted more than 0.08, up to
+    0.38. The fixed-camera rule gave 346 moves, against 245 with alignment, which also left 23
+    pairs unknown.
+  - Third kitchen (`2026-10-24-*`): 2 of 66 measured pairs crossed 0.08. The 76 pairs that
+    could not be measured gave about 3.8 moves each, against about 3.0 on measured pairs. The
+    fixed-camera rule gave 488 moves, against 232 with alignment.
+
+  The second- and third-kitchen sessions were shot handheld, so they do not meet this ADR's
+  assumption. Moves recorded for them are not evidence of real moves. Do not use them to judge
+  the move rule.
 - Moves are per class and cannot tell identical items apart. Two cups trading places are
   invisible. A cup taken from one spot while another is put down elsewhere is recorded as one
   move.
 - A detector miss together with a false box of the same class in one photo gives a move and a
   move back. This follows from not confirming moves while the count is unchanged.
-- Counting with moves reads the photos (`--sequences-dir`, default
-  `$OBJHIST_DATA_DIR/raw/sequences`). A missing or unreadable photo stops the session. On this
-  laptop all 19 sessions (450 photos) took under a minute.
-- Measured on 2026-12-11 (informal, no labelled moves):
-  - First kitchen: 0 of 137 photo pairs failed to line up. Boxes of objects left in place
-    agreed to a median 0.005 long-side units.
-  - Second kitchen: 23 of 152 pairs failed to line up.
-  - Third kitchen: 76 of 142 pairs failed to line up, because close-ups of a plain counter
-    leave little background texture.
-  - Moves per session ranged from 1 to 152. Whether moves outside the first kitchen are real is
-    not yet checked.
+- No new dependency. The keypoint alignment code and its OpenCV dependency were removed from
+  `packages/tracking`.
 - Applying migration `0005` to a history means code without it refuses to write that history.
   Main's code, which writes video uploads, is affected until this merges.
 - The history service and web app do not show moves yet. The web app lists a `class_moves`

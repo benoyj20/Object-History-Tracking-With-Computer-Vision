@@ -317,7 +317,7 @@ def test_moves_on_counts_only_data_are_not_recorded(reader: HistoryReader) -> No
     assert run_tool(reader, "class_events", NO_FILTERS).content["note"] == COUNTING_NOTE
 
 
-def test_moves_are_listed_with_intervals_and_unknown_pairs(scenario: "Scenario") -> None:
+def test_moves_are_listed_with_intervals(scenario: "Scenario") -> None:
     scenario.add_moving_session()
     with closing(open_history_readonly(scenario.path)) as connection:
         reader = scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
@@ -336,37 +336,38 @@ def test_moves_are_listed_with_intervals_and_unknown_pairs(scenario: "Scenario")
             "happened_after_text": "4:00 pm on October 18",
             "happened_by": scenario.moving_photo(1).isoformat(),
             "happened_by_text": "4:15 pm on October 18",
-        }
-    ]
-    assert content["moved_counts"] == {"fork": 1}
-    assert content["unknown_intervals"] == [
+        },
         {
             "session_id": scenario.moving,
-            "not_lined_up_after": scenario.moving_photo(2).isoformat(),
-            "not_lined_up_after_text": "4:30 pm on October 18",
-            "not_lined_up_by": scenario.moving_photo(3).isoformat(),
-            "not_lined_up_by_text": "4:45 pm on October 18",
-        }
+            "class_name": "fork",
+            "from_region": "top left",
+            "to_region": "top left",
+            "distance": 0.18,
+            "happened_after": scenario.moving_photo(2).isoformat(),
+            "happened_after_text": "4:30 pm on October 18",
+            "happened_by": scenario.moving_photo(3).isoformat(),
+            "happened_by_text": "4:45 pm on October 18",
+        },
     ]
-    assert (content["truncated"], content["unknown_intervals_truncated"]) == (False, False)
-    assert "unknown, not 'nothing moved'" in str(content["note"])
+    assert content["moved_counts"] == {"fork": 2}
+    assert content["truncated"] is False
+    assert "unknown_intervals" not in content
+    assert "assuming the camera stayed fixed" in str(content["note"])
     assert events_note == COUNTING_NOTE_WITH_MOVES
 
 
-def test_no_moves_in_a_range_names_the_unknown_pairs(scenario: "Scenario") -> None:
+def test_no_moves_in_a_range_says_so(scenario: "Scenario") -> None:
     scenario.add_moving_session()
     with closing(open_history_readonly(scenario.path)) as connection:
         reader = scenario.reader(connection, scenario.preset(tracker_version="class-count-v2"))
         content = run_tool(
             reader,
             "class_moves",
-            {**NO_FILTERS, "start": scenario.moving_photo(2).isoformat()},
+            {**NO_FILTERS, "end": scenario.morning_photo(0).isoformat()},
         ).content
 
     assert content["moves"] == []
-    assert content["empty_reason"] == (
-        "no moves match these filters (moves are unknown in unknown_intervals)"
-    )
+    assert content["empty_reason"] == "no moves match these filters"
 
 
 def test_moves_of_an_unknown_class_say_so(scenario: "Scenario") -> None:

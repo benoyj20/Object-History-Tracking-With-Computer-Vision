@@ -51,8 +51,10 @@ A move is an object whose box center shifts by more than a threshold (**to confi
 or as a fraction of the box diagonal) while keeping its identity. The same threshold is used by
 the tracker and by ground truth, and is recorded with the results. Proposed (**to confirm**,
 [ADR 0012](adr/0012-class-count-moves.md)): the tracker `class-count-v2` uses the middle of the
-box's bottom edge, after lining the photos up from counter keypoints, with a threshold of 0.08 of
-the photo's long side. It was chosen without labelled moves.
+box's bottom edge, compared directly between photos on the assumption of a fixed camera (a phone
+stand), with a threshold of 0.08 of the photo's long side. It was chosen without labelled moves.
+Scenarios used to measure moves must be shot from a fixed camera; handheld sessions do not meet
+the tracker's assumption.
 
 ## Metrics
 

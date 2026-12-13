@@ -153,8 +153,9 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
 - [ ] Added, removed, and moved events with placement intervals between snapshots.
   Added and removed are written with intervals between two photos (an object present in the
   first photo gets an open start). The class-count tracker `class-count-v2` (2026-12-11,
-  [ADR 0012](adr/0012-class-count-moves.md), proposed) also writes moved events per class,
-  after lining photos up from counter keypoints (SIFT and a RANSAC homography). Its threshold
+  revised 2026-12-12, [ADR 0012](adr/0012-class-count-moves.md), proposed) also writes moved
+  events per class. It compares positions directly, assuming a fixed camera such as a phone
+  stand, so handheld sessions get false moves wherever the camera shifted. Its threshold
   (0.08 long-side units) still needs agreement in the
   [evaluation protocol](evaluation-protocol.md), and no labelled moves exist to measure it.
   The object tracker writes no moves; observations keep every position.

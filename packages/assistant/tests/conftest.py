@@ -19,10 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import cv2
-import numpy as np
 import pytest
-from PIL import Image
 
 from objhist_assistant.history_reader import HistoryReader, open_history_readonly
 from objhist_assistant.presets import Preset, resolve_preset
@@ -89,16 +86,8 @@ def _session(
     )
 
 
-def counter_photo(seed: int) -> Image.Image:
-    """A 1000 x 1000 px random texture standing in for the counter, for lining photos up; a
-    different seed is a view the camera cannot be followed to."""
-    blocks = np.random.default_rng(seed).integers(0, 256, size=(100, 100), dtype=np.uint8)
-    image = cv2.resize(blocks, (1000, 1000), interpolation=cv2.INTER_NEAREST)
-    return Image.fromarray(cv2.GaussianBlur(image, (5, 5), 1.0)).convert("RGB")
-
-
-# The fork moves from slot 0 to slot 3 (180 px, 0.18 of the photo) between p0 and p1; the
-# camera cannot be followed from p2 to p3, so moves there are unknown.
+# The fork moves from slot 0 to slot 3 (180 px, 0.18 of the photo) between p0 and p1, and back
+# between p2 and p3.
 MOVING_PHOTOS = ["fork plate", "_ plate _ fork", "_ plate _ fork", "fork plate"]
 
 
@@ -124,19 +113,13 @@ class Scenario:
 
     def add_moving_session(self) -> int:
         """Import `MOVING_PHOTOS` and count them with moves; returns the run's ID."""
-        last = f"{self.moving}/p{len(MOVING_PHOTOS) - 1}.jpg"
         connection = open_history_store(self.path)
         try:
             import_session(
                 connection,
                 _session(self.moving, self.moving_start, MOVING_PHOTOS, self.detector),
             )
-            summary = run_counter(
-                connection,
-                self.moving,
-                self.detector,
-                load_photo=lambda frame_id: counter_photo(2 if frame_id == last else 1),
-            )
+            summary = run_counter(connection, self.moving, self.detector, moves=True)
             return summary.tracker_run_id
         finally:
             connection.close()

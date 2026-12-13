@@ -130,17 +130,8 @@ class Move:
     to_region: str
     """Where the new box is in `happened_by`, as thirds of that photo."""
     distance: float
-    """How far it moved once the photos were lined up, as a fraction of the photo's long side."""
-
-
-@dataclass(frozen=True)
-class UnalignedPair:
-    """Two consecutive photos the camera could not be followed between: whether anything moved
-    from one to the other is unknown."""
-
-    session_id: str
-    after: Photo
-    until: Photo
+    """How far its standing point shifted, as a fraction of the photo's long side. Positions
+    are compared directly, assuming the camera did not move between the photos."""
 
 
 @dataclass(frozen=True)
@@ -152,8 +143,6 @@ class MovePage:
     """More moves matched than were returned."""
     moved_counts: dict[str, int]
     """Moves per class over every matching move, including those not returned."""
-    unaligned: tuple[UnalignedPair, ...]
-    """Pairs in the matching sessions and time range where moves are unknown."""
 
 
 @dataclass(frozen=True)
@@ -211,7 +200,6 @@ class HistoryReader:
         self.records_moves = resolved.preset.tracker_version == MOVES_TRACKER_VERSION
         self._moves = self._load_moves() if self.records_moves else ()
         """Every move of the preset's runs, by the photo that showed the new spot."""
-        self._unaligned = self._load_unaligned() if self.records_moves else ()
 
     def for_session(self, session_id: str) -> "HistoryReader":
         """A reader that sees only one covered session: its photos, its changes and its
@@ -228,7 +216,6 @@ class HistoryReader:
         scoped._photos_by_id = {p.frame_id: p for p in scoped._photos}
         scoped._changes = tuple(c for c in self._changes if c.session_id == session_id)
         scoped._moves = tuple(m for m in self._moves if m.session_id == session_id)
-        scoped._unaligned = tuple(u for u in self._unaligned if u.session_id == session_id)
         return scoped
 
     # Queries --------------------------------------------------------------------------------
@@ -372,41 +359,29 @@ class HistoryReader:
         limit: int = 100,
     ) -> MovePage:
         """Moves, oldest first, optionally for one class or session, and only those whose
-        interval overlaps `start`..`end` (both timezone-aware, both optional); with the photo
-        pairs in the same sessions and range where moves are unknown."""
+        interval overlaps `start`..`end` (both timezone-aware, both optional)."""
         for bound in (start, end):
             if bound is not None:
                 _require_aware(bound)
         if not self.records_moves:
-            return MovePage(False, (), False, {}, ())
-
-        def overlaps(after: Photo, by: Photo) -> bool:
-            return (end is None or after.captured_at <= end) and (
-                start is None or by.captured_at >= start
-            )
+            return MovePage(False, (), False, {})
 
         matching = [
             move
             for move in self._moves
             if (class_name is None or move.class_name == class_name)
             and (session_id is None or move.session_id == session_id)
-            and overlaps(move.happened_after, move.happened_by)
+            and (end is None or move.happened_after.captured_at <= end)
+            and (start is None or move.happened_by.captured_at >= start)
         ]
         moved_counts: dict[str, int] = defaultdict(int)
         for move in matching:
             moved_counts[move.class_name] += 1
-        unaligned = tuple(
-            pair
-            for pair in self._unaligned
-            if (session_id is None or pair.session_id == session_id)
-            and overlaps(pair.after, pair.until)
-        )
         return MovePage(
             True,
             tuple(matching[:limit]),
             len(matching) > limit,
             dict(sorted(moved_counts.items())),
-            unaligned,
         )
 
     def _photo_at(self, at: datetime | None) -> tuple[CountsStatus, Photo | None, Photo | None]:
@@ -510,24 +485,6 @@ class HistoryReader:
             )
         moves.sort(key=lambda m: (m.happened_by.captured_at, m.session_id, m.class_name))
         return tuple(moves)
-
-    def _load_unaligned(self) -> tuple[UnalignedPair, ...]:
-        run_ids = self.resolved.tracker_run_ids
-        if not run_ids:
-            return ()
-        placeholders = ", ".join("?" for _ in run_ids)
-        rows = self._connection.execute(
-            "SELECT r.session_id, g.frame_before_id, g.frame_after_id "
-            "FROM class_move_gaps g JOIN tracker_runs r USING (tracker_run_id) "
-            f"WHERE g.tracker_run_id IN ({placeholders})",
-            run_ids,
-        ).fetchall()
-        pairs = [
-            UnalignedPair(session_id, self._known_photo(before), self._known_photo(after))
-            for session_id, before, after in rows
-        ]
-        pairs.sort(key=lambda p: p.after.captured_at)
-        return tuple(pairs)
 
     def _known_photo(self, frame_id: str) -> Photo:
         photo = self._photos_by_id.get(frame_id)

@@ -127,7 +127,6 @@ class _Count:
 _INTERVAL_KEYS = (
     ("happened_after", "happened_by"),
     ("first_photo_at", "last_photo_at"),
-    ("not_lined_up_after", "not_lined_up_by"),
 )
 """A change's or move's interval, a session's span, and a photo pair where moves are unknown,
 in the tools' results."""

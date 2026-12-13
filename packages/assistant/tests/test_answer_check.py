@@ -522,7 +522,7 @@ def test_the_check_reads_real_tool_results(reader: HistoryReader) -> None:
 
 def test_the_check_reads_moves(scenario: "Scenario") -> None:
     """The moving session: a fork moved between 4:00 and 4:15 pm (-04:00) on October 18, and
-    moves are unknown between 4:30 and 4:45 pm."""
+    back between 4:30 and 4:45 pm."""
     scenario.add_moving_session()
     arguments = {"class_name": None, "session_id": None, "start": None, "end": None}
     with closing(open_history_readonly(scenario.path)) as connection:
@@ -531,13 +531,13 @@ def test_the_check_reads_moves(scenario: "Scenario") -> None:
     lookups = [ToolCall("class_moves", arguments, result.is_error, result.content)]
 
     good = check_answer(
-        "1 fork moved, between 4:00 and 4:15 pm; between 4:30 and 4:45 pm it is unknown.",
+        "2 forks moved: between 4:00 and 4:15 pm, and back between 4:30 and 4:45 pm.",
         lookups,
     )
-    bad = check_answer("2 forks moved between 4:15 and 4:30 pm.", lookups)
+    bad = check_answer("3 forks moved between 4:15 and 4:30 pm.", lookups)
 
     assert good.status == "verified", good.claims
     assert claims(bad) == [
-        ("count", "2 forks", "unsupported"),
+        ("count", "3 forks", "unsupported"),
         ("interval", "between 4:15 and 4:30 pm", "unsupported"),
     ]

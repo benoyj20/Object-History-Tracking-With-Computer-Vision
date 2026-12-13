@@ -19,10 +19,10 @@ is confirmed:
   one event over the whole span (2 to 4), not invented steps in between.
 
 Moves (`class-count-v2`, with `MoveSettings`; `class-count-v1` records none). Each class keeps
-where its boxes stood in the last photo whose count was accepted, carried from photo to photo
-by the camera moves the caller measured from the photos (`class_moves.camera_moves`). A box
-that ends up at least `min_move_distance` from where it was is a move, placed between the last
-photo with a box at the old spot and the first photo with one at the new spot:
+where its boxes stood in the last photo whose count was accepted. Positions are compared
+directly, assuming a fixed camera (`class_moves`). A box that ends up at least
+`min_move_distance` from where it was is a move, placed between the last photo with a box at
+the old spot and the first photo with one at the new spot:
 
 - When a photo shows the class's confirmed count, its boxes are compared with the accepted
   positions straight away. A move needs no confirmation: the count did not change, so there
@@ -33,8 +33,6 @@ photo with a box at the old spot and the first photo with one at the new spot:
   the smaller of the two counts are the added or removed items, not moves.
 - A photo whose count differs and is never confirmed is skipped: the comparison is made with
   the next photo showing the confirmed count, so the interval spans the skipped photos.
-- When two consecutive photos cannot be lined up, every class's accepted positions are dropped
-  and the next accepted photo starts afresh: moves across that gap are unknown, not absent.
 
 What counting cannot see, by design: one item swapped for another of the same class, and an
 item added while another of its class is removed in the same interval, since the count does not
@@ -55,7 +53,6 @@ from objhist_tracking.class_moves import (
     moved_boxes,
     placed_boxes,
 )
-from objhist_tracking.keypoint_alignment import Homography
 from objhist_tracking.tracker import (
     REMOVAL_MISSING_FRAMES,
     TrackerFrame,
@@ -135,8 +132,7 @@ class MoveEvent:
     detection_before_id: int
     detection_after_id: int
     distance: float
-    """Between the two standing points (box bottom centres) after lining the photos up, in
-    long-side units."""
+    """Between the two standing points (box bottom centres), in long-side units."""
 
 
 @dataclass(frozen=True)
@@ -146,9 +142,6 @@ class CountResult:
     """Each class's confirmed count after the last photo; classes never seen are left out."""
     moves: tuple[MoveEvent, ...] = ()
     """Empty without `MoveSettings`."""
-    unaligned_gaps: tuple[tuple[str, str], ...] = ()
-    """Consecutive photo pairs (earlier frame ID, later frame ID) that could not be lined up,
-    so moves across them are unknown. Always empty without `MoveSettings`."""
 
 
 @dataclass
@@ -157,8 +150,8 @@ class _PendingCount:
 
     count: int
     first_frame_id: str
-    boxes: tuple[PlacedBox, ...] | None
-    """The class's boxes in `first_frame_id`, carried along; None once the camera was lost."""
+    boxes: tuple[PlacedBox, ...]
+    """The class's boxes in `first_frame_id`."""
     frames: int = 1
 
 
@@ -167,40 +160,20 @@ class _ClassCount:
     confirmed: int
     last_confirmed_frame_id: str
     """The latest photo whose count equalled `confirmed`."""
-    accepted: tuple[PlacedBox, ...] | None
-    """The class's boxes in that photo, carried into the latest photo's coordinates; None when
-    the camera could not be followed since."""
+    accepted: tuple[PlacedBox, ...]
+    """The class's boxes in that photo."""
     pending: _PendingCount | None = None
 
 
-def count_classes(
-    frames: Sequence[TrackerFrame],
-    settings: CountSettings,
-    camera_moves: Sequence[Homography | None] = (),
-) -> CountResult:
-    """Count each class through one session's processed photos, given in capture order.
-
-    With `MoveSettings`, `camera_moves` holds the camera move from each photo to the next (one
-    fewer than the photos), None where the two could not be lined up."""
+def count_classes(frames: Sequence[TrackerFrame], settings: CountSettings) -> CountResult:
+    """Count each class through one session's processed photos, given in capture order."""
     check_frame_sequence(frames)
-    if settings.moves is not None and len(camera_moves) != max(0, len(frames) - 1):
-        raise TrackerInputError(
-            f"{len(frames)} photos need {max(0, len(frames) - 1)} camera moves, "
-            f"got {len(camera_moves)}"
-        )
     states: dict[str, _ClassCount] = {}
     events: list[CountEvent] = []
     moves: list[MoveEvent] = []
-    unaligned_gaps: list[tuple[str, str]] = []
     previous_frame_id: str | None = None
-    for index, frame in enumerate(frames):
+    for frame in frames:
         boxes = placed_boxes(frame, settings.min_confidence)
-        if settings.moves is not None and previous_frame_id is not None:
-            transform = camera_moves[index - 1]
-            if transform is None:
-                unaligned_gaps.append((previous_frame_id, frame.frame_id))
-            for state in states.values():
-                _carry(state, transform)
         for class_name in sorted(boxes.keys() | states.keys()):
             here = boxes.get(class_name, ())
             state = states.get(class_name)
@@ -211,8 +184,7 @@ def count_classes(
                         CountEvent(class_name, "added", 0, len(here), None, frame.frame_id)
                     )
                     continue
-                # A class first seen after the start had a count of 0 in every earlier photo,
-                # and no boxes, so there is nothing whose position could be lost.
+                # A class first seen after the start had a count of 0 in every earlier photo.
                 state = states[class_name] = _ClassCount(0, previous_frame_id, ())
             event, shifts = _observe(state, class_name, here, frame.frame_id, settings)
             if event is not None:
@@ -223,22 +195,7 @@ def count_classes(
         tuple(events),
         {name: state.confirmed for name, state in sorted(states.items()) if state.confirmed},
         tuple(moves),
-        tuple(unaligned_gaps),
     )
-
-
-def _carry(state: _ClassCount, transform: Homography | None) -> None:
-    """Bring a class's remembered positions into the new photo's coordinates, or forget them
-    when the camera move between the photos is unknown."""
-    if transform is None:
-        state.accepted = None
-        if state.pending is not None:
-            state.pending.boxes = None
-        return
-    if state.accepted is not None:
-        state.accepted = tuple(box.carried(transform) for box in state.accepted)
-    if state.pending is not None and state.pending.boxes is not None:
-        state.pending.boxes = tuple(box.carried(transform) for box in state.pending.boxes)
 
 
 def _observe(
@@ -281,11 +238,9 @@ def _observe(
 
 
 def _shifts(
-    before: tuple[PlacedBox, ...] | None,
-    after: tuple[PlacedBox, ...] | None,
-    settings: CountSettings,
+    before: tuple[PlacedBox, ...], after: tuple[PlacedBox, ...], settings: CountSettings
 ) -> tuple[BoxShift, ...]:
-    if settings.moves is None or before is None or after is None:
+    if settings.moves is None:
         return ()
     return moved_boxes(before, after, settings.moves)
 

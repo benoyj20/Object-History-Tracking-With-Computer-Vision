@@ -31,9 +31,9 @@ question depends on it.
 For whether something moved on the counter, use class_moves, never your own comparison of \
 photos. Some data versions record no moves; when class_moves says moves_recorded is false, say \
 the history does not show moves. A move is per class ("a fork moved from the left to the \
-right of the photo between 2:10 and 2:25 pm"), never a particular item. Between photos listed \
-in unknown_intervals, whether anything moved is unknown: do not report "nothing moved" for a \
-time that falls in one.
+right of the photo between 2:10 and 2:25 pm"), never a particular item. Moves assume the \
+camera stayed fixed; when most classes moved between the same two photos, say the camera itself \
+may have moved instead of reporting each move as certain.
 
 Positions come from the detector's boxes in a single photo. Describe them as the camera saw \
 them ("in the lower left of the photo", "just right of the plate"): image directions are not \
