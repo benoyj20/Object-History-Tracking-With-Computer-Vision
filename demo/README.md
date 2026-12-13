@@ -4,7 +4,8 @@ One command runs the whole system on the files in this folder:
 
 1. the trained detector on three photos;
 2. a real session recorded as an object history (detect, save, count, find moves);
-3. the web page on that history.
+3. the assistant's answers about that history, recorded with Claude;
+4. the web page on that history.
 
 ## What is in this folder
 
@@ -16,6 +17,7 @@ demo:
 | `model/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15.pt` | The trained detector: YOLO26s fine-tuned on counter photos (1280 px, 15 epochs). SHA-256 starts `57f3572d41b0`. Training and scores: [docs/detector-results.md](../docs/detector-results.md). |
 | `images/kitchen-1.jpg` to `kitchen-3.jpg` | Three test-split photos, one from each of three kitchens. Downscaled to 2048 px, with EXIF and GPS removed. |
 | `sessions/video-2026-12-09-160330-r2/` | 36 still photos picked from a phone video recorded on 9 December 2026, after the detector was trained. `manifest.csv` holds their capture times. |
+| `recorded-answers.json` | Three questions asked of the session's history with Claude on 13 December 2026, with the full answers and the lookups behind them. |
 | `output/`, `history/` | What the demo wrote. Each run replaces them. |
 
 ## Run it
@@ -74,7 +76,13 @@ then a spinner while it works, then its output. The steps are:
      22 changes; 0 moves on the counter
    ```
 
-8. **The web page.** On the first run it installs the web app's packages. It then starts the
+8. **The assistant, in recorded answers.** Three questions asked of this same history with
+   Claude, saved in `recorded-answers.json`, so they show without a Claude key. Each shows the
+   answer, the read-only lookups it made, and how many of its times and counts a check found in
+   those lookups. The demo refuses them if the detector differs from the one they were asked of.
+   Asked live, the answers can be worded differently.
+
+9. **The web page.** On the first run it installs the web app's packages. It then starts the
    history service and the web app, with their logs in `history/logs/`, and opens
    http://127.0.0.1:3000/app. The terminal says what to try on the page:
    - step through the 36 photos with their boxes;
@@ -100,8 +108,9 @@ pnpm --filter @objhist/web dev
 ```
 
 **The Ask tab** answers questions such as "when was the plate taken away?" from the history. It
-needs Claude credentials (`ANTHROPIC_API_KEY` in a `.env` file at the repository root). Without
-them, the page says the assistant is not configured and everything else still works.
+needs a Claude key: put `ANTHROPIC_API_KEY=...` in a `.env` file in the repository folder. Without
+one, the page says the assistant is not set up and everything else still works. A key added
+while the demo runs is used once the page is reloaded; there is no need to restart.
 
 ## What this shows and what it does not
 

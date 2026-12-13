@@ -6,12 +6,14 @@ open the history.
 """
 
 import logging
+import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from pydantic import ValidationError
 
 from objhist_assistant.agent import Conversation
 
@@ -19,6 +21,7 @@ from .conversations import ConversationStore
 from .errors import install_error_handlers
 from .history import (
     AssistantReady,
+    AssistantUnconfigured,
     ClientFactory,
     LoadedHistory,
     default_client_factory,
@@ -51,30 +54,65 @@ def create_app(
     conversation_clock: Callable[[], datetime] | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
     video_runner: CommandRunner = run_command,
+    reread_settings: Callable[[], ServiceSettings] | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass their own settings and client factory, so they never read
-    the real `.env` or find a locally saved Claude login."""
-    settings = settings or ServiceSettings()
+    the real `.env` or find a locally saved Claude login.
+
+    While the assistant has no credentials, `reread_settings` is called again before each
+    status check and question, so a key put in `.env` after startup is used without a
+    restart. It defaults to reading `.env` again when the settings were read here."""
+    if settings is None:
+        settings = ServiceSettings()
+        reread_settings = reread_settings or ServiceSettings
     history = load_history(settings, clock())
     assistant = load_assistant(settings, client_factory)
-    conversations = None
-    if isinstance(history, LoadedHistory) and isinstance(assistant, AssistantReady):
-        first_reader, ready = history.reader, assistant
 
+    def conversations_for(ready: AssistantReady, loaded: LoadedHistory) -> ConversationStore:
         def new_conversation(session_id: str | None) -> Conversation:
             # The history now, which a finished video may have reloaded; a conversation
             # already under way keeps the history it started with.
             current = state.history
-            reader = current.reader if isinstance(current, LoadedHistory) else first_reader
+            reader = current.reader if isinstance(current, LoadedHistory) else loaded.reader
             if session_id is not None:
                 reader = session_reader(reader, session_id)
             if conversation_clock is None:
                 return Conversation(ready.client, reader, model=ready.model)
             return Conversation(ready.client, reader, model=ready.model, clock=conversation_clock)
 
-        conversations = ConversationStore(new_conversation, tracer=ask_tracer(settings, history))
+        return ConversationStore(new_conversation, tracer=ask_tracer(settings, loaded))
+
+    conversations = None
+    if isinstance(history, LoadedHistory) and isinstance(assistant, AssistantReady):
+        conversations = conversations_for(assistant, history)
     session_names = SessionNames(settings.resolved_session_names_path)
     state = ServiceState(settings, history, assistant, conversations, session_names)
+    assistant_lock = threading.Lock()
+
+    def retry_assistant() -> None:
+        """Only the Claude settings (key and model) are taken from the fresh read; the
+        history and everything else stay as the service started with them."""
+        if reread_settings is None or isinstance(state.assistant, AssistantReady):
+            return
+        with assistant_lock:
+            if isinstance(state.assistant, AssistantReady):
+                return
+            try:
+                fresh_settings = reread_settings()
+            except ValidationError as error:
+                # The messages name the setting and the rule, never the value given.
+                problems = "; ".join(
+                    f"{'.'.join(str(part) for part in problem['loc'])}: {problem['msg']}"
+                    for problem in error.errors()
+                )
+                state.assistant = AssistantUnconfigured(f"The .env file is not valid: {problems}")
+                return
+            fresh = load_assistant(fresh_settings, client_factory)
+            if isinstance(fresh, AssistantReady) and isinstance(state.history, LoadedHistory):
+                state.conversations = conversations_for(fresh, state.history)
+            state.assistant = fresh
+
+    state.retry_assistant = retry_assistant
     # Histories replaced by a reload stay open until shutdown: a request that started before
     # the reload may still be reading the old one.
     retired: list[LoadedHistory] = []

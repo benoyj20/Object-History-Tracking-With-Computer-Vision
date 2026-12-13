@@ -30,6 +30,7 @@ demo/output/
 demo/model/
 demo/sessions/
 demo/history/
+demo/recorded-answers.json
 
 # Training output and model weights
 runs/

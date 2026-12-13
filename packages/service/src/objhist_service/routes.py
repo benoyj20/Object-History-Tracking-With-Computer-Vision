@@ -87,6 +87,7 @@ History = Annotated[LoadedHistory, Depends(_history)]
 def health(state: State) -> Health:
     """Always 200 while the service runs, so the page can tell "unconfigured" from
     "unreachable"."""
+    state.retry_assistant()
     history = state.history
     if isinstance(history, LoadedHistory):
         sessions = history.reader.sessions()
@@ -379,6 +380,7 @@ def photo(
 def ask(body: AskIn, history: History, state: State) -> AskOut:
     """Ask the assistant. Questions run one at a time; a refusal is a normal answer with
     `outcome="declined"`, not an error."""
+    state.retry_assistant()
     if state.conversations is None or not isinstance(state.assistant, AssistantReady):
         detail = getattr(state.assistant, "detail", "The assistant is not configured.")
         raise ServiceError("assistant-unconfigured", 503, "Assistant not configured", detail)

@@ -519,7 +519,7 @@ export function AskPanel({
             in the repository’s{" "}
             <code className="rounded bg-surface px-1">.env</code> file (or run{" "}
             <code className="rounded bg-surface px-1">ant auth login</code>),
-            then restart the service. The photos and changes on this page work
+            then reload this page. The photos and changes on this page work
             without it.
           </p>
           {unconfiguredDetail ? (

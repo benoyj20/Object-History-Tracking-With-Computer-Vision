@@ -1,4 +1,4 @@
-"""Loading the history and the assistant once, at startup.
+"""Loading the history and the assistant at startup.
 
 One `HistoryReader` serves every request. It reads its photos and events when it is built and
 does not change afterwards, and its connection is read-only. Worker threads share it; the
@@ -128,7 +128,8 @@ def load_assistant(
     except AssistantError as error:
         return AssistantUnconfigured(
             f"{error}. Put ANTHROPIC_API_KEY=... in the repository's .env file (or run "
-            "ant auth login), then restart the service."
+            "ant auth login); the service checks again on each question and page load, so "
+            "no restart is needed."
         )
 
 

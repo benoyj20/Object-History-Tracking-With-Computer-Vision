@@ -269,7 +269,9 @@ def test_full_demo_reads_the_first_photo_of_the_detectors_file(tmp_path: Path) -
 
 
 def test_full_demo_tells_what_to_try_on_the_page() -> None:
-    recorded = full_demo.RecordedDemo(history_lines=[], photo_count=36, change_count=22)
+    recorded = full_demo.RecordedDemo(
+        history_lines=[], photo_count=36, change_count=22, detector_version="det-v1"
+    )
 
     with_claude = full_demo.ready_instructions(recorded, opened=True, assistant_configured=True)
     without = full_demo.ready_instructions(recorded, opened=False, assistant_configured=False)
@@ -284,3 +286,44 @@ def test_full_demo_tells_what_to_try_on_the_page() -> None:
     assert "Press Ctrl+C here to stop" in text
     assert without[0].endswith("(open it in your browser)")
     assert "assistant is not configured" in "\n".join(without)
+
+
+def _recorded(detector: str = "det-v1") -> dict[str, object]:
+    response = {
+        "text": "The plate was taken away between 4:04:04 and 4:04:07 pm.",
+        "model": "claude-test",
+        "prompt_version": "assistant-prompt-v14",
+        "data": {"detector_version": detector},
+        "check": {
+            "claims": [
+                {"text": "between 4:04:04 and 4:04:07 pm", "status": "supported"},
+                {"text": "2 cups", "status": "unsupported"},
+            ]
+        },
+        "evidence": [
+            {"tool": "class_events", "arguments": {"class_name": "plate", "session_id": None}},
+            {"tool": "class_events", "arguments": {"class_name": "plate", "session_id": None}},
+        ],
+    }
+    return {
+        "recorded_at": "2026-12-13T23:33:09+00:00",
+        "answers": [{"question": "When was the plate taken away?", "response": response}],
+    }
+
+
+def test_full_demo_shows_recorded_answers_with_their_lookups_and_check() -> None:
+    assert full_demo.recorded_answer_lines(_recorded(), "det-v1") == [
+        "Q: When was the plate taken away?",
+        "   The plate was taken away between 4:04:04 and 4:04:07 pm.",
+        "   Looked up: class_events (class_name plate)",
+        "   Check: 1 of 2 times and counts found in the lookups",
+        "",
+        "Recorded 2026-12-13 with claude-test (assistant-prompt-v14) on this same history.",
+    ]
+
+
+def test_full_demo_refuses_answers_recorded_on_another_history() -> None:
+    with pytest.raises(full_demo.DemoError, match="recorded with detector det-v0"):
+        full_demo.recorded_answer_lines(_recorded("det-v0"), "det-v1")
+    with pytest.raises(full_demo.DemoError, match="holds no answers"):
+        full_demo.recorded_answer_lines({"answers": []}, "det-v1")

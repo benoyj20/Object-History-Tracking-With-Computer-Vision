@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from objhist_service.settings import ServiceSettings
 
 if TYPE_CHECKING:
-    from conftest import Service
+    from conftest import FakeApi, Scripted, Service
 
 MORNING = "2026-12-01-0900"
 EVENING = "2026-12-01-1830"
@@ -272,3 +272,34 @@ def test_snapshot_counts_by_photo_match_counts_by_time(client: TestClient) -> No
         assert [c["class_name"] for c in snapshot["confirmed"]["changes_in_progress"]] == [
             c["class_name"] for c in counts["changes_in_progress"]
         ], number
+
+
+def test_a_key_added_to_env_after_startup_is_used_without_a_restart(
+    service: "Service", api: "FakeApi", scripted: type["Scripted"]
+) -> None:
+    key: list[str | None] = [None]
+    api.replies.append(scripted.message(scripted.text("Hello.")))
+
+    with service.client(
+        configured=False, reread_settings=lambda: service.settings(ANTHROPIC_API_KEY=key[0])
+    ) as client:
+        before = client.get("/health").json()["assistant"]
+        key[0] = "sk-ant-added-later"
+        after = client.get("/health").json()["assistant"]
+        ask = client.post("/ask", json={"question": "Hi?"})
+
+    assert before["configured"] is False
+    assert after["configured"] is True
+    assert ask.status_code == 200
+    assert ask.json()["text"] == "Hello."
+
+
+def test_an_invalid_env_file_is_named_without_its_values(service: "Service") -> None:
+    def invalid() -> ServiceSettings:
+        return service.settings(video_device="sk-ant-secret; rm")
+
+    with service.client(configured=False, reread_settings=invalid) as client:
+        detail = client.get("/health").json()["assistant"]["detail"]
+
+    assert detail.startswith("The .env file is not valid: video_device")
+    assert "sk-ant-secret" not in detail

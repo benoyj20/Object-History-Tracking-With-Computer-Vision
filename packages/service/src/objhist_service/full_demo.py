@@ -26,8 +26,10 @@ is the project's own command, run in turn:
 7. It prints each session's history: what was there at the first photo, every change as the
    interval between the last photo before it and the first photo after it (the photos are
    snapshots, so the exact moment is not known), and the counts at the last photo.
-8. It starts the history service on the new history and the web app, and opens
-   http://127.0.0.1:3000/app. Ctrl+C stops both. `--no-web` ends after step 7.
+8. Recorded answers from the assistant on this history (`demo/recorded-answers.json`), so its
+   answers show even without a Claude key.
+9. It starts the history service on the new history and the web app, and opens
+   http://127.0.0.1:3000/app. Ctrl+C stops both. `--no-web` ends after step 8.
 
 Everything it writes goes to `demo/output/` and `demo/history/`, replacing an earlier run's
 files. `demo/history/service.env` holds the service settings, to start it by hand with
@@ -69,6 +71,9 @@ DEMO_IMAGES_DIR = Path("demo/images")
 DEMO_OUTPUT_DIR = Path("demo/output")
 DEMO_SESSIONS_DIR = Path("demo/sessions")
 DEMO_HISTORY_DIR = Path("demo/history")
+RECORDED_ANSWERS = Path("demo/recorded-answers.json")
+"""Real answers from the assistant on the demo history, each the service's full /ask response,
+recorded with a Claude key so the demo can show them on a machine without one."""
 DEMO_WEIGHTS = Path("demo/model") / f"{DEFAULT_VIDEO_WEIGHTS.parent.parent.name}.pt"
 """A copy handed out with the demo, named after its run so the detector version (which
 `objhist_detection.detect` takes from the run's folder or else the file name) stays the same."""
@@ -250,8 +255,8 @@ def _counts_text(counts: dict[str, int]) -> str:
     return ", ".join(f"{name} {count}" for name, count in sorted(counts.items())) or "nothing"
 
 
-def _number_of(count: int, word: str) -> str:
-    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+def _number_of(count: int, word: str, plural: str | None = None) -> str:
+    return f"{count} {word}" if count == 1 else f"{count} {plural or word + 's'}"
 
 
 def _change_line(change: CountChange) -> str:
@@ -339,7 +344,8 @@ Object history demo
 This runs the whole system on the files in demo/, one step at a time:
   1-3  the trained detector finds the objects in photos and draws a box around each
   4-7  a real session, still photos from a phone video, is recorded as an object history
-  8    the web page opens on that history in your browser
+  8    recorded answers from the assistant about that history
+  9    the web page opens on that history in your browser
 It takes about a minute with an NVIDIA GPU and a few minutes on a CPU.
 Press Ctrl+C at any time to stop."""
 PHOTO_SUFFIXES = (".jpg", ".jpeg", ".png")
@@ -352,6 +358,7 @@ class RecordedDemo:
     history_lines: list[str]
     photo_count: int
     change_count: int
+    detector_version: str
 
 
 def _child_environment() -> dict[str, str]:
@@ -507,7 +514,7 @@ def record_history(console: Console, weights: Path, device: str) -> RecordedDemo
             for change in reader.class_events(session_id=session, limit=10_000).events
             if change.change != "present_at_first_photo"
         )
-    return RecordedDemo(lines, session_photos, change_count)
+    return RecordedDemo(lines, session_photos, change_count, version)
 
 
 def print_history(console: Console, recorded: RecordedDemo, sessions_dir: Path) -> None:
@@ -535,7 +542,79 @@ def print_history(console: Console, recorded: RecordedDemo, sessions_dir: Path) 
         console.print(f"{INDENT}   {path:<{width}}{what}")
 
 
-# --- Step 8: the web page ------------------------------------------------------------------
+# --- Step 8: recorded answers from the assistant ------------------------------------------
+
+
+def _lookup_text(evidence: dict[str, object]) -> str:
+    arguments = evidence.get("arguments")
+    given = (
+        [f"{name} {value}" for name, value in arguments.items() if value is not None]
+        if isinstance(arguments, dict)
+        else []
+    )
+    return f"{evidence.get('tool')} ({', '.join(given)})" if given else str(evidence.get("tool"))
+
+
+def recorded_answer_lines(recorded: dict[str, object], current_detector: str) -> list[str]:
+    """The recorded questions and answers as text, with what each answer looked up and how
+    many of its times and counts the answer check found in those lookups."""
+    answers = recorded.get("answers")
+    if not isinstance(answers, list) or not answers:
+        raise DemoError(f"{RECORDED_ANSWERS} holds no answers")
+    lines: list[str] = []
+    for entry in answers:
+        response = entry["response"]
+        detector = response["data"]["detector_version"]
+        if detector != current_detector:
+            raise DemoError(
+                f"{RECORDED_ANSWERS} was recorded with detector {detector}, not this history's "
+                f"{current_detector}"
+            )
+        claims = response["check"]["claims"]
+        found = sum(1 for claim in claims if claim["status"] == "supported")
+        lookups = list(dict.fromkeys(_lookup_text(e) for e in response["evidence"]))
+        lines.append(f"Q: {entry['question']}")
+        for paragraph in response["text"].splitlines():
+            wrapped = textwrap.wrap(paragraph, TEXT_WIDTH - 8) or [""]
+            lines += [f"   {line}" for line in wrapped]
+        lines.append(f"   Looked up: {'; '.join(lookups)}")
+        lines.append(
+            f"   Check: {found} of {_number_of(len(claims), 'time or count', 'times and counts')}"
+            " found in the lookups"
+        )
+        lines.append("")
+    first = answers[0]["response"]
+    lines.append(
+        f"Recorded {str(recorded.get('recorded_at', ''))[:10]} with {first['model']} "
+        f"({first['prompt_version']}) on this same history."
+    )
+    return lines
+
+
+def print_recorded_answers(console: Console, current_detector: str) -> None:
+    console.heading(
+        "8. The assistant, in recorded answers",
+        "The assistant answers questions about the history in plain words. It looks things up "
+        "with read-only queries of the history, writes the answer from what they returned, and "
+        "a check then looks for every time and count of the answer in those lookups. These "
+        "answers were recorded with Claude on this same history, so they show without a "
+        "Claude key; the Ask tab on the web page answers live when a key is set.",
+        "each question, the answer, the lookups it made, and how many of its times and counts "
+        "the check found in them.",
+    )
+    if not RECORDED_ANSWERS.is_file():
+        console.print(f"{INDENT}(skipped: {RECORDED_ANSWERS.as_posix()} is not here)")
+        return
+    try:
+        recorded = json.loads(RECORDED_ANSWERS.read_text(encoding="utf-8"))
+        lines = recorded_answer_lines(recorded, current_detector)
+    except (ValueError, KeyError, TypeError, DemoError) as error:
+        console.print(f"{INDENT}(skipped: {error})")
+        return
+    console.print(indented("\n".join(lines)))
+
+
+# --- Step 9: the web page ------------------------------------------------------------------
 
 LOG_TAIL_LINES = 15
 
@@ -643,8 +722,10 @@ def ready_instructions(
         'Ask tab: ask a question such as "When was the plate taken away?" The answer comes '
         "from the recorded history, with the photos it rests on."
         if assistant_configured
-        else "Ask tab: needs Claude credentials (ANTHROPIC_API_KEY in a .env file at the "
-        "repository root). Without them it says the assistant is not configured."
+        else "Ask tab: needs a Claude key, so here it says the assistant is not configured "
+        "(step 8 shows recorded answers instead). To ask your own questions, put "
+        "ANTHROPIC_API_KEY=... in a .env file in the repository folder and reload the page: "
+        "the service checks for the key again, so the demo keeps running."
     )
     tips = [
         (
@@ -719,7 +800,7 @@ def serve_web_page(console: Console, recorded: RecordedDemo, *, open_browser: bo
         raise DemoError("pnpm is not installed")
     logs = DEMO_HISTORY_DIR / LOGS_DIRNAME
     console.heading(
-        "8. The web page",
+        "9. The web page",
         "The history service (FastAPI) serves the recorded history and the web app (Next.js) "
         f"shows it. Their logs go to {logs.as_posix()}/ rather than this window.",
         "the link to open and what to try on the page.",
@@ -812,6 +893,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         console.print("\nStopped.")
         return 1
     print_history(console, recorded, DEMO_SESSIONS_DIR)
+    print_recorded_answers(console, recorded.detector_version)
     if args.no_web:
         return 0
     problem = web_problem()

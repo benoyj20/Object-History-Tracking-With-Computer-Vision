@@ -97,22 +97,30 @@ class Service:
         *,
         configured: bool = True,
         video_runner: CommandRunner = run_command,
+        reread_settings: Callable[[], ServiceSettings] | None = None,
         **setting_changes: object,
     ) -> TestClient:
         settings = make_settings(self.demo, self.tmp_path, **setting_changes)
 
-        def unconfigured(_settings: ServiceSettings) -> anthropic.Anthropic:
+        def unconfigured(settings: ServiceSettings) -> anthropic.Anthropic:
+            """No credentials until settings read again carry a key."""
             from objhist_assistant.agent import AssistantError
 
-            raise AssistantError("no Claude API credentials found")
+            if settings.anthropic_api_key is None:
+                raise AssistantError("no Claude API credentials found")
+            return self.api.client(settings)
 
         app = create_app(
             settings,
             client_factory=self.api.client if configured else unconfigured,
             conversation_clock=lambda: ASKED_AT,
             video_runner=video_runner,
+            reread_settings=reread_settings,
         )
         return TestClient(app, base_url=BASE_URL)
+
+    def settings(self, **setting_changes: object) -> ServiceSettings:
+        return make_settings(self.demo, self.tmp_path, **setting_changes)
 
 
 @pytest.fixture
