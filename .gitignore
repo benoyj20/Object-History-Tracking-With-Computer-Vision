@@ -23,9 +23,13 @@ data/*
 !data/README.md
 .data/
 
-# Demo photos and their boxed copies are real captures; keep them out of Git
+# The demo's real photos, model copy and everything made from them stay out of Git
+# (demo/README.md is committed)
 demo/images/
 demo/output/
+demo/model/
+demo/sessions/
+demo/history/
 
 # Training output and model weights
 runs/

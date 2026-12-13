@@ -10,6 +10,9 @@ writes a copy with the boxes drawn, plus `detections.json` (weights hash, settin
 box), to `demo/output/`. It runs on an NVIDIA GPU or Apple GPU when one is available, otherwise
 on the CPU, which takes a few seconds a photo.
 
+The weights are `demo/model/<run name>.pt` when that file exists (a copy handed out with the
+demo), otherwise the training run's own `best.pt` under `runs/`.
+
 This is `objhist_detection.preview` with the demo's defaults filled in.
 """
 
@@ -19,13 +22,21 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from objhist_detection import preview
+from objhist_detection.inference_settings import AUTO_DEVICE, DEVICE_HELP
 
-BEST_WEIGHTS = Path(
+BEST_RUN_WEIGHTS = Path(
     "runs/detect/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15/weights/best.pt"
 )
+DEMO_WEIGHTS = Path("demo/model") / f"{BEST_RUN_WEIGHTS.parent.parent.name}.pt"
+"""A copy handed out with the demo. Named after its run, because `detect` names the detector
+version after the run (`<run>/weights/best.pt`, otherwise the file's own name)."""
 DEMO_IMAGES_DIR = Path("demo/images")
 DEMO_OUTPUT_DIR = Path("demo/output")
-AUTO_DEVICE = "auto"
+
+
+def default_weights() -> Path:
+    """The demo's copy of the best weights when present, else the training run's file."""
+    return DEMO_WEIGHTS if DEMO_WEIGHTS.is_file() else BEST_RUN_WEIGHTS
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -36,55 +47,38 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help=f"photos or folders of photos (default: {DEMO_IMAGES_DIR.as_posix()}/)",
     )
-    parser.add_argument("--weights", type=Path, default=BEST_WEIGHTS, help="detector weights")
-    parser.add_argument("--out-dir", type=Path, default=DEMO_OUTPUT_DIR)
     parser.add_argument(
-        "--device",
-        default=AUTO_DEVICE,
-        help="'auto' (CUDA, then Apple GPU, then CPU), a CUDA device index, 'mps' or 'cpu'",
+        "--weights",
+        type=Path,
+        help=f"detector weights (default: {DEMO_WEIGHTS.as_posix()}, else the best run's)",
     )
+    parser.add_argument("--out-dir", type=Path, default=DEMO_OUTPUT_DIR)
+    parser.add_argument("--device", default=AUTO_DEVICE, help=DEVICE_HELP)
     return parser
 
 
-def pick_device(*, cuda_available: bool, mps_available: bool) -> str:
-    if cuda_available:
-        return "0"
-    if mps_available:
-        return "mps"
-    return "cpu"
-
-
-def preview_arguments(args: argparse.Namespace, device: str) -> list[str]:
+def preview_arguments(args: argparse.Namespace, weights: Path) -> list[str]:
     """The `preview` command line that runs the demo."""
     photos = args.photos or [DEMO_IMAGES_DIR]
     return [
         *(str(photo) for photo in photos),
         "--weights",
-        str(args.weights),
+        str(weights),
         "--out-dir",
         str(args.out_dir),
         "--device",
-        device,
+        args.device,
         "--no-tiled",
     ]
 
 
-def _available_device() -> str:
-    # Imported here so `--help` and missing-file errors do not load PyTorch.
-    import torch
-
-    return pick_device(
-        cuda_available=torch.cuda.is_available(),
-        mps_available=torch.backends.mps.is_available(),
-    )
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if not args.weights.is_file():
+    weights: Path = args.weights or default_weights()
+    if not weights.is_file():
         print(
-            f"error: weights not found at {args.weights}. Put the trained best.pt there, "
-            "or pass --weights <path to best.pt>.",
+            f"error: weights not found at {weights}. Copy the trained best.pt to "
+            f"{DEMO_WEIGHTS.as_posix()}, or pass --weights <path to best.pt>.",
             file=sys.stderr,
         )
         return 1
@@ -95,9 +89,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    device = _available_device() if args.device == AUTO_DEVICE else args.device
-    print(f"detector: {args.weights}  device: {device}")
-    return preview.main(preview_arguments(args, device))
+    return preview.main(preview_arguments(args, weights))
 
 
 if __name__ == "__main__":

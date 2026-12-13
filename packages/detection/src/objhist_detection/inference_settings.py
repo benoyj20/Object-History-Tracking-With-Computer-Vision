@@ -19,6 +19,18 @@ from objhist_detection.tiled_inference import (
 
 DEFAULT_SINGLE_PASS_INFERENCE_PX = 1280
 
+AUTO_DEVICE = "auto"
+DEVICE_HELP = "'auto' (CUDA, then Apple GPU, then CPU), a CUDA device index, 'mps' or 'cpu'"
+
+
+def pick_device(*, cuda_available: bool, mps_available: bool) -> str:
+    """The device `auto` stands for: the first CUDA GPU, then Apple's GPU, then the CPU."""
+    if cuda_available:
+        return "0"
+    if mps_available:
+        return "mps"
+    return "cpu"
+
 
 @dataclass(frozen=True)
 class InferenceSettings:

@@ -122,22 +122,18 @@ uv run python -m objhist_detection.detect --no-tiled --device mps \
     --weights runs/detect/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15/weights/best.pt
 ```
 
-### Demo: run the trained detector on a few photos
+### Demo
 
-Put two or three counter photos in `demo/images/` and the trained weights at
-`runs/detect/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15/weights/best.pt`
-(or pass `--weights`), then run:
+[demo/README.md](demo/README.md) runs the trained detector on a few photos and the whole system
+on a real session (detect, count, record, then the web page):
 
 ```sh
-uv run python -m objhist_detection.demo        # or: make demo
-uv run python -m objhist_detection.demo path/to/photo.jpg --device cpu
+uv run python -m objhist_detection.demo            # or: make demo
+uv run python -m objhist_service.history_demo      # or: make demo-system
 ```
 
-It prints each photo's detections (class and confidence) and writes a copy of each photo with
-its boxes drawn, plus `detections.json`, to `demo/output/`. It uses a GPU when one is available
-and otherwise the CPU (a few seconds a photo). The detector runs as the object history runs it:
-one 1280 px pass, overlapping boxes merged, confidence at least 0.25. Neither folder is
-committed, because the photos are real captures.
+The demo's photos, session and model copy are real captures and weights, so they are handed
+out with the demo and kept out of Git.
 
 Once a dataset is in place (see [data/README.md](data/README.md)), fine-tune YOLO26:
 

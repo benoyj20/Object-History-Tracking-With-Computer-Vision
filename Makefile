@@ -18,7 +18,7 @@ RUNS_DIR ?= $(CURDIR)/runs/detect
 export MLFLOW_TRACKING_URI ?= sqlite:///$(CURDIR)/runs/mlflow/mlflow.db
 export MLFLOW_EXPERIMENT_NAME ?= objhist-detector
 
-.PHONY: help bootstrap dev-web service demo demo-history fixtures env-check train mlflow-ui format lint typecheck test test-gpu build check
+.PHONY: help bootstrap dev-web service demo demo-system demo-history fixtures env-check train mlflow-ui format lint typecheck test test-gpu build check
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "; printf "Object history commands:\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -35,6 +35,9 @@ service: ## Start the history service at http://127.0.0.1:8000 (reads .env)
 
 demo: ## Run the best detector on the photos in demo/images/; boxed copies go to demo/output/
 	uv run python -m objhist_detection.demo
+
+demo-system: ## Detect, count and record the sessions in demo/sessions/ into demo/history/ (see demo/README.md)
+	uv run python -m objhist_service.history_demo --force
 
 DEMO_DIR ?= data/interim/demo-history
 demo-history: ## Write a synthetic demo history (drawn photos, nothing real) to $(DEMO_DIR)

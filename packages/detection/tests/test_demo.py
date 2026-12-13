@@ -3,43 +3,54 @@ from pathlib import Path
 import pytest
 
 from objhist_detection import demo
+from objhist_detection.inference_settings import pick_device
 
 
-def test_demo_defaults_to_the_best_weights_and_the_demo_folders() -> None:
+def test_demo_defaults_to_the_demo_folders_and_the_fastest_device() -> None:
     args = demo.build_parser().parse_args([])
 
-    assert args.weights == demo.BEST_WEIGHTS
-    assert demo.preview_arguments(args, "cpu") == [
+    assert demo.preview_arguments(args, Path("best.pt")) == [
         str(demo.DEMO_IMAGES_DIR),
         "--weights",
-        str(demo.BEST_WEIGHTS),
+        "best.pt",
         "--out-dir",
         str(demo.DEMO_OUTPUT_DIR),
         "--device",
-        "cpu",
+        "auto",
         "--no-tiled",
     ]
 
 
 def test_demo_runs_named_photos_as_the_history_does() -> None:
-    args = demo.build_parser().parse_args(["a.jpg", "photos", "--weights", "w.pt"])
+    args = demo.build_parser().parse_args(["a.jpg", "photos", "--device", "cpu"])
 
-    command = demo.preview_arguments(args, "0")
+    command = demo.preview_arguments(args, Path("w.pt"))
 
     assert command[:2] == ["a.jpg", "photos"]
-    assert command[command.index("--weights") + 1] == "w.pt"
-    assert command[command.index("--device") + 1] == "0"
+    assert command[command.index("--device") + 1] == "cpu"
     # Single 1280 px pass with duplicates merged, the mode the object history uses.
     assert "--no-tiled" in command
     assert "--inference-px" not in command and "--no-merge-duplicates" not in command
+
+
+def test_demo_prefers_its_own_copy_of_the_weights(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert demo.default_weights() == demo.BEST_RUN_WEIGHTS
+
+    demo.DEMO_WEIGHTS.parent.mkdir(parents=True)
+    demo.DEMO_WEIGHTS.write_bytes(b"")
+
+    assert demo.default_weights() == demo.DEMO_WEIGHTS
 
 
 @pytest.mark.parametrize(
     ("cuda", "mps", "device"),
     [(True, True, "0"), (False, True, "mps"), (False, False, "cpu")],
 )
-def test_demo_picks_the_fastest_available_device(cuda: bool, mps: bool, device: str) -> None:
-    assert demo.pick_device(cuda_available=cuda, mps_available=mps) == device
+def test_auto_device_picks_the_fastest_available(cuda: bool, mps: bool, device: str) -> None:
+    assert pick_device(cuda_available=cuda, mps_available=mps) == device
 
 
 def test_demo_explains_missing_weights(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
