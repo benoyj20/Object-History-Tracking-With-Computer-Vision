@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -167,3 +168,23 @@ def test_full_demo_explains_missing_weights(
 
     assert code == 1
     assert "weights not found" in capsys.readouterr().err
+
+
+def test_full_demo_installs_the_web_packages_only_when_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+
+    def run(arguments: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(arguments)
+        return subprocess.CompletedProcess(arguments, 0)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(full_demo.subprocess, "run", run)
+
+    full_demo.install_web_packages("pnpm")
+    (tmp_path / "apps" / "web" / "node_modules").mkdir(parents=True)
+    full_demo.install_web_packages("pnpm")
+
+    # The lockfile's versions, once: a second run finds the packages installed.
+    assert calls == [["pnpm", "install", "--frozen-lockfile"]]

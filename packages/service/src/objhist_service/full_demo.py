@@ -1,7 +1,12 @@
 """One demo of the whole system: the trained detector on photos, a real session recorded as an
 object history, and the web page on that history.
 
-    uv run python -m objhist_service.full_demo      # or: make demo
+    uv run --no-env-file --all-packages --extra cpu python -m objhist_service.full_demo
+
+That one command also installs everything on the first run: `uv run` installs the Python
+packages (`--extra cu130` instead of `cpu` for an NVIDIA GPU), and the demo runs `pnpm install`
+for the web app when its packages are missing. `--no-env-file` keeps `uv` from requiring a
+`.env` file; the service still reads one if it exists, for the Claude key.
 
 It reads the files handed out with the demo (see `demo/README.md`): the trained weights in
 `demo/model/`, a few photos in `demo/images/`, and one folder per session in `demo/sessions/`
@@ -402,8 +407,6 @@ def web_problem() -> str | None:
     """Why the web page cannot start here, or None."""
     if shutil.which("pnpm") is None:
         return "pnpm is not installed (see demo/README.md)"
-    if not (WEB_APP_DIR / "node_modules").is_dir():
-        return "the web app's packages are not installed; run `pnpm install` once"
     busy = [str(port) for port in (SERVICE_PORT, WEB_PORT) if _port_in_use(port)]
     if busy:
         return (
@@ -414,10 +417,27 @@ def web_problem() -> str | None:
     return None
 
 
+def install_web_packages(pnpm: str) -> None:
+    """On the first run, install the web app's packages at the versions in the lockfile, so the
+    whole demo is one command."""
+    if (WEB_APP_DIR / "node_modules").is_dir():
+        return
+    print("\n== 7a. Installing the web app's packages (first run only)", flush=True)
+    try:
+        completed = subprocess.run(
+            [pnpm, "install", "--frozen-lockfile"], check=False, timeout=STEP_TIMEOUT_SECONDS
+        )
+    except subprocess.TimeoutExpired as error:
+        raise DemoError("pnpm install took too long") from error
+    if completed.returncode != 0:
+        raise DemoError(f"pnpm install failed (exit code {completed.returncode}); see above")
+
+
 def serve_web_page(*, open_browser: bool) -> None:
     pnpm = shutil.which("pnpm")
     if pnpm is None:
         raise DemoError("pnpm is not installed")
+    install_web_packages(pnpm)
     settings = service_settings(DEMO_HISTORY_DIR, DEMO_SESSIONS_DIR)
     print("\n== 7. Starting the history service and the web page", flush=True)
     service = _start(

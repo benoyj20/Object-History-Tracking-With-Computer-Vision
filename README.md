@@ -129,7 +129,8 @@ a real session recorded as a history, and the web page on that history
 ([demo/README.md](demo/README.md)):
 
 ```sh
-uv run python -m objhist_service.full_demo      # or: make demo
+uv run --no-env-file --all-packages --extra cpu python -m objhist_service.full_demo
+make demo      # the same, in a checkout that is already set up
 ```
 
 The demo's photos, session and model copy are real captures and weights, so they are handed

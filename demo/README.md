@@ -18,23 +18,18 @@ demo:
 | `sessions/video-2026-12-09-160330-r2/` | 36 still photos picked from a phone video recorded on 9 December 2026, after the detector was trained. `manifest.csv` holds their capture times. |
 | `output/`, `history/` | What the demo wrote. Each run replaces them. |
 
-## Set up once
-
-Install [uv](https://docs.astral.sh/uv/), Node.js 22+ and pnpm 10. Then, from the repository
-root:
-
-```sh
-uv sync --all-packages --extra cpu      # with an NVIDIA GPU: --extra cu130
-pnpm install
-```
-
 ## Run it
 
-From the repository root:
+You need [uv](https://docs.astral.sh/uv/), Node.js 22+ and pnpm 10. Then one command, from the
+repository root, installs everything on the first run and starts the demo:
 
 ```sh
-uv run python -m objhist_service.full_demo      # or: make demo
+uv run --no-env-file --all-packages --extra cpu python -m objhist_service.full_demo
 ```
+
+With an NVIDIA GPU, use `--extra cu130` in place of `--extra cpu`. The first run downloads
+PyTorch and the web app's packages, so it takes a few minutes; later runs start at once.
+`--no-env-file` keeps `uv` from requiring a `.env` file.
 
 It runs each step in turn and prints what it does:
 
@@ -67,7 +62,8 @@ It runs each step in turn and prints what it does:
      22 changes; 0 moves on the counter
    ```
 
-7. **The web page.** It starts the history service on this history and the web app, then opens
+7. **The web page.** On the first run it installs the web app's packages (`pnpm install`).
+   It then starts the history service on this history and the web app, and opens
    http://127.0.0.1:3000/app. There you can:
    - step through the 36 photos with the detector's boxes;
    - see the 22 changes, each with its interval, on the **Changes** tab;
