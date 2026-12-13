@@ -31,12 +31,13 @@ With an NVIDIA GPU, use `--extra cu130` in place of `--extra cpu`. The first run
 PyTorch and the web app's packages, so it takes a few minutes; later runs start at once.
 `--no-env-file` keeps `uv` from requiring a `.env` file.
 
-It runs each step in turn and prints what it does:
+The terminal explains as it goes. Each step prints what it does and what its result shows,
+then a spinner while it works, then its output. The steps are:
 
-1. **The detector on `images/`.** It prints what it found in each photo and saves a copy with the
-   boxes drawn in `output/`, plus every box in `output/detections.json`. On 13 December 2026
-   each photo showed all seven items in its hand labels: 2 cups, a fork, a glass, a knife, a
-   plate and a spoon.
+1. **The detector on `images/`.** One line per photo: each object found and how sure the
+   detector is (1.00 is certain). Copies with the boxes drawn go to `output/`. On
+   13 December 2026 each photo showed all seven items in its hand labels: 2 cups, a fork, a
+   glass, a knife, a plate and a spoon.
 
    ```
    kitchen-1.jpg: knife 0.97, plate 0.97, cup 0.97, fork 0.96, cup 0.96, glass 0.95, spoon 0.94
@@ -45,12 +46,23 @@ It runs each step in turn and prints what it does:
    ```
 
 2. **The detector on all 36 session photos.** It runs the way the history uses it: one 1280 px
-   pass, overlapping boxes merged, confidence at least 0.25.
-3. **Saving.** The detections go into a new SQLite history, `history/history.sqlite`.
-4. **Counting.** The tracker records what was put down and taken away.
-5. **Moves.** A second tracker run records what moved.
-6. **The recorded history.** It prints the history it recorded. The photos are snapshots, so
-   each change is the interval between the last photo before it and the first photo after it:
+   pass, overlapping boxes merged, confidence at least 0.25. The boxes go to a JSON file.
+3. **One session photo, as the detector saw it.** The first photo with its boxes drawn (in
+   `output/video-2026-12-09-160330-r2/`), and its boxes from the JSON file as a table:
+
+   ```
+   class   confidence  where         box in pixels (left, top) to (right, bottom)
+   cup           0.96  top           (1431, 106) to (1949, 674)
+   glass         0.97  left          (569, 570) to (1070, 1134)
+   plate         0.97  centre        (1212, 676) to (2524, 1535)
+   ...
+   ```
+
+4. **Saving.** The detections go into a new SQLite history, `history/history.sqlite`.
+5. **Counting.** The tracker records what was put down and taken away.
+6. **Moves.** A second tracker run records what moved.
+7. **The recorded history.** The photos are snapshots, so each change is the interval between
+   the last photo before it and the first photo after it:
 
    ```
    Session video-2026-12-09-160330-r2: 36 photos on December 9, 4:03:31 pm to 4:05:02 pm (UTC-05:00)
@@ -62,16 +74,17 @@ It runs each step in turn and prints what it does:
      22 changes; 0 moves on the counter
    ```
 
-7. **The web page.** On the first run it installs the web app's packages (`pnpm install`).
-   It then starts the history service on this history and the web app, and opens
-   http://127.0.0.1:3000/app. There you can:
-   - step through the 36 photos with the detector's boxes;
-   - see the 22 changes, each with its interval, on the **Changes** tab;
-   - compare two photos.
+8. **The web page.** On the first run it installs the web app's packages. It then starts the
+   history service and the web app, with their logs in `history/logs/`, and opens
+   http://127.0.0.1:3000/app. The terminal says what to try on the page:
+   - step through the 36 photos with their boxes;
+   - see the 22 changes on the **Changes** tab;
+   - compare any two photos on the **Compare** tab;
+   - ask questions on the **Ask** tab.
 
    Press **Ctrl+C** to stop the page and the service.
 
-Steps 1 to 6 took about 10 seconds on an RTX 5070 laptop GPU. A CPU takes a few seconds a
+Steps 1 to 7 took about 25 seconds on an RTX 5070 laptop GPU. A CPU takes a few seconds a
 photo. The web app's first start can take a minute while it compiles.
 
 To skip the web page, run with `--no-web`; with `--no-browser`, the page starts but no browser
