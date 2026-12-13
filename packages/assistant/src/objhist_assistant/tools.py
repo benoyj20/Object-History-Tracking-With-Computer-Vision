@@ -108,18 +108,17 @@ class ClassEventsInput(_ToolInput):
         return self
 
 
+TOOL_UNION_PARAMETER_LIMIT = 16
+"""The Claude API refuses strict tool schemas with more than 16 nullable or union-typed
+parameters across all tools together ("Schemas contains too many parameters with union types",
+seen 2026-12-13; every question then failed). A new optional filter has to replace one or be
+required; class_neighbours and class_durations have no time window for this reason."""
+
+
 class DurationsInput(_ToolInput):
     class_name: Annotated[str, Field(min_length=1, max_length=64)] | None
     session_id: Annotated[str, Field(min_length=1, max_length=128)] | None
     kind: Literal["gone", "on_counter"] | None
-    start: AwareDatetime | None
-    end: AwareDatetime | None
-
-    @model_validator(mode="after")
-    def _start_before_end(self) -> Self:
-        if self.start is not None and self.end is not None and self.start > self.end:
-            raise ValueError("start must not be after end")
-        return self
 
 
 class SummaryInput(_ToolInput):
@@ -129,14 +128,6 @@ class SummaryInput(_ToolInput):
 class NeighboursInput(_ToolInput):
     class_name: Annotated[str, Field(min_length=1, max_length=64)]
     session_id: Annotated[str, Field(min_length=1, max_length=128)] | None
-    start: AwareDatetime | None
-    end: AwareDatetime | None
-
-    @model_validator(mode="after")
-    def _start_before_end(self) -> Self:
-        if self.start is not None and self.end is not None and self.start > self.end:
-            raise ValueError("start must not be after end")
-        return self
 
 
 @dataclass(frozen=True)
@@ -421,17 +412,7 @@ def _class_durations(reader: HistoryReader, arguments: str) -> dict[str, object]
     matching = [
         span
         for span in class_spans(changes, sessions)
-        if (tool_input.kind is None or span.kind == tool_input.kind)
-        and (
-            tool_input.end is None
-            or (span.started.happened_after or span.started.happened_by).captured_at
-            <= tool_input.end
-        )
-        and (
-            tool_input.start is None
-            or (span.last_photo if span.ended is None else span.ended.happened_by).captured_at
-            >= tool_input.start
-        )
+        if tool_input.kind is None or span.kind == tool_input.kind
     ]
     ranked = rank(matching)
     result: dict[str, object] = {
@@ -537,7 +518,7 @@ class _Neighbour:
 def _class_neighbours(reader: HistoryReader, arguments: str) -> dict[str, object]:
     tool_input = NeighboursInput.model_validate_json(arguments)
     class_name = tool_input.class_name.lower()
-    photos = reader.photos_in(tool_input.session_id, tool_input.start, tool_input.end)
+    photos = reader.photos_in(tool_input.session_id, None, None)
     truncated = len(photos) > MAX_NEIGHBOUR_PHOTOS
     photos = photos[:MAX_NEIGHBOUR_PHOTOS]
     found: dict[str, _Neighbour] = {}
@@ -600,7 +581,7 @@ def _class_neighbours(reader: HistoryReader, arguments: str) -> dict[str, object
         result.update(_times("first_photo_at", photos[0]))
         result.update(_times("last_photo_at", photos[-1]))
     if not photos:
-        result["empty_reason"] = "no photos were taken in that session or range"
+        result["empty_reason"] = "no photos were taken in that session"
     elif class_name not in reader.class_names():
         result["empty_reason"] = f"no class named {class_name!r} was ever counted"
     elif with_class == 0:
@@ -756,21 +737,18 @@ _TOOLS: dict[str, _ToolSpec] = {
         {
             "name": "class_neighbours",
             "description": (
-                "Across every photo of a session or time range, which other classes' boxes "
+                "Across every photo of a session, which other classes' boxes "
                 "were nearest to the boxes of one class: for each, in how many photos it was "
                 "the nearest, in how many both were seen, the first and last of those photos, "
                 "and where the class lay against it ('right of plate') in how many photos. Use "
                 "it for what something was near, close to, beside or next to over time, rather "
-                "than reading one photo. session_id, start and end are optional (null = the "
-                "whole history); start/end keep photos taken in that range. Nearest is among "
-                "the boxes of a photo, not a distance on the counter."
+                "than reading one photo. session_id is optional (null = the whole history). "
+                "Nearest is among the boxes of a photo, not a distance on the counter."
             ),
             "input_schema": _object_schema(
                 {
                     "class_name": {"type": "string", "description": "the class, e.g. 'knife'"},
                     "session_id": _nullable({"type": "string"}, "session to read; null for all"),
-                    "start": _nullable(_DATE_TIME, "ISO 8601 time with a UTC offset, or null"),
-                    "end": _nullable(_DATE_TIME, "ISO 8601 time with a UTC offset, or null"),
                 }
             ),
             "strict": True,
@@ -788,9 +766,9 @@ _TOOLS: dict[str, _ToolSpec] = {
                 "photos do not rule out as the longest or shortest of its kind. Use it for how "
                 "long, the longest, the shortest, or whether anything was gone for more than "
                 "some time, rather than working durations out yourself. All filters are "
-                "optional (null = any); kind is 'gone' or 'on_counter'; start/end keep spans "
-                f"overlapping that range. At most {MAX_EVENTS_RETURNED} spans; truncated=true "
-                "means more matched (the marks still count them all)."
+                "optional (null = any); kind is 'gone' or 'on_counter'. At most "
+                f"{MAX_EVENTS_RETURNED} spans; truncated=true means more matched (the marks "
+                "still count them all)."
             ),
             "input_schema": _object_schema(
                 {
@@ -804,8 +782,6 @@ _TOOLS: dict[str, _ToolSpec] = {
                         {"type": "string", "enum": ["gone", "on_counter"]},
                         "'gone' or 'on_counter'; null for both",
                     ),
-                    "start": _nullable(_DATE_TIME, "ISO 8601 time with a UTC offset, or null"),
-                    "end": _nullable(_DATE_TIME, "ISO 8601 time with a UTC offset, or null"),
                 }
             ),
             "strict": True,
