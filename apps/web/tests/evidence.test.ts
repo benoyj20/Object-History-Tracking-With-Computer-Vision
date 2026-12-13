@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
-  citedInstants,
+  citedEvidence,
   classPhotos,
   describeEvidence,
   evidencePhotos,
@@ -407,7 +407,7 @@ const cupCheck: AnswerCheck = {
 };
 
 test("the photos row shows only the photos the answer's statements rest on", () => {
-  const cited = citedInstants(cupLookups, cupCheck);
+  const cited = citedEvidence(cupLookups, cupCheck);
   const { photos } = evidencePhotos(cupLookups, Number.MAX_SAFE_INTEGER, cited);
   assert.deepEqual(
     photos.map((photo) => photo.at),
@@ -432,7 +432,7 @@ test("an unmatched statement adds no photo", () => {
       claim("time", "4:45 pm", null, null, "unsupported"),
     ],
   };
-  const cited = citedInstants(cupLookups, check);
+  const cited = citedEvidence(cupLookups, check);
   assert.deepEqual(
     evidencePhotos(cupLookups, 10, cited).photos.map((photo) => photo.at),
     // An interval rests on both its photos; the 4:45 pm one was never matched.
@@ -442,14 +442,14 @@ test("an unmatched statement adds no photo", () => {
 
 test("an answer the check read nothing from keeps every photo the lookups found", () => {
   const none: AnswerCheck = { status: "no_claims", claims: [] };
-  assert.equal(citedInstants(cupLookups, none), null);
+  assert.equal(citedEvidence(cupLookups, none), null);
   assert.equal(evidencePhotos(cupLookups, 10, null).photos.length, 6);
   // A field that is not in the lookup is no evidence either.
   const stray: AnswerCheck = {
     status: "verified",
     claims: [claim("count", "3 cups", 1, "result.events[9].count_after")],
   };
-  assert.equal(citedInstants(cupLookups, stray), null);
+  assert.equal(citedEvidence(cupLookups, stray), null);
 });
 
 test("a count read from a photo's boxes cites that photo", () => {
@@ -469,7 +469,68 @@ test("a count read from a photo's boxes cites that photo", () => {
     claims: [claim("count", "2 cups", 0, "result.objects")],
   };
   assert.deepEqual(
-    [...(citedInstants(detections, check) ?? [])],
+    [...(citedEvidence(detections, check)?.instants ?? [])],
     [Date.parse(at("04:45"))],
+  );
+});
+
+// The same question answered from the counts lookup alone: its 4:04:04 pm
+// photo is only the next photo and the confirming photo of changes under way.
+const countsOnly: Evidence[] = [
+  {
+    tool: "counts_at",
+    arguments: { at: at("04:00") },
+    result: {
+      requested_at: at("04:00"),
+      as_of_photo: { session_id: VIDEO, photo_at: at("03:57") },
+      counts: { cup: 1 },
+      changes_in_progress: [
+        cupChange("added", "03:57", "04:04"),
+        { ...cupChange("added", "03:57", "04:04"), class_name: "fork" },
+      ],
+      next_photo_at: at("04:04"),
+    },
+    is_error: false,
+  },
+];
+
+test("an interval's later photo shows even when only a counts lookup names it", () => {
+  const check: AnswerCheck = {
+    status: "verified",
+    claims: [
+      claim("time", "4:04 pm on December 9", 0, "result.as_of_photo.photo_at"),
+      claim("count", "1 cup", 0, "result.counts.cup"),
+      claim("interval", "between 4:03:57 and 4:04:04 pm", 0, "result"),
+    ],
+  };
+  const cited = citedEvidence(countsOnly, check);
+  const { photos } = evidencePhotos(countsOnly, 10, cited);
+  assert.deepEqual(
+    photos.map((photo) => photo.at),
+    [at("03:57"), at("04:04")],
+  );
+  // Titled by the change of the class the answer is about; the fork put down
+  // in the same photo is not what the question was about.
+  assert.equal(photos[1].title, "cup put down");
+  assert.equal(classPhotos(countsOnly, cited).get("cup")?.at, at("04:04"));
+  assert.equal(classPhotos(countsOnly, cited).has("fork"), false);
+});
+
+test("a cited next photo with no change of a named class is just the next photo", () => {
+  const check: AnswerCheck = {
+    status: "verified",
+    claims: [claim("interval", "between 4:03:57 and 4:04:04 pm", 0, "result")],
+  };
+  const { photos } = evidencePhotos(
+    countsOnly,
+    10,
+    citedEvidence(countsOnly, check),
+  );
+  assert.deepEqual(
+    photos.map((photo) => [photo.at, photo.title]),
+    [
+      [at("03:57"), photos[0].title],
+      [at("04:04"), "Next photo"],
+    ],
   );
 });

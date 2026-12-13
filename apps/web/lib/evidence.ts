@@ -293,7 +293,7 @@ export const MAX_EVIDENCE_PHOTOS = 4;
 export function evidencePhotos(
   evidence: readonly Evidence[],
   limit: number = MAX_EVIDENCE_PHOTOS,
-  cited: ReadonlySet<number> | null = null,
+  cited: Cited | null = null,
 ): { photos: EvidencePhoto[]; more: number } {
   const seen = new Map<string, number>();
   const cards: {
@@ -364,7 +364,7 @@ function mergeTitles(titles: readonly string[]): string {
  */
 export function classPhotos(
   evidence: readonly Evidence[],
-  cited: ReadonlySet<number> | null = null,
+  cited: Cited | null = null,
 ): Map<string, EvidencePhoto> {
   const pointers = new Map<string, EvidencePhoto>();
   for (const photo of lookupPhotos(evidence, cited)) {
@@ -374,18 +374,30 @@ export function classPhotos(
   return pointers;
 }
 
+/** What an answer's matched statements rest on. */
+export interface Cited {
+  /** Capture instants (ms since the epoch) of the photos they name. */
+  instants: Set<number>;
+  /** Classes they count or describe a change of. */
+  classes: Set<string>;
+}
+
+/** A per-class count in a lookup ("result.counts.cup"); its last key is the class. */
+const COUNT_FIELD =
+  /\.(?:counts|confirmed_counts|detected_in_this_photo|moved_counts)\.([^.[\]]+)$/;
+
 /**
- * The capture instants (ms since the epoch) of the photos an answer's matched
- * statements rest on, read from where the answer check found each one: an
- * interval gives both of its photos, a time its own, and a count the photo it
- * was counted in. Null when the check matched nothing, so there is nothing to
- * narrow the lookups' photos to.
+ * The photos and classes an answer's matched statements rest on, read from
+ * where the answer check found each one: an interval gives both of its photos,
+ * a time its own, and a count the photo it was counted in. Null when the check
+ * matched nothing, so there is nothing to narrow the lookups' photos to.
  */
-export function citedInstants(
+export function citedEvidence(
   evidence: readonly Evidence[],
   check: AnswerCheck,
-): Set<number> | null {
+): Cited | null {
   const instants = new Set<number>();
+  const classes = new Set<string>();
   let matched = false;
   for (const claim of check.claims) {
     if (claim.status !== "supported" || claim.evidence_index === null) continue;
@@ -397,6 +409,12 @@ export function citedInstants(
     );
     if (chain === null) continue;
     matched = true;
+    const counted = COUNT_FIELD.exec(claim.field)?.[1];
+    if (counted) classes.add(counted.toLowerCase());
+    for (const node of chain) {
+      if (isRecord(node) && typeof node.class_name === "string")
+        classes.add(node.class_name.toLowerCase());
+    }
     const value = chain[chain.length - 1];
     const time = instantOf(value);
     if (time !== null) {
@@ -413,7 +431,7 @@ export function citedInstants(
       if (anchor != null) instants.add(anchor);
     }
   }
-  return matched ? instants : null;
+  return matched ? { instants, classes } : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -483,16 +501,81 @@ function anchorOf(node: unknown): number | null {
   return null;
 }
 
-/** Every photo the lookups were about, in lookup order, repeats included;
- * only those at `cited` instants when given. Rejected lookups are skipped. */
+/**
+ * Every photo the lookups were about, in lookup order, repeats included.
+ * Rejected lookups are skipped. With `cited`, only the photos the answer rests
+ * on, including those a lookup names without being about them: a change in
+ * progress of a class the answer is about, and the next photo.
+ */
 function lookupPhotos(
   evidence: readonly Evidence[],
-  cited: ReadonlySet<number> | null = null,
+  cited: Cited | null = null,
 ): EvidencePhoto[] {
-  const photos = allLookupPhotos(evidence);
-  return cited === null
-    ? photos
-    : photos.filter((photo) => cited.has(Date.parse(photo.at)));
+  if (cited === null) return allLookupPhotos(evidence);
+  const isCited = (photo: EvidencePhoto) =>
+    cited.instants.has(Date.parse(photo.at));
+  const photos = [
+    ...allLookupPhotos(evidence),
+    ...linkedChangePhotos(evidence, cited.classes),
+  ].filter(isCited);
+  const shown = new Set(photos.map((photo) => Date.parse(photo.at)));
+  for (const photo of nextPhotos(evidence).filter(isCited)) {
+    if (shown.has(Date.parse(photo.at))) continue;
+    shown.add(Date.parse(photo.at));
+    photos.push(photo);
+  }
+  return photos;
+}
+
+const inProgress = z.object({ changes_in_progress: z.array(z.unknown()) });
+const nextPhoto = z.object({
+  as_of_photo: z.object({ session_id: z.string() }),
+  next_photo_at: isoWithOffset,
+});
+
+/** The changes a counts lookup found under way at its time, for `classes`,
+ * at the photo that confirmed each ("cup put down"). */
+function linkedChangePhotos(
+  evidence: readonly Evidence[],
+  classes: ReadonlySet<string>,
+): EvidencePhoto[] {
+  return evidence.flatMap((item) => {
+    const parsed = inProgress.safeParse(item.result);
+    if (item.is_error || !parsed.success) return [];
+    return parsed.data.changes_in_progress.flatMap((entry) => {
+      const change = toolChange.safeParse(entry);
+      if (
+        !change.success ||
+        change.data.change === "present_at_first_photo" ||
+        !classes.has(change.data.class_name.toLowerCase())
+      )
+        return [];
+      const jump = jumpTo(
+        {
+          session_id: change.data.session_id,
+          photo_at: change.data.happened_by,
+        },
+        change.data.class_name,
+      );
+      const verb = change.data.change === "added" ? "put down" : "taken away";
+      return jump
+        ? [{ ...jump, title: `${change.data.class_name} ${verb}` }]
+        : [];
+    });
+  });
+}
+
+/** The photo after each counts lookup's photo, in the same session. */
+function nextPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
+  return evidence.flatMap((item) => {
+    const parsed = nextPhoto.safeParse(item.result);
+    if (item.is_error || !parsed.success) return [];
+    const jump = jumpTo({
+      session_id: parsed.data.as_of_photo.session_id,
+      photo_at: parsed.data.next_photo_at,
+    });
+    return jump ? [{ ...jump, title: "Next photo" }] : [];
+  });
 }
 
 function allLookupPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {

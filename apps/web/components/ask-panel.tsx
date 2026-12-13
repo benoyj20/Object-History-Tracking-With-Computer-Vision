@@ -27,7 +27,7 @@ import {
   type Turn,
 } from "@/lib/ask-state";
 import {
-  citedInstants,
+  citedEvidence,
   classPhotos,
   describeEvidence,
   evidencePhotos,
@@ -154,7 +154,7 @@ function TurnView({
   // Only the photos the answer's matched statements rest on, not everything
   // its lookups returned; all of them when it states nothing the check read.
   const cited = turn.answer
-    ? citedInstants(turn.answer.evidence, turn.answer.check)
+    ? citedEvidence(turn.answer.evidence, turn.answer.check)
     : null;
   const photos = turn.answer
     ? evidencePhotos(turn.answer.evidence, Number.MAX_SAFE_INTEGER, cited)
