@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from objhist_service.settings import ServiceSettings
 
 if TYPE_CHECKING:
-    from conftest import Service
+    from conftest import FakeApi, Scripted, Service
 
 MORNING = "2026-12-01-0900"
 EVENING = "2026-12-01-1830"
@@ -272,3 +272,65 @@ def test_snapshot_counts_by_photo_match_counts_by_time(client: TestClient) -> No
         assert [c["class_name"] for c in snapshot["confirmed"]["changes_in_progress"]] == [
             c["class_name"] for c in counts["changes_in_progress"]
         ], number
+
+
+def test_a_key_added_to_env_after_startup_is_used_without_a_restart(
+    service: "Service", api: "FakeApi", scripted: type["Scripted"]
+) -> None:
+    key: list[str | None] = [None]
+    api.replies.append(scripted.message(scripted.text("Hello.")))
+
+    with service.client(
+        configured=False, reread_settings=lambda: service.settings(ANTHROPIC_API_KEY=key[0])
+    ) as client:
+        before = client.get("/health").json()["assistant"]
+        key[0] = "sk-ant-added-later"
+        after = client.get("/health").json()["assistant"]
+        ask = client.post("/ask", json={"question": "Hi?"})
+
+    assert before["configured"] is False
+    assert after["configured"] is True
+    assert ask.status_code == 200
+    assert ask.json()["text"] == "Hello."
+
+
+def test_an_invalid_env_file_is_named_without_its_values(service: "Service") -> None:
+    def invalid() -> ServiceSettings:
+        return service.settings(video_device="sk-ant-secret; rm")
+
+    with service.client(configured=False, reread_settings=invalid) as client:
+        detail = client.get("/health").json()["assistant"]["detail"]
+
+    assert detail.startswith("The .env file is not valid: video_device")
+    assert "sk-ant-secret" not in detail
+
+
+def test_a_key_changed_or_removed_in_env_is_followed(service: "Service") -> None:
+    key: list[str | None] = ["sk-ant-first"]
+
+    with service.client(
+        configured=False, reread_settings=lambda: service.settings(ANTHROPIC_API_KEY=key[0])
+    ) as client:
+        with_first = client.get("/health").json()["assistant"]["configured"]
+        key[0] = None
+        removed = client.get("/health").json()["assistant"]["configured"]
+        key[0] = "sk-ant-corrected"
+        corrected = client.get("/health").json()["assistant"]["configured"]
+
+    assert (with_first, removed, corrected) == (True, False, True)
+
+
+def test_a_half_edited_env_file_leaves_a_working_assistant_alone(service: "Service") -> None:
+    broken = [False]
+
+    def reread() -> ServiceSettings:
+        if broken[0]:
+            return service.settings(video_device="not a device")
+        return service.settings(ANTHROPIC_API_KEY="sk-ant-key")
+
+    with service.client(configured=False, reread_settings=reread) as client:
+        before = client.get("/health").json()["assistant"]["configured"]
+        broken[0] = True
+        during = client.get("/health").json()["assistant"]["configured"]
+
+    assert before is True and during is True

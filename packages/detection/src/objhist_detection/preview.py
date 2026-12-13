@@ -20,6 +20,7 @@ from objhist_core import Detection
 from objhist_detection.annotation import file_sha256, load_upright_rgb
 from objhist_detection.counter_labels.sessions import PHOTO_SUFFIXES
 from objhist_detection.inference_settings import (
+    DEVICE_HELP,
     add_inference_arguments,
     inference_settings_from_args,
 )
@@ -73,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=Path(os.environ.get("OBJHIST_DATA_DIR", "data")) / "interim" / "previews",
     )
-    parser.add_argument("--device", default="0", help="CUDA device index or 'cpu'")
+    parser.add_argument("--device", default="0", help=DEVICE_HELP)
     add_inference_arguments(parser)
     args = parser.parse_args(argv)
 
@@ -92,9 +93,11 @@ def main(argv: list[str] | None = None) -> int:
     import ultralytics
     from ultralytics import YOLO
 
-    from objhist_detection.ultralytics_predictor import ultralytics_predictor
+    from objhist_detection.ultralytics_predictor import resolve_device, ultralytics_predictor
 
-    predict = ultralytics_predictor(YOLO(str(args.weights)), args.device)
+    device = resolve_device(args.device)
+    print(f"detector {args.weights} on device {device}")
+    predict = ultralytics_predictor(YOLO(str(args.weights)), device)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     results = []
     for photo in photos:

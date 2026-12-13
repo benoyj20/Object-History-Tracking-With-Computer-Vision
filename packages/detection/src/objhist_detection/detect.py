@@ -21,6 +21,7 @@ from objhist_detection.annotation import file_sha256, load_upright_rgb
 from objhist_detection.capture_times import session_capture_times
 from objhist_detection.counter_labels.sessions import SessionPhoto, find_session_photos
 from objhist_detection.inference_settings import (
+    DEVICE_HELP,
     InferenceSettings,
     add_inference_arguments,
     inference_settings_from_args,
@@ -126,7 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--sequences-dir", type=Path, default=data_dir / "raw" / "sequences")
     parser.add_argument("--out-dir", type=Path, default=data_dir / "interim" / "detections")
-    parser.add_argument("--device", default="0", help="CUDA device index or 'cpu'")
+    parser.add_argument("--device", default="0", help=DEVICE_HELP)
     parser.add_argument("--force", action="store_true", help="replace existing detection files")
     add_inference_arguments(parser)
     return parser
@@ -160,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     import ultralytics
     from ultralytics import YOLO
 
-    from objhist_detection.ultralytics_predictor import ultralytics_predictor
+    from objhist_detection.ultralytics_predictor import resolve_device, ultralytics_predictor
 
     model = YOLO(str(args.weights))
     detector = DetectorRun(
@@ -171,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
         settings=settings.as_record(),
         framework_version=f"ultralytics {ultralytics.__version__}",
     )
-    predict = ultralytics_predictor(model, args.device)
+    predict = ultralytics_predictor(model, resolve_device(args.device))
     for session in sessions:
         try:
             result = detect_session(session, predict, settings, detector, datetime.now(UTC))

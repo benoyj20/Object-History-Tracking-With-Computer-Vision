@@ -12,6 +12,7 @@ from objhist_assistant.tools import (
     COUNTING_NOTE,
     COUNTING_NOTE_WITH_MOVES,
     TOOL_DEFINITIONS,
+    TOOL_UNION_PARAMETER_LIMIT,
     run_tool,
 )
 
@@ -306,8 +307,8 @@ def test_photo_detections_refuse_invalid_arguments(
         ("latest_snapshot", {}),
         ("photo_detections", {"at": None}),
         ("class_moves", NO_FILTERS),
-        ("class_neighbours", {**NO_FILTERS, "class_name": "cup"}),
-        ("class_durations", {**NO_FILTERS, "kind": None}),
+        ("class_neighbours", {"class_name": "cup", "session_id": None}),
+        ("class_durations", {"class_name": None, "session_id": None, "kind": None}),
         ("session_summary", {"session_id": None}),
     ],
 )
@@ -425,7 +426,7 @@ def test_move_arguments_are_validated(reader: HistoryReader) -> None:
 
 def neighbours(reader: HistoryReader, class_name: str, **filters: object) -> dict[str, object]:
     result = run_tool(
-        reader, "class_neighbours", {**NO_FILTERS, **filters, "class_name": class_name}
+        reader, "class_neighbours", {"session_id": None, **filters, "class_name": class_name}
     )
     assert not result.is_error
     return result.content
@@ -479,14 +480,13 @@ def test_neighbours_rank_classes_and_count_ties_and_the_same_class(
     ]
 
 
-def test_neighbours_read_only_the_photos_in_range(
+def test_neighbours_read_only_the_photos_of_the_session(
     reader: HistoryReader, scenario: "Scenario"
 ) -> None:
-    content = neighbours(reader, "knife", start=scenario.morning_photo(6).isoformat())
+    content = neighbours(reader, "knife", session_id=scenario.morning)
 
-    # The last morning photo and both afternoon photos; only the first shows a knife.
-    assert (content["photos_checked"], content["photos_with_class"]) == (3, 1)
-    assert content["nearest_neighbours"][0]["nearest_in_photos"] == 1
+    # The seven morning photos; the knife is in the last two.
+    assert (content["photos_checked"], content["photos_with_class"]) == (7, 2)
 
 
 @pytest.mark.parametrize(
@@ -495,7 +495,7 @@ def test_neighbours_read_only_the_photos_in_range(
         ("teapot", {}, "no class named 'teapot' was ever counted"),
         ("plate", {"session_id": "2026-10-18-0930"}, "the detector found no plate in these photos"),
         ("plate", {"session_id": "2026-10-18-1330"}, "no other box was in a photo with the plate"),
-        ("cup", {"session_id": "no-such-session"}, "no photos were taken in that session or range"),
+        ("cup", {"session_id": "no-such-session"}, "no photos were taken in that session"),
     ],
 )
 def test_neighbours_say_why_none_were_found(
@@ -508,21 +508,18 @@ def test_neighbours_say_why_none_were_found(
 
 
 def test_neighbour_arguments_are_validated(reader: HistoryReader) -> None:
-    backwards = {
-        **NO_FILTERS,
-        "class_name": "cup",
-        "start": "2026-10-18T12:00:00-04:00",
-        "end": "2026-10-18T11:00:00-04:00",
-    }
-    assert run_tool(reader, "class_neighbours", backwards).is_error
-    assert run_tool(reader, "class_neighbours", NO_FILTERS).is_error
+    # A time window is not an argument (see TOOL_UNION_PARAMETER_LIMIT), so it is refused.
+    windowed = {"class_name": "cup", "session_id": None, "start": "2026-10-18T12:00:00-04:00"}
+    assert run_tool(reader, "class_neighbours", windowed).is_error
+    assert run_tool(reader, "class_neighbours", {"session_id": None}).is_error
 
 
 # How long things were gone or on the counter --------------------------------------------------
 
 
 def durations(reader: HistoryReader, **filters: object) -> dict[str, object]:
-    result = run_tool(reader, "class_durations", {**NO_FILTERS, "kind": None, **filters})
+    arguments = {"class_name": None, "session_id": None, "kind": None, **filters}
+    result = run_tool(reader, "class_durations", arguments)
     assert not result.is_error
     return result.content
 
@@ -567,13 +564,17 @@ def test_durations_filter_by_class_and_say_when_nothing_matches(
     assert durations(reader, class_name="teapot")["empty_reason"] == (
         "no class named 'teapot' was ever counted"
     )
-    late = durations(reader, start="2026-10-18T13:00:00-04:00")["spans"]
-    assert {s["session_id"] for s in late} == {scenario.afternoon}
+    afternoon = durations(reader, session_id=scenario.afternoon)["spans"]
+    assert afternoon
+    assert {s["session_id"] for s in afternoon} == {scenario.afternoon}
 
 
 def test_duration_arguments_are_validated(reader: HistoryReader) -> None:
-    assert run_tool(reader, "class_durations", {**NO_FILTERS, "kind": "missing"}).is_error
-    assert run_tool(reader, "class_durations", NO_FILTERS).is_error
+    no_filters = {"class_name": None, "session_id": None, "kind": None}
+    assert run_tool(reader, "class_durations", {**no_filters, "kind": "missing"}).is_error
+    assert run_tool(reader, "class_durations", {"class_name": None}).is_error
+    windowed = {**no_filters, "start": "2026-10-18T13:00:00-04:00"}
+    assert run_tool(reader, "class_durations", windowed).is_error
 
 
 # A session at a glance --------------------------------------------------------------------------
@@ -608,3 +609,14 @@ def test_a_session_summary_defaults_to_the_latest_and_refuses_unknown_sessions(
 
     assert latest["session_id"] == scenario.afternoon
     assert unknown == {"session_id": "nope", "empty_reason": "there is no such session"}
+
+
+def test_tool_schemas_stay_within_the_apis_union_parameter_limit() -> None:
+    # Over the limit, the Claude API refuses every request, so no question can be answered.
+    unions = [
+        f"{tool['name']}.{name}"
+        for tool in TOOL_DEFINITIONS
+        for name, schema in tool["input_schema"]["properties"].items()
+        if "anyOf" in schema or isinstance(schema.get("type"), list)
+    ]
+    assert len(unions) <= TOOL_UNION_PARAMETER_LIMIT, unions

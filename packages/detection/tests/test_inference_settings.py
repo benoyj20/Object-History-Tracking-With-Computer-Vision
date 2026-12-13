@@ -2,7 +2,7 @@ import pytest
 from PIL import Image
 
 from objhist_detection.annotation import PixelBox
-from objhist_detection.inference_settings import InferenceSettings
+from objhist_detection.inference_settings import InferenceSettings, pick_device
 from objhist_detection.tiled_inference import ScoredBox
 
 
@@ -70,3 +70,11 @@ def test_mode_label_names_the_merge() -> None:
     assert InferenceSettings(tiled=False).mode_label == "single1280-merged"
     assert InferenceSettings(tiled=False, merge_duplicates=False).mode_label == "single1280"
     assert InferenceSettings().mode_label == "tiled"
+
+
+@pytest.mark.parametrize(
+    ("cuda", "mps", "device"),
+    [(True, True, "0"), (False, True, "mps"), (False, False, "cpu")],
+)
+def test_auto_device_picks_the_fastest_available(cuda: bool, mps: bool, device: str) -> None:
+    assert pick_device(cuda_available=cuda, mps_available=mps) == device

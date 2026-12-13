@@ -1,10 +1,22 @@
 """Adapt an Ultralytics detector to the `Predictor` interface used by tiled inference."""
 
+import torch
 from PIL import Image
 from ultralytics import YOLO
 
 from objhist_detection.annotation import PixelBox
+from objhist_detection.inference_settings import AUTO_DEVICE, pick_device
 from objhist_detection.tiled_inference import Predictor, ScoredBox
+
+
+def resolve_device(device: str) -> str:
+    """`device` as given, or for `auto` the fastest device this machine has."""
+    if device != AUTO_DEVICE:
+        return device
+    return pick_device(
+        cuda_available=torch.cuda.is_available(),
+        mps_available=torch.backends.mps.is_available(),
+    )
 
 
 def ultralytics_predictor(model: YOLO, device: str) -> Predictor:

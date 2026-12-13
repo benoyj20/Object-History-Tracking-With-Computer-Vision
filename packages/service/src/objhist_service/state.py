@@ -1,5 +1,6 @@
 """What the service loaded at startup, shared by every request."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .conversations import ConversationStore
@@ -19,3 +20,5 @@ class ServiceState:
     """Display names for sessions, in the service's own file next to the history."""
     videos: VideoJobs | None = None
     """Uploaded videos being turned into sessions; None until the app is built."""
+    refresh_assistant: Callable[[], None] = lambda: None
+    """Sets the assistant up again when its credentials appeared or changed since startup."""

@@ -23,6 +23,15 @@ data/*
 !data/README.md
 .data/
 
+# The demo's real photos, model copy and everything made from them stay out of Git
+# (demo/README.md is committed)
+demo/images/
+demo/output/
+demo/model/
+demo/sessions/
+demo/history/
+demo/recorded-answers.json
+
 # Training output and model weights
 runs/
 weights/
