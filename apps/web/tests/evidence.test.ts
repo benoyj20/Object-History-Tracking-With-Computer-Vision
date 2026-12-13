@@ -569,7 +569,7 @@ const knifeNeighbours: Evidence = {
 
 test("a neighbours lookup says how often each class's box was nearest", () => {
   const view = describeEvidence(knifeNeighbours);
-  assert.equal(view.title, "Nearest boxes to the knife (36 photos)");
+  assert.equal(view.title, "What was nearest the knife (36 photos)");
   assert.equal(
     view.detail,
     "Of 28 photos with the knife, nearest: glass in 10 and plate in 5.",
@@ -603,9 +603,9 @@ test("the photos a neighbours answer names are shown, and only those", () => {
   assert.deepEqual(
     photos.map((photo) => [photo.at, photo.title, photo.className]),
     [
-      [at("03:31"), "glass's box nearest the knife's", "knife"],
-      [at("03:49"), "glass's box nearest the knife's", "knife"],
-      [at("05:02"), "plate's box nearest the knife's", "knife"],
+      [at("03:31"), "glass nearest the knife", "knife"],
+      [at("03:49"), "glass nearest the knife", "knife"],
+      [at("05:02"), "plate nearest the knife", "knife"],
     ],
   );
 });

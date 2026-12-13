@@ -205,12 +205,12 @@ export function describeEvidence(item: Evidence): EvidenceView {
         .slice(0, 3)
         .map((n) => `${n.class_name} in ${n.nearest_in_photos}`);
       return {
-        title: `Nearest boxes to the ${subject} (${plural(result.data.photos_checked, "photo")})`,
+        title: `What was nearest the ${subject} (${plural(result.data.photos_checked, "photo")})`,
         detail:
           seen === 0
             ? `No ${subject} in these photos.`
             : ranked.length === 0
-              ? `No other box with the ${subject} in ${plural(seen, "photo")}.`
+              ? `Nothing else in the ${plural(seen, "photo")} with the ${subject}.`
               : `Of ${plural(seen, "photo")} with the ${subject}, nearest: ${joinAnd(ranked)}.`,
         jump: null,
         isError: false,
@@ -607,8 +607,8 @@ function linkedChangePhotos(
   });
 }
 
-/** The first and last photo in which each class's box was nearest, from a
- * neighbours lookup ("plate's box nearest the knife's"). */
+/** The first and last photo in which each class was nearest, from a
+ * neighbours lookup ("plate nearest the knife"). */
 function neighbourPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
   return evidence.flatMap((item) => {
     const parsed = neighboursResult.safeParse(item.result);
@@ -622,7 +622,7 @@ function neighbourPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
           ? [
               {
                 ...jump,
-                title: `${n.class_name}'s box nearest the ${subject}'s`,
+                title: `${n.class_name} nearest the ${subject}`,
               },
             ]
           : [];
