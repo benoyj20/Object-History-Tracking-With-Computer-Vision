@@ -56,6 +56,30 @@ const neighboursResult = z.object({
     }),
   ),
 });
+// The assistant's class_durations result: how long things were gone or on
+// the counter, each span with the changes that began and ended it.
+const durationsResult = z.object({
+  spans: z.array(
+    z.object({
+      session_id: z.string(),
+      class_name: z.string(),
+      kind: z.enum(["gone", "on_counter"]),
+      started: z.unknown(),
+      ended: z.unknown(),
+      could_be_longest: z.boolean(),
+      still_at_last_photo_at: isoWithOffset.optional(),
+    }),
+  ),
+});
+// The assistant's session_summary result.
+const summaryResult = z.object({
+  photo_count: z.number(),
+  first_photo: neighbourPhoto,
+  last_photo: neighbourPhoto,
+  changes: z.number(),
+  moves_recorded: z.boolean(),
+  moves: z.number().nullable(),
+});
 const latestResult = z.object({
   session_id: z.string(),
   photo_at: isoWithOffset,
@@ -213,6 +237,50 @@ export function describeEvidence(item: Evidence): EvidenceView {
               ? `Nothing else in the ${plural(seen, "photo")} with the ${subject}.`
               : `Of ${plural(seen, "photo")} with the ${subject}, nearest: ${joinAnd(ranked)}.`,
         jump: null,
+        isError: false,
+      };
+    }
+    case "class_durations": {
+      const result = durationsResult.safeParse(item.result);
+      if (!result.success) break;
+      const scope = lookupScope(item.arguments);
+      const { spans } = result.data;
+      const gone = spans.filter((span) => span.kind === "gone");
+      const kept = spans.length - gone.length;
+      const longest = [
+        ...new Set(
+          gone.filter((span) => span.could_be_longest).map((s) => s.class_name),
+        ),
+      ];
+      const parts = [
+        gone.length ? `Gone ${plural(gone.length, "time")}` : null,
+        kept
+          ? `${gone.length ? "on" : "On"} the counter ${plural(kept, "time")}`
+          : null,
+      ].filter(Boolean);
+      return {
+        title: scope
+          ? `How long things lasted (${scope})`
+          : "How long things lasted",
+        detail:
+          spans.length === 0
+            ? "Nothing matched."
+            : `${parts.join("; ")}.${longest.length ? ` Gone longest could be: ${joinAnd(longest)}.` : ""}`,
+        jump: null,
+        isError: false,
+      };
+    }
+    case "session_summary": {
+      const result = summaryResult.safeParse(item.result);
+      if (!result.success) break;
+      const { first_photo: first, last_photo: last } = result.data;
+      const moves = result.data.moves_recorded
+        ? plural(result.data.moves ?? 0, "move")
+        : "moves not recorded";
+      return {
+        title: "Session summary",
+        detail: `${plural(result.data.photo_count, "photo")} from ${formatMoment(first.photo_at, true)} to ${formatMoment(last.photo_at, true)}; ${plural(result.data.changes, "change")}; ${moves}.`,
+        jump: jumpTo(last),
         isError: false,
       };
     }
@@ -422,7 +490,7 @@ export interface Cited {
 
 /** A per-class count in a lookup ("result.counts.cup"); its last key is the class. */
 const COUNT_FIELD =
-  /\.(?:counts|confirmed_counts|detected_in_this_photo|moved_counts)\.([^.[\]]+)$/;
+  /\.(?:counts|confirmed_counts|detected_in_this_photo|moved_counts|added_counts|removed_counts)\.([^.[\]]+)$/;
 
 /**
  * The photos and classes an answer's matched statements rest on, read from
@@ -559,6 +627,7 @@ function lookupPhotos(
     ...allLookupPhotos(evidence),
     ...linkedChangePhotos(evidence, cited.classes),
     ...neighbourPhotos(evidence),
+    ...durationPhotos(evidence, cited.classes),
   ].filter(isCited);
   const shown = new Set(photos.map((photo) => Date.parse(photo.at)));
   for (const photo of nextPhotos(evidence).filter(isCited)) {
@@ -631,6 +700,69 @@ function neighbourPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
   });
 }
 
+/** The photos that began and ended each span of a durations lookup, titled
+ * with the change ("cup taken away"), and the last photo of unended ones;
+ * only of `classes` when the answer names any, since other things may have
+ * changed between the same photos. */
+function durationPhotos(
+  evidence: readonly Evidence[],
+  classes: ReadonlySet<string>,
+): EvidencePhoto[] {
+  return evidence.flatMap((item) => {
+    const parsed = durationsResult.safeParse(item.result);
+    if (item.is_error || item.tool !== "class_durations" || !parsed.success)
+      return [];
+    return parsed.data.spans.flatMap((span) => {
+      if (classes.size > 0 && !classes.has(span.class_name.toLowerCase()))
+        return [];
+      const ends = [span.started, span.ended].flatMap((entry) => {
+        const change = toolChange.safeParse(entry);
+        if (!change.success) return [];
+        const jump = jumpTo(
+          {
+            session_id: change.data.session_id,
+            photo_at: change.data.happened_by,
+          },
+          change.data.class_name,
+        );
+        const title =
+          change.data.change === "present_at_first_photo"
+            ? `${change.data.class_name} already there`
+            : `${change.data.class_name} ${change.data.change === "added" ? "put down" : "taken away"}`;
+        return jump ? [{ ...jump, title }] : [];
+      });
+      const last = span.still_at_last_photo_at
+        ? jumpTo(
+            {
+              session_id: span.session_id,
+              photo_at: span.still_at_last_photo_at,
+            },
+            span.class_name,
+          )
+        : null;
+      return last ? [...ends, { ...last, title: "Last photo" }] : ends;
+    });
+  });
+}
+
+/** A session summary's first and last photo. */
+function summaryPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
+  return evidence.flatMap((item) => {
+    const parsed = summaryResult.safeParse(item.result);
+    if (item.is_error || item.tool !== "session_summary" || !parsed.success)
+      return [];
+    return (
+      [
+        [parsed.data.first_photo, "First photo"],
+        [parsed.data.last_photo, "Last photo"],
+      ] as const
+    ).flatMap(([photo, title]) => {
+      const jump = jumpTo(photo);
+      return jump ? [{ ...jump, title }] : [];
+    });
+  });
+}
+
 /** The photo after each counts lookup's photo, in the same session. */
 function nextPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
   return evidence.flatMap((item) => {
@@ -650,12 +782,15 @@ function allLookupPhotos(evidence: readonly Evidence[]): EvidencePhoto[] {
     if (view.isError) return [];
     // A changes or moves lookup can return many; each is its own photo, so
     // the row never shows only the newest one when the answer is about another.
+    // A session summary is about its first and last photo.
     const listed =
       item.tool === "class_events"
         ? changePhotos(item.result)
         : item.tool === "class_moves"
           ? movePhotos(item.result)
-          : [];
+          : item.tool === "session_summary"
+            ? summaryPhotos([item])
+            : [];
     if (listed.length > 0) return listed;
     return view.jump ? [{ ...view.jump, title: view.title }] : [];
   });

@@ -81,7 +81,8 @@ def check_answer(
     claims: list[Claim] = []
     taken: list[tuple[int, int]] = []
     for found in _intervals(normalized):
-        claims.append(_claim("interval", text, found.span, facts.find_interval(found)))
+        named = _classes_in_sentence(normalized, found.span, vocabulary)
+        claims.append(_claim("interval", text, found.span, facts.find_interval(found, named)))
         taken.append(found.span)
     for found in _times(normalized, taken):
         claims.append(_claim("time", text, found.span, facts.find_time(found.time)))
@@ -117,6 +118,8 @@ class _Interval:
     end: datetime
     evidence_index: int
     field: str
+    class_name: str | None = None
+    """The class of the change or span it bounds, when the result names one."""
 
 
 @dataclass(frozen=True)
@@ -133,7 +136,14 @@ _INTERVAL_KEYS = (
 )
 """A change's or move's interval, a session's span, and a photo pair where moves are unknown,
 in the tools' results."""
-_COUNT_MAPS = ("counts", "confirmed_counts", "detected_in_this_photo", "moved_counts")
+_COUNT_MAPS = (
+    "counts",
+    "confirmed_counts",
+    "detected_in_this_photo",
+    "moved_counts",
+    "added_counts",
+    "removed_counts",
+)
 """Per-class counts in the tools' results; a class left out of one has a count of 0."""
 
 
@@ -189,15 +199,22 @@ class _Facts:
                 return index, path
         return None
 
-    def find_interval(self, found: "_FoundInterval") -> tuple[int, str] | None:
-        for interval in self.intervals:
-            if (
-                found.start.matches(interval.start, check_date=False)
-                and found.end.matches(interval.end, check_date=False)
-                and found.end.date_matches(interval.end)
-            ):
-                return interval.evidence_index, interval.field
-        return None
+    def find_interval(
+        self, found: "_FoundInterval", named: frozenset[str] = frozenset()
+    ) -> tuple[int, str] | None:
+        """The first returned interval with both ends; when several things changed between the
+        same photos, the first one of a class `named` in the claim's sentence."""
+        matching = [
+            interval
+            for interval in self.intervals
+            if found.start.matches(interval.start, check_date=False)
+            and found.end.matches(interval.end, check_date=False)
+            and found.end.date_matches(interval.end)
+        ]
+        chosen = next((i for i in matching if i.class_name in named), None) or next(
+            iter(matching), None
+        )
+        return None if chosen is None else (chosen.evidence_index, chosen.field)
 
     def find_count(self, class_name: str, value: int) -> tuple[int, str] | None:
         for count in self.counts:
@@ -240,11 +257,11 @@ def _node_intervals(node: dict[object, object], index: int, path: str) -> Iterat
     for first, second in _INTERVAL_KEYS:
         pair = _pair(node, first, second)
         if pair is not None:
-            yield _Interval(*pair, index, path)
+            yield _Interval(*pair, index, path, _class_of(node))
     # The first and last photo in which a class's box was nearest (class_neighbours).
     first, last = _photo_time(node.get("first_photo")), _photo_time(node.get("last_photo"))
     if first is not None and last is not None:
-        yield _Interval(first, last, index, path)
+        yield _Interval(first, last, index, path, _class_of(node))
     # A lookup's photo and the next photo bound the time it was asked about.
     next_photo = _moment(node.get("next_photo_at"))
     for key in ("as_of_photo", "photo"):
@@ -524,6 +541,30 @@ def _plural(name: str) -> str:
     if re.search(r"(s|sh|ch|x)$", name):
         return f"{name}es"
     return f"{name}s"
+
+
+def _class_of(node: dict[object, object]) -> str | None:
+    name = node.get("class_name")
+    return name.lower() if isinstance(name, str) else None
+
+
+_SENTENCE_END = re.compile(r"[.!?](?=\s|$)|\n")
+
+
+def _classes_in_sentence(
+    text: str, span: tuple[int, int], vocabulary: dict[str, str]
+) -> frozenset[str]:
+    """The classes named in the sentence holding `span`, to tell apart changes of different
+    classes between the same two photos."""
+    start, end = span
+    before = [m.end() for m in _SENTENCE_END.finditer(text, 0, start)]
+    after = _SENTENCE_END.search(text, end)
+    sentence = text[before[-1] if before else 0 : after.start() if after else len(text)].lower()
+    return frozenset(
+        name
+        for form, name in vocabulary.items()
+        if re.search(rf"\b{re.escape(form).replace(r'\ ', r'\s+')}\b", sentence)
+    )
 
 
 def _class_forms(class_names: Iterable[str]) -> dict[str, str]:

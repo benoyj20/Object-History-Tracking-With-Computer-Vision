@@ -180,7 +180,7 @@ Work so far is on branch `feature/tracking` (2026-11-17, not yet merged), in
   large as the window allows. Each
   move, and each pair of taken away then put down, has a Compare button that opens its two photos
   large with the path in words.
-  The assistant reads moves through Justin's read-only `class_moves` tool (prompt v13): per
+  The assistant reads moves through Justin's read-only `class_moves` tool (prompt v14): per
   class, with each move's regions, interval and camera (`fixed` or `lined_up`), from the same
   moves run per session as the Moves tab, and "not recorded" only for sessions without one; its
   answers link to the photos the moves arrived in. Before an answer is shown, the agent checks its
@@ -264,6 +264,12 @@ the edge cases above.
   per other class, in how many photos its box was the nearest, with the position words; the
   prompt bans close, near, next to and similar words for boxes. Tested on synthetic histories and
   run over the real Dec 9 session; no live answers evaluated.
+  `class_durations` (prompt v14) gives how long things were gone or on the counter as the
+  shortest and longest the photos allow, and marks every span that could be the longest or
+  shortest (`packages/assistant/src/objhist_assistant/durations.py`); `session_summary` gives a
+  session's first and last photo with their counts, changes, things put down and taken away,
+  and moves. Both tested on synthetic histories and run over the real Dec 9 session (its
+  absence ranges match a hand calculation); no live answers evaluated.
 - [ ] Claude tool-use loop with `claude-opus-5-5`; refusal and API errors shown clearly.
 - [ ] Answers cite history records and say "unknown" when evidence is missing.
 - [x] FastAPI history service exposing the assistant and read-only history endpoints

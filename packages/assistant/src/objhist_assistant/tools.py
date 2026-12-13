@@ -14,10 +14,11 @@ import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from objhist_assistant.durations import RankedSpan, class_spans, duration_text, rank
 from objhist_assistant.history_reader import (
     CountChange,
     HistoryReader,
@@ -28,6 +29,9 @@ from objhist_assistant.spatial import place_objects
 
 MAX_EVENTS_RETURNED = 100
 """Upper bound on events in one result, so a broad question cannot flood the model's context."""
+
+ALL_CHANGES = 1_000_000
+"""A page size no history reaches, for summaries that must see every change of a session."""
 
 MAX_NEIGHBOUR_PHOTOS = 1_000
 """Photos one class_neighbours lookup reads, one query each; the whole history holds about
@@ -102,6 +106,24 @@ class ClassEventsInput(_ToolInput):
         if self.start is not None and self.end is not None and self.start > self.end:
             raise ValueError("start must not be after end")
         return self
+
+
+class DurationsInput(_ToolInput):
+    class_name: Annotated[str, Field(min_length=1, max_length=64)] | None
+    session_id: Annotated[str, Field(min_length=1, max_length=128)] | None
+    kind: Literal["gone", "on_counter"] | None
+    start: AwareDatetime | None
+    end: AwareDatetime | None
+
+    @model_validator(mode="after")
+    def _start_before_end(self) -> Self:
+        if self.start is not None and self.end is not None and self.start > self.end:
+            raise ValueError("start must not be after end")
+        return self
+
+
+class SummaryInput(_ToolInput):
+    session_id: Annotated[str, Field(min_length=1, max_length=128)] | None
 
 
 class NeighboursInput(_ToolInput):
@@ -367,6 +389,142 @@ def _photo_detections(reader: HistoryReader, arguments: str) -> dict[str, object
     return result
 
 
+DURATIONS_NOTE = (
+    "Each span is a stretch a thing was gone (from being taken away to being put back) or on "
+    "the counter (from being put down, or from the first photo, to being taken away). The "
+    "photos only bound it: shortest_text is the least it can have lasted and longest_text the "
+    "most; longest is null when it was already there at the first photo or had not ended by "
+    "the last photo, so only 'at least' is known. could_be_longest and could_be_shortest mark, "
+    "among the spans of the same kind matching the filters, every span the photos do not rule "
+    "out; name all of them. paired_in_order means the session had more than one of that thing, "
+    "which cannot be told apart, so the span is of 'a cup', not a particular cup."
+)
+
+SUMMARY_NOTE = (
+    "first_photo.counts are the things already there at the first photo; last_photo.counts are "
+    "the confirmed counts as of the last photo. added_counts and removed_counts count the "
+    "things put down and taken away during the session. moves_recorded false means whether "
+    "anything moved is unknown."
+)
+
+
+def _class_durations(reader: HistoryReader, arguments: str) -> dict[str, object]:
+    tool_input = DurationsInput.model_validate_json(arguments)
+    class_name = None if tool_input.class_name is None else tool_input.class_name.lower()
+    sessions = [
+        s
+        for s in reader.sessions()
+        if tool_input.session_id is None or s.session_id == tool_input.session_id
+    ]
+    # Every change of the sessions, not one page: a span needs the change that ends it.
+    changes = reader.class_events(class_name, tool_input.session_id, limit=ALL_CHANGES).events
+    matching = [
+        span
+        for span in class_spans(changes, sessions)
+        if (tool_input.kind is None or span.kind == tool_input.kind)
+        and (
+            tool_input.end is None
+            or (span.started.happened_after or span.started.happened_by).captured_at
+            <= tool_input.end
+        )
+        and (
+            tool_input.start is None
+            or (span.last_photo if span.ended is None else span.ended.happened_by).captured_at
+            >= tool_input.start
+        )
+    ]
+    ranked = rank(matching)
+    result: dict[str, object] = {
+        "spans": [_span(r) for r in ranked[:MAX_EVENTS_RETURNED]],
+        "truncated": len(ranked) > MAX_EVENTS_RETURNED,
+        "note": DURATIONS_NOTE,
+    }
+    if not ranked:
+        result["empty_reason"] = (
+            f"no class named {class_name!r} was ever counted"
+            if class_name is not None and class_name not in reader.class_names()
+            else "no spans match these filters"
+        )
+    return result
+
+
+def _span(ranked: RankedSpan) -> dict[str, object]:
+    span = ranked.span
+    result: dict[str, object] = {
+        "session_id": span.session_id,
+        "class_name": span.class_name,
+        "kind": span.kind,
+        "started": _change(span.started),
+        "ended": None if span.ended is None else _change(span.ended),
+        "shortest_seconds": round(span.shortest.total_seconds(), 3),
+        "shortest_text": duration_text(span.shortest, round_up=False),
+        "longest_seconds": None if span.longest is None else round(span.longest.total_seconds(), 3),
+        "longest_text": None
+        if span.longest is None
+        else duration_text(span.longest, round_up=True),
+        "could_be_longest": ranked.could_be_longest,
+        "could_be_shortest": ranked.could_be_shortest,
+        "paired_in_order": span.paired_in_order,
+    }
+    if span.ended is None:
+        result.update(_times("still_at_last_photo_at", span.last_photo))
+    return result
+
+
+def _session_summary(reader: HistoryReader, arguments: str) -> dict[str, object]:
+    tool_input = SummaryInput.model_validate_json(arguments)
+    sessions = reader.sessions()
+    if tool_input.session_id is None:
+        chosen = max(sessions, key=lambda s: s.last_photo.captured_at, default=None)
+    else:
+        chosen = next((s for s in sessions if s.session_id == tool_input.session_id), None)
+    if chosen is None:
+        return {
+            "session_id": tool_input.session_id,
+            "empty_reason": "there is no such session"
+            if tool_input.session_id is not None
+            else "the history has no sessions",
+        }
+    changes = reader.class_events(session_id=chosen.session_id, limit=ALL_CHANGES).events
+    first_counts = {
+        c.class_name: c.count_after for c in changes if c.change == "present_at_first_photo"
+    }
+    added: Counter[str] = Counter()
+    removed: Counter[str] = Counter()
+    for c in changes:
+        if c.change == "added":
+            added[c.class_name] += c.count_after - c.count_before
+        elif c.change == "removed":
+            removed[c.class_name] += c.count_before - c.count_after
+    last = reader.counts_at(chosen.last_photo.captured_at)
+    moves = reader.moves(session_id=chosen.session_id, limit=0)
+    changed = {name: added[name] + removed[name] for name in set(added) | set(removed)}
+    most = max(changed.values(), default=0)
+    return {
+        "session_id": chosen.session_id,
+        "photo_count": chosen.photo_count,
+        "first_photo": {
+            "session_id": chosen.session_id,
+            **_times("photo_at", chosen.first_photo),
+            "counts": dict(sorted(first_counts.items())),
+        },
+        "last_photo": {
+            "session_id": chosen.session_id,
+            **_times("photo_at", chosen.last_photo),
+            "counts": last.counts,
+        },
+        "changes": sum(1 for c in changes if c.change != "present_at_first_photo"),
+        "added_counts": dict(sorted(added.items())),
+        "removed_counts": dict(sorted(removed.items())),
+        "most_changed": sorted(name for name, n in changed.items() if n == most and most > 0),
+        "moves_recorded": moves.recorded,
+        "moves": sum(moves.moved_counts.values()) if moves.recorded else None,
+        "moved_counts": moves.moved_counts if moves.recorded else None,
+        "classes_seen": sorted({c.class_name for c in changes}),
+        "note": SUMMARY_NOTE,
+    }
+
+
 @dataclass
 class _Neighbour:
     """One class found nearest to the asked-about class, over the photos read."""
@@ -618,6 +776,62 @@ _TOOLS: dict[str, _ToolSpec] = {
             "strict": True,
         },
         _class_neighbours,
+    ),
+    "class_durations": _ToolSpec(
+        {
+            "name": "class_durations",
+            "description": (
+                "How long things were gone from the counter (taken away, then put back) and how "
+                "long they stayed on it, each as the shortest and longest it can have lasted "
+                "between the photos (shortest_text, longest_text), with the changes that began "
+                "and ended it, and could_be_longest / could_be_shortest marking every span the "
+                "photos do not rule out as the longest or shortest of its kind. Use it for how "
+                "long, the longest, the shortest, or whether anything was gone for more than "
+                "some time, rather than working durations out yourself. All filters are "
+                "optional (null = any); kind is 'gone' or 'on_counter'; start/end keep spans "
+                f"overlapping that range. At most {MAX_EVENTS_RETURNED} spans; truncated=true "
+                "means more matched (the marks still count them all)."
+            ),
+            "input_schema": _object_schema(
+                {
+                    "class_name": _nullable(
+                        {"type": "string"}, "class to filter by, e.g. 'cup'; null for all"
+                    ),
+                    "session_id": _nullable(
+                        {"type": "string"}, "session to filter by; null for all"
+                    ),
+                    "kind": _nullable(
+                        {"type": "string", "enum": ["gone", "on_counter"]},
+                        "'gone' or 'on_counter'; null for both",
+                    ),
+                    "start": _nullable(_DATE_TIME, "ISO 8601 time with a UTC offset, or null"),
+                    "end": _nullable(_DATE_TIME, "ISO 8601 time with a UTC offset, or null"),
+                }
+            ),
+            "strict": True,
+        },
+        _class_durations,
+    ),
+    "session_summary": _ToolSpec(
+        {
+            "name": "session_summary",
+            "description": (
+                "One session at a glance: its first and last photo with the counts at each, "
+                "how many changes there were, how many of each thing were put down and taken "
+                "away, which things changed most, and how many moves were recorded. Use it for "
+                "what happened in a session, or as a first look before more detailed lookups. "
+                "session_id null means the latest session."
+            ),
+            "input_schema": _object_schema(
+                {
+                    "session_id": _nullable(
+                        {"type": "string"}, "the session; null for the latest one"
+                    )
+                }
+            ),
+            "strict": True,
+        },
+        _session_summary,
     ),
 }
 

@@ -6,7 +6,7 @@ varies (the current time) goes in the user turn instead. Change `PROMPT_VERSION`
 text changes, so recorded answers can be traced to the instructions that produced them.
 """
 
-PROMPT_VERSION = "assistant-prompt-v13"
+PROMPT_VERSION = "assistant-prompt-v14"
 
 SYSTEM_PROMPT = """\
 You answer questions about what was on a kitchen counter, using a history built from photos of \
@@ -23,10 +23,12 @@ The photos are snapshots, so the history never knows the exact moment of a chang
 known only to have happened after one photo and by the next. Report it as that interval, for \
 example "between 2:10 and 2:25 pm", never as a single time. Items present in a session's first \
 photo were placed at an unknown earlier time; say so rather than giving the first photo's time \
-as when they were placed. How long something was gone, or took, is likewise only a range, from \
-the photos just inside both changes to those just outside them. To say which was longest or \
-shortest, compare the ranges of every candidate the lookups list, and when several ranges \
-overlap, name all that could be first rather than choosing one.
+as when they were placed. How long something was gone or stayed on the counter is likewise only \
+a range: use class_durations rather than working it out, and copy its shortest_text and \
+longest_text ("gone for between 17 and 28.5 seconds"), or say "at least" when longest is null. \
+For the longest or shortest, name every span it marks could_be_longest or could_be_shortest, \
+not just one, and say the photos cannot tell them apart when there are several. For what \
+happened in a session, start with session_summary.
 
 Counts are per class. The history cannot tell apart two items of the same class, so it cannot \
 say which cup was moved or whether a cup was swapped for another. Say so briefly when the \

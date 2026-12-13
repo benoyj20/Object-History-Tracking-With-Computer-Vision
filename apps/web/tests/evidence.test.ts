@@ -609,3 +609,158 @@ test("the photos a neighbours answer names are shown, and only those", () => {
     ],
   );
 });
+
+// "What was missing the longest?" on Dec 9.
+const glassGone = {
+  session_id: VIDEO,
+  class_name: "glass",
+  kind: "gone",
+  started: { ...cupChange("removed", "04:08", "04:17"), class_name: "glass" },
+  ended: { ...cupChange("added", "04:34", "04:37"), class_name: "glass" },
+  shortest_text: "17 seconds",
+  longest_text: "28.5 seconds",
+  could_be_longest: true,
+  could_be_shortest: false,
+  paired_in_order: false,
+};
+const durationsLookup: Evidence = {
+  tool: "class_durations",
+  arguments: {
+    class_name: null,
+    session_id: VIDEO,
+    kind: "gone",
+    start: null,
+    end: null,
+  },
+  result: {
+    spans: [
+      glassGone,
+      {
+        ...glassGone,
+        class_name: "spoon",
+        started: {
+          ...cupChange("removed", "04:21", "04:25"),
+          class_name: "spoon",
+        },
+        ended: null,
+        could_be_longest: false,
+        still_at_last_photo_at: at("05:02"),
+      },
+      { ...glassGone, kind: "on_counter", could_be_longest: true },
+    ],
+    truncated: false,
+  },
+  is_error: false,
+};
+
+test("a durations lookup says how often things were gone and what could be longest", () => {
+  const view = describeEvidence(durationsLookup);
+  assert.equal(view.title, `How long things lasted (session ${VIDEO})`);
+  assert.equal(
+    view.detail,
+    "Gone 2 times; on the counter 1 time. Gone longest could be: glass.",
+  );
+});
+
+test("the photos a durations answer names are the changes that began and ended it", () => {
+  const check: AnswerCheck = {
+    status: "verified",
+    claims: [
+      claim(
+        "interval",
+        "between 4:04:08 and 4:04:17 pm",
+        0,
+        "result.spans[0].started",
+      ),
+      claim(
+        "interval",
+        "between 4:04:34 and 4:04:37 pm",
+        0,
+        "result.spans[0].ended",
+      ),
+      claim("time", "4:05:02 pm", 0, "result.spans[1].still_at_last_photo_at"),
+    ],
+  };
+  const { photos } = evidencePhotos(
+    [durationsLookup],
+    10,
+    citedEvidence([durationsLookup], check),
+  );
+  assert.deepEqual(
+    photos.map((photo) => [photo.at, photo.title]),
+    [
+      [at("04:17"), "glass taken away"],
+      [at("04:37"), "glass put down"],
+      [at("05:02"), "Last photo"],
+    ],
+  );
+});
+
+const summaryLookup: Evidence = {
+  tool: "session_summary",
+  arguments: { session_id: VIDEO },
+  result: {
+    session_id: VIDEO,
+    photo_count: 36,
+    first_photo: {
+      session_id: VIDEO,
+      photo_at: at("03:31"),
+      counts: { cup: 2 },
+    },
+    last_photo: {
+      session_id: VIDEO,
+      photo_at: at("05:02"),
+      counts: { cup: 2 },
+    },
+    changes: 22,
+    added_counts: { cup: 3 },
+    removed_counts: { cup: 3 },
+    most_changed: ["cup"],
+    moves_recorded: true,
+    moves: 0,
+    moved_counts: {},
+    classes_seen: ["cup"],
+  },
+  is_error: false,
+};
+
+test("a session summary reads as the session at a glance", () => {
+  const view = describeEvidence(summaryLookup);
+  assert.equal(view.title, "Session summary");
+  assert.match(
+    view.detail ?? "",
+    /^36 photos from 4:03:31.pm.* to 4:05:02.pm.*; 22 changes; 0 moves\.$/,
+  );
+  assert.equal(view.jump?.at, at("05:02"));
+  const unrecorded = describeEvidence({
+    ...summaryLookup,
+    result: {
+      ...(summaryLookup.result as object),
+      moves_recorded: false,
+      moves: null,
+    },
+  });
+  assert.match(unrecorded.detail ?? "", /; moves not recorded\.$/);
+});
+
+test("the first and last photo of a summary show when the answer names them", () => {
+  const check: AnswerCheck = {
+    status: "verified",
+    claims: [
+      claim("interval", "between 4:03:31 and 4:05:02 pm", 0, "result"),
+      claim("count", "3 cups", 0, "result.added_counts.cup"),
+    ],
+  };
+  const cited = citedEvidence([summaryLookup], check);
+  assert.deepEqual(
+    evidencePhotos([summaryLookup], 10, cited).photos.map((photo) => [
+      photo.at,
+      photo.title,
+    ]),
+    [
+      [at("03:31"), "First photo"],
+      [at("05:02"), "Last photo"],
+    ],
+  );
+  assert.ok(cited?.classes.has("cup"));
+});

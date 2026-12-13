@@ -31,6 +31,8 @@ def test_tools_are_the_read_only_queries() -> None:
         "latest_snapshot",
         "photo_detections",
         "class_neighbours",
+        "class_durations",
+        "session_summary",
     ]
 
 
@@ -305,6 +307,8 @@ def test_photo_detections_refuse_invalid_arguments(
         ("photo_detections", {"at": None}),
         ("class_moves", NO_FILTERS),
         ("class_neighbours", {**NO_FILTERS, "class_name": "cup"}),
+        ("class_durations", {**NO_FILTERS, "kind": None}),
+        ("session_summary", {"session_id": None}),
     ],
 )
 def test_every_result_is_json(reader: HistoryReader, name: str, arguments: object) -> None:
@@ -512,3 +516,95 @@ def test_neighbour_arguments_are_validated(reader: HistoryReader) -> None:
     }
     assert run_tool(reader, "class_neighbours", backwards).is_error
     assert run_tool(reader, "class_neighbours", NO_FILTERS).is_error
+
+
+# How long things were gone or on the counter --------------------------------------------------
+
+
+def durations(reader: HistoryReader, **filters: object) -> dict[str, object]:
+    result = run_tool(reader, "class_durations", {**NO_FILTERS, "kind": None, **filters})
+    assert not result.is_error
+    return result.content
+
+
+def test_a_thing_still_gone_at_the_last_photo_was_gone_at_least_until_it(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    content = durations(reader, session_id=scenario.morning, kind="gone")
+
+    (span,) = content["spans"]
+    assert (span["class_name"], span["kind"], span["ended"]) == ("cup", "gone", None)
+    assert span["started"]["happened_by_text"] == "10:15 am on October 18"
+    # Surely gone from 10:15 to the last photo at 11:00; nothing is known after it.
+    assert (span["shortest_text"], span["longest_text"]) == ("45 minutes", None)
+    assert span["still_at_last_photo_at_text"] == "11:00 am on October 18"
+    # Two cups that cannot be told apart.
+    assert span["paired_in_order"] is True
+    assert (span["could_be_longest"], span["could_be_shortest"]) == (True, True)
+    assert "name all of them" in str(content["note"])
+
+
+def test_how_long_things_stayed_on_the_counter(reader: HistoryReader, scenario: "Scenario") -> None:
+    spans = durations(reader, session_id=scenario.morning, kind="on_counter")["spans"]
+
+    assert [(s["class_name"], s["shortest_text"], s["longest_text"]) for s in spans] == [
+        # Already there at 9:30: the first cup until it left (by 10:15, seen until 10:00).
+        ("cup", "30 minutes", None),
+        ("cup", "1 hour 30 minutes", None),
+        ("fork", "1 hour 30 minutes", None),
+        # Put down by 10:45, still there at the last photo.
+        ("knife", "15 minutes", None),
+    ]
+
+
+def test_durations_filter_by_class_and_say_when_nothing_matches(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    assert durations(reader, class_name="Knife", kind="gone")["spans"] == []
+    assert durations(reader, class_name="Knife", kind="gone")["empty_reason"] == (
+        "no spans match these filters"
+    )
+    assert durations(reader, class_name="teapot")["empty_reason"] == (
+        "no class named 'teapot' was ever counted"
+    )
+    late = durations(reader, start="2026-10-18T13:00:00-04:00")["spans"]
+    assert {s["session_id"] for s in late} == {scenario.afternoon}
+
+
+def test_duration_arguments_are_validated(reader: HistoryReader) -> None:
+    assert run_tool(reader, "class_durations", {**NO_FILTERS, "kind": "missing"}).is_error
+    assert run_tool(reader, "class_durations", NO_FILTERS).is_error
+
+
+# A session at a glance --------------------------------------------------------------------------
+
+
+def test_a_session_summary_has_its_ends_changes_and_moves(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    content = run_tool(reader, "session_summary", {"session_id": scenario.morning}).content
+
+    assert content["photo_count"] == 7
+    assert content["first_photo"]["photo_at_text"] == "9:30 am on October 18"
+    assert content["first_photo"]["counts"] == {"cup": 2, "fork": 1}
+    assert content["last_photo"]["photo_at_text"] == "11:00 am on October 18"
+    assert content["last_photo"]["counts"] == {"cup": 1, "fork": 1, "knife": 1}
+    assert (content["changes"], content["added_counts"], content["removed_counts"]) == (
+        2,
+        {"knife": 1},
+        {"cup": 1},
+    )
+    assert content["most_changed"] == ["cup", "knife"]
+    # This data records no moves for the session: unknown, not none.
+    assert (content["moves_recorded"], content["moves"]) == (False, None)
+    assert content["classes_seen"] == ["cup", "fork", "knife"]
+
+
+def test_a_session_summary_defaults_to_the_latest_and_refuses_unknown_sessions(
+    reader: HistoryReader, scenario: "Scenario"
+) -> None:
+    latest = run_tool(reader, "session_summary", {"session_id": None}).content
+    unknown = run_tool(reader, "session_summary", {"session_id": "nope"}).content
+
+    assert latest["session_id"] == scenario.afternoon
+    assert unknown == {"session_id": "nope", "empty_reason": "there is no such session"}
