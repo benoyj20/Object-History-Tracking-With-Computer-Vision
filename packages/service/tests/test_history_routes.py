@@ -303,3 +303,34 @@ def test_an_invalid_env_file_is_named_without_its_values(service: "Service") -> 
 
     assert detail.startswith("The .env file is not valid: video_device")
     assert "sk-ant-secret" not in detail
+
+
+def test_a_key_changed_or_removed_in_env_is_followed(service: "Service") -> None:
+    key: list[str | None] = ["sk-ant-first"]
+
+    with service.client(
+        configured=False, reread_settings=lambda: service.settings(ANTHROPIC_API_KEY=key[0])
+    ) as client:
+        with_first = client.get("/health").json()["assistant"]["configured"]
+        key[0] = None
+        removed = client.get("/health").json()["assistant"]["configured"]
+        key[0] = "sk-ant-corrected"
+        corrected = client.get("/health").json()["assistant"]["configured"]
+
+    assert (with_first, removed, corrected) == (True, False, True)
+
+
+def test_a_half_edited_env_file_leaves_a_working_assistant_alone(service: "Service") -> None:
+    broken = [False]
+
+    def reread() -> ServiceSettings:
+        if broken[0]:
+            return service.settings(video_device="not a device")
+        return service.settings(ANTHROPIC_API_KEY="sk-ant-key")
+
+    with service.client(configured=False, reread_settings=reread) as client:
+        before = client.get("/health").json()["assistant"]["configured"]
+        broken[0] = True
+        during = client.get("/health").json()["assistant"]["configured"]
+
+    assert before is True and during is True

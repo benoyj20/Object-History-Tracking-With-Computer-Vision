@@ -109,8 +109,8 @@ pnpm --filter @objhist/web dev
 
 **The Ask tab** answers questions such as "when was the plate taken away?" from the history. It
 needs a Claude key: put `ANTHROPIC_API_KEY=...` in a `.env` file in the repository folder. Without
-one, the page says the assistant is not set up and everything else still works. A key added
-while the demo runs is used once the page is reloaded; there is no need to restart.
+one, the page says the assistant is not set up and everything else still works. A key added or
+corrected while the demo runs is used once the page is reloaded; there is no need to restart.
 
 ## What this shows and what it does not
 

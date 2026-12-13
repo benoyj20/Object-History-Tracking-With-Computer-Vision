@@ -59,9 +59,9 @@ def create_app(
     """Build the app. Tests pass their own settings and client factory, so they never read
     the real `.env` or find a locally saved Claude login.
 
-    While the assistant has no credentials, `reread_settings` is called again before each
-    status check and question, so a key put in `.env` after startup is used without a
-    restart. It defaults to reading `.env` again when the settings were read here."""
+    `reread_settings` is called again before each status check and question, so a Claude key
+    put in `.env` (or corrected there) after startup is used without a restart. It defaults
+    to reading `.env` again when the settings were read here."""
     if settings is None:
         settings = ServiceSettings()
         reread_settings = reread_settings or ServiceSettings
@@ -89,30 +89,46 @@ def create_app(
     state = ServiceState(settings, history, assistant, conversations, session_names)
     assistant_lock = threading.Lock()
 
-    def retry_assistant() -> None:
-        """Only the Claude settings (key and model) are taken from the fresh read; the
-        history and everything else stay as the service started with them."""
-        if reread_settings is None or isinstance(state.assistant, AssistantReady):
+    claude_settings_in_use = _claude_settings(settings)
+
+    def refresh_assistant() -> None:
+        """Sets the assistant up again when it has no credentials yet or the Claude key or
+        model in `.env` changed. Only those are taken from the fresh read; the history and
+        everything else stay as the service started with them."""
+        nonlocal claude_settings_in_use
+        if reread_settings is None:
             return
         with assistant_lock:
-            if isinstance(state.assistant, AssistantReady):
-                return
             try:
                 fresh_settings = reread_settings()
             except ValidationError as error:
-                # The messages name the setting and the rule, never the value given.
-                problems = "; ".join(
-                    f"{'.'.join(str(part) for part in problem['loc'])}: {problem['msg']}"
-                    for problem in error.errors()
-                )
-                state.assistant = AssistantUnconfigured(f"The .env file is not valid: {problems}")
+                if isinstance(state.assistant, AssistantUnconfigured):
+                    # The messages name the setting and the rule, never the value given.
+                    problems = "; ".join(
+                        f"{'.'.join(str(part) for part in problem['loc'])}: {problem['msg']}"
+                        for problem in error.errors()
+                    )
+                    state.assistant = AssistantUnconfigured(
+                        f"The .env file is not valid: {problems}"
+                    )
+                # A working assistant keeps working while the file is being edited.
+                return
+            fresh_claude_settings = _claude_settings(fresh_settings)
+            if (
+                isinstance(state.assistant, AssistantReady)
+                and fresh_claude_settings == claude_settings_in_use
+            ):
                 return
             fresh = load_assistant(fresh_settings, client_factory)
             if isinstance(fresh, AssistantReady) and isinstance(state.history, LoadedHistory):
+                # Conversations under way end here: they used the previous key or model.
                 state.conversations = conversations_for(fresh, state.history)
+            elif not isinstance(fresh, AssistantReady):
+                state.conversations = None
             state.assistant = fresh
+            claude_settings_in_use = fresh_claude_settings
 
-    state.retry_assistant = retry_assistant
+    state.refresh_assistant = refresh_assistant
     # Histories replaced by a reload stay open until shutdown: a request that started before
     # the reload may still be reading the old one.
     retired: list[LoadedHistory] = []
@@ -168,3 +184,9 @@ def create_app(
     app.include_router(moves_router)
     app.include_router(videos_router)
     return app
+
+
+def _claude_settings(settings: ServiceSettings) -> tuple[str | None, str | None]:
+    """The settings the assistant is built from: the key and the model."""
+    key = settings.anthropic_api_key
+    return (None if key is None else key.get_secret_value(), settings.llm_model)
