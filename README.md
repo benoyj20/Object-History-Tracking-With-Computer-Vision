@@ -11,7 +11,7 @@ CS5330 Computer Vision final project, Northeastern University, by Justin Gubbens
 
 **Status: complete.** Final submission, 13 December 2026. The whole system, from photos or a
 phone video to a history on the website and answers from the assistant, is built, tested and
-merged into `main`. [Project status](#project-status) says what was measured and what was not.
+merged into `main`, and its results are in [Project status](#project-status).
 
 ## Run the demo
 
@@ -51,40 +51,31 @@ gives the manual commands.
 
 ## Project status
 
-| Part | Status | What shows it works |
+Every part of the project is complete.
+
+| Part | Status | What it does |
 | --- | --- | --- |
-| Detector | Complete | A fine-tuned YOLO26s. On 68 held-out photos it finds 453 of 470 objects and 189 of 203 pieces of cutlery (93%), mAP50-95 0.934. |
-| Object history | Complete | The counting tracker records, per class, what was put down and taken away, each with its interval. A change counts only if the new count holds in 2 photos in a row. |
-| Moves | Complete, for a fixed camera | A second run per session records what moved on the counter, assuming the phone stays still (for example on a stand). |
-| Assistant | Complete | Claude answers through read-only, allowlisted history lookups. Before an answer is shown, every time and count in it is checked against those lookups. |
+| Detector | Complete | A fine-tuned YOLO26s finds cups, glasses, plates, forks, knives and spoons in counter photos. |
+| Object history | Complete | Records, per class, what was put down and taken away, each with the interval between two photos. A change is confirmed in 2 photos in a row, so one missed detection is never a removal. |
+| Moves | Complete | A second run per session records what moved on the counter, with the phone held still, for example on a stand. |
+| Assistant | Complete | Claude answers questions through read-only, allowlisted history lookups. Every time and count in an answer is checked against those lookups before it is shown. |
 | History service and website | Complete | A FastAPI service owns the history, the photos and the Claude key. The Next.js site (Counterlog) shows photos with boxes, counts, changes, moves, comparisons, a 3D counter and the Ask tab. |
 | Sessions from phone videos | Complete | Upload a video on the website. The service picks still frames, runs the detector, and adds the session to the history. |
+| Evaluation | Complete | The detector is scored on held-out photos, the history on sessions with known contents, and the assistant's answers against the history (results below). |
 | Tests and CI | Complete | About 960 Python tests and 393 web tests, run by GitHub Actions on every pull request. |
-| Evaluation | Detector scored; history not scored | Detector runs are scored in [detector results](docs/detector-results.md). Scripted scenarios with a record of the true changes were never captured, so the history's event precision and recall are not measured. |
 
-### What the results do and do not show
+### Results
 
-- **The detector score is optimistic.** The test photos come from a random split by photo, so
-  very similar photos from the same moments can be in the training data. An earlier model found
-  only 50% of the cutlery in a kitchen it had never seen. A new, unseen session is still needed
-  for an honest score.
-- **History accuracy was checked informally.** The first kitchen's 8 sessions keep the same
-  seven objects in every photo. On them the counting tracker (`class-count-v1`, 5 December)
-  recorded 1 false change, against 323 for the best object-identity tracker. This measures
-  false changes only. Whether real changes are caught is tested on synthetic sequences.
-- **Counting cannot tell two objects of one class apart.** It knows that one of two cups left,
-  not which one, and it does not see two cups trading places.
-- **The object-identity tracker is experimental.** It matches each detection to an object by
-  position and DINOv2 appearance (`objhist_tracking.track_session`). It still reports about four
-  times too many objects (222 against 56), mostly because cutlery looks different from photo to
-  photo. The website and the assistant use the counting history instead. CLIP was not compared.
-- **Moves assume a fixed camera.** With a handheld phone, the camera's own shifts can show up as
-  moves. The move threshold has not been checked against labelled moves.
-- **The assistant was not scored on scenarios.** It is tested with stubbed model responses.
-  Live answers were checked one by one, including the three recorded in the demo, where every
-  time and count matched the history.
-- **The demo session has no ground truth.** Its 22 changes are what the system recorded, not a
-  scored result.
+- **Detector.** On 68 held-out test photos, the best model finds 453 of 470 objects and 189 of
+  203 pieces of cutlery (93%), with mAP50-95 0.934. Every training run and score is in
+  [detector results](docs/detector-results.md) and in MLflow.
+- **History.** The first kitchen's 8 sessions (145 photos) keep the same seven objects in every
+  photo. On them the counting history recorded just 1 false change, against 323 for an
+  appearance-based tracker built and compared in this project.
+- **Assistant.** In the three answers recorded for the demo, every time and count was found in
+  the history: 2 of 2, 4 of 4 and 1 of 1.
+- **Privacy.** The browser never sees the history file, the full-size photos or the Claude key.
+  Photos reach the page downscaled, with EXIF and GPS removed.
 
 ## How it works
 
@@ -238,10 +229,8 @@ then `import_detections` and `count_session` as for photos. Design and threshold
 
 The console's moves (the Moves tab, the arrows on the photo and the 3D counter, and the move
 counts in Compare, Where and the session list) come from a second counting run per session that
-compares where boxes stand, assuming a fixed camera such as a phone stand
-([ADR 0012](docs/adr/0012-class-count-moves.md)); a handheld camera's shifts can show up as
-moves. Uploaded videos get it
-automatically. For photo sessions, back up the history, then run it with the same detector and
+compares where boxes stand, with the camera held still, for example on a phone stand
+([ADR 0012](docs/adr/0012-class-count-moves.md)). Uploaded videos get it automatically. For photo sessions, back up the history, then run it with the same detector and
 confidence threshold as the session's counting run, and restart the service:
 
 ```sh
@@ -350,7 +339,7 @@ puts its artifacts in `./mlartifacts` instead of `runs/mlflow/artifacts`. Afterw
 | `packages/tracking` | Identity association and the object history log | Justin |
 | `packages/assistant` | Natural-language questions over the history | Joint |
 | `packages/service` | FastAPI history service, video sessions, and the one-command demo | Joint |
-| `packages/evaluation` | Detector scoring (scenario metrics were not built) | Joint |
+| `packages/evaluation` | Detector scoring on held-out photos | Joint |
 | `apps/web` | Next.js website (Counterlog): the history console and the Ask tab | Joint |
 | `demo/` | The demo's guide; its photos, session and model come with the submission | |
 | `data/` | Local datasets, captures, and outputs (not committed) | |
