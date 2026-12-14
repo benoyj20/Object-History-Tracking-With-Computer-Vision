@@ -1,91 +1,127 @@
 # Physical Version Control for Object History Tracking
 
-A phone camera takes snapshots of a shared kitchen counter over time, handheld or loosely placed
-and from any angle. This project turns those snapshots into an object-level history: what is on
-the counter, where each item is, when it was added, moved, or removed, and how long it has
-stayed in one place. A natural-language assistant answers questions such as "how long has the
-plate been out?" or "where is the knife?" from that history.
+A phone camera takes snapshots of a shared kitchen counter over time. This project turns those
+snapshots into a history of the counter: what is on it, when each thing was put down or taken
+away, and what moved. Because the photos are snapshots, every change is reported as the
+interval between the last photo before it and the first photo after it, never as a single
+exact time. A web page shows the history photo by photo, and an assistant answers questions
+such as "when was the plate taken away?" from it.
 
 CS5330 Computer Vision final project, Northeastern University, by Justin Gubbens and Benoy Joseph.
 
-## Pipeline
+**Status: complete.** Final submission, 13 December 2026. The whole system, from photos or a
+phone video to a history on the website and answers from the assistant, is built, tested and
+merged into `main`. [Project status](#project-status) says what was measured and what was not.
 
-1. **Detect**: a fine-tuned Ultralytics YOLO26 model finds kitchen objects in each snapshot.
-2. **Track**: each detection is matched to an existing object by appearance and position, so the
-   same object keeps the same identity across frames.
-3. **Record history**: added, moved, and removed events are logged with the time interval in which
-   each change happened. Snapshots are sparse, so placement times are intervals, not exact times.
-4. **Ask**: a Next.js web page where a Claude-powered assistant, behind a FastAPI service,
-   answers questions using read-only queries over the SQLite history.
-5. **Evaluate**: scripted scenarios with known changes measure event precision and recall.
+## Run the demo
 
-## Current status
+One command runs the whole system on real data in `demo/`. Run it from the repository root:
 
-| Part | Lead | Status |
+```sh
+uv run --no-env-file --all-packages --extra cpu python -m objhist_service.full_demo
+```
+
+With an NVIDIA GPU, use `--extra cu130` in place of `--extra cpu`. You need
+[uv](https://docs.astral.sh/uv/), Node.js 22+ and pnpm 10. The first run installs PyTorch and
+the web app's packages, so it takes a few minutes. In a checkout that is already set up,
+`make demo` does the same.
+
+The terminal explains each step and what its result shows:
+
+1. **Detector.** The trained model finds the objects in three photos from three kitchens and
+   draws boxes on copies in `demo/output/`.
+2. **Detection on a real session.** It runs on 36 photos taken from a phone video of 9 December
+   2026, and one photo's detections are shown as a table.
+3. **Recording the history.** The detections are saved, counted, and checked for moves in a new
+   SQLite history.
+4. **The history.** Each change is printed with its interval and time zone. The session has
+   22 changes.
+5. **The assistant.** Three answers recorded with Claude on this same history are shown, with
+   the lookups behind each one and the check of its times and counts.
+6. **The website.** The history service and the web page start, and
+   http://127.0.0.1:3000/app opens on the session. Press Ctrl+C to stop both.
+
+The Ask tab answers live questions once a Claude key is set. Put `ANTHROPIC_API_KEY=...` in a
+`.env` file in the repository root and reload the page. The key can be added while the demo
+runs; there is no need to restart. Without a key, everything else works.
+
+The demo's photos and model weights are real, so they are handed out with the submission and
+kept out of Git. [demo/README.md](demo/README.md) lists the files, shows sample output, and
+gives the manual commands.
+
+## Project status
+
+| Part | Status | What shows it works |
 | --- | --- | --- |
-| Detector | Benoy | **Working** |
-| Tracking and history | Justin | **Working**: per-class counts, changes with intervals, and moves (move threshold not yet checked against labelled moves) |
-| Assistant and web page | Joint | **Working**: history service, counter console, and assistant (answers not yet evaluated against scenarios) |
-| Evaluation | Joint | Detector scoring done; scenario evaluation not started |
+| Detector | Complete | A fine-tuned YOLO26s. On 68 held-out photos it finds 453 of 470 objects and 189 of 203 pieces of cutlery (93%), mAP50-95 0.934. |
+| Object history | Complete | The counting tracker records, per class, what was put down and taken away, each with its interval. A change counts only if the new count holds in 2 photos in a row. |
+| Moves | Complete, for a fixed camera | A second run per session records what moved on the counter, assuming the phone stays still (for example on a stand). |
+| Assistant | Complete | Claude answers through read-only, allowlisted history lookups. Before an answer is shown, every time and count in it is checked against those lookups. |
+| History service and website | Complete | A FastAPI service owns the history, the photos and the Claude key. The Next.js site (Counterlog) shows photos with boxes, counts, changes, moves, comparisons, a 3D counter and the Ask tab. |
+| Sessions from phone videos | Complete | Upload a video on the website. The service picks still frames, runs the detector, and adds the session to the history. |
+| Tests and CI | Complete | About 960 Python tests and 393 web tests, run by GitHub Actions on every pull request. |
+| Evaluation | Detector scored; history not scored | Detector runs are scored in [detector results](docs/detector-results.md). Scripted scenarios with a record of the true changes were never captured, so the history's event precision and recall are not measured. |
 
-**Detector.** A YOLO26s model fine-tuned on Kaggle close-ups and 449 labeled counter photos from
-three kitchens finds 453 of 470 objects and 189 of 203 pieces of cutlery (93%) on 68 held-out
-photos. Classes: cup, glass, plate, fork, knife, spoon. The split is random by photo, so this
-score is optimistic; an earlier model fell to 50% of cutlery in a kitchen it had never seen, and
-a new, unseen session is still needed for an honest score. Every run is in
-[detector results](docs/detector-results.md). `objhist_detection.detect` writes one JSON file
-per session for the tracker (format agreed in
-[ADR 0005](docs/adr/0005-detector-output-file-for-the-tracker.md)).
+### What the results do and do not show
 
-**The camera is not fixed.** It is a handheld phone that can view the counter from any angle and
-moves between snapshots, so an object's pixel position changes even when nothing on the counter
-moved. Tracking has to rely on appearance and on positions relative to the counter and to other
-objects.
+- **The detector score is optimistic.** The test photos come from a random split by photo, so
+  very similar photos from the same moments can be in the training data. An earlier model found
+  only 50% of the cutlery in a kitchen it had never seen. A new, unseen session is still needed
+  for an honest score.
+- **History accuracy was checked informally.** The first kitchen's 8 sessions keep the same
+  seven objects in every photo. On them the counting tracker (`class-count-v1`, 5 December)
+  recorded 1 false change, against 323 for the best object-identity tracker. This measures
+  false changes only. Whether real changes are caught is tested on synthetic sequences.
+- **Counting cannot tell two objects of one class apart.** It knows that one of two cups left,
+  not which one, and it does not see two cups trading places.
+- **The object-identity tracker is experimental.** It matches each detection to an object by
+  position and DINOv2 appearance (`objhist_tracking.track_session`). It still reports about four
+  times too many objects (222 against 56), mostly because cutlery looks different from photo to
+  photo. The website and the assistant use the counting history instead. CLIP was not compared.
+- **Moves assume a fixed camera.** With a handheld phone, the camera's own shifts can show up as
+  moves. The move threshold has not been checked against labelled moves.
+- **The assistant was not scored on scenarios.** It is tested with stubbed model responses.
+  Live answers were checked one by one, including the three recorded in the demo, where every
+  time and count matched the history.
+- **The demo session has no ground truth.** Its 22 changes are what the system recorded, not a
+  scored result.
 
-**Data.** The 450 counter photos (19 sessions with capture times), the labels, the train/val/test
-split, and the best model are not in GitHub, because the photos are private and the files are
-large. Ask Benoy for the private data package; [data/README.md](data/README.md) describes the
-layout. The Kaggle close-ups used in training are not in the package either, because their rules
-forbid redistribution. Only for retraining, download them yourself from
+## How it works
+
+1. **Detect.** A YOLO26s model, fine-tuned on Kaggle close-ups and 449 labelled counter photos
+   from three kitchens, finds cups, glasses, plates, forks, knives and spoons in each photo
+   (`objhist_detection.detect`). It writes one JSON file per session
+   ([ADR 0005](docs/adr/0005-detector-output-file-for-the-tracker.md)).
+2. **Store.** `objhist_tracking.import_detections` saves the detections, with each photo's
+   capture time and time zone, in a SQLite history with versioned migrations
+   ([ADR 0006](docs/adr/0006-history-store-schema-and-detection-import.md)).
+3. **Count.** `objhist_tracking.count_session` turns the per-class counts into added and removed
+   events with their intervals ([ADR 0007](docs/adr/0007-class-count-history.md)). A missed
+   detection in one photo is not a removal. With `--moves`, a second run also records moves
+   ([ADR 0012](docs/adr/0012-class-count-moves.md)).
+4. **Serve.** The history service (`packages/service`, FastAPI) reads the history read-only and
+   serves it, the photos (downscaled, with EXIF and GPS removed) and the assistant
+   ([ADR 0008](docs/adr/0008-history-service-api.md)).
+5. **Show and ask.** The Next.js website shows the history. The assistant (`packages/assistant`)
+   answers with Claude (default model `claude-opus-5-5`) through read-only lookups, and says
+   when the history does not hold the answer.
+
+## Data
+
+The 450 counter photos (19 sessions with capture times), the labels, the train/val/test split
+and the trained models are not in GitHub. The photos are private and the files are large. Ask
+Benoy for the private data package; [data/README.md](data/README.md) describes the layout. The
+Kaggle close-ups used in training are not in the package either, because their rules forbid
+redistribution. For retraining only, download them from
 [Kaggle Kitchenware Classification](https://www.kaggle.com/competitions/kitchenware-classification/data)
-(sign in and accept the rules on the Rules tab first).
-
-## Who does what next
-
-### Justin: tracking and history (`packages/tracking`)
-
-1. **Read the detector output.** Run the detector on the sessions, or use its JSON files: each
-   photo's boxes (class, confidence, position) and capture time. Accept the format in
-   [ADR 0005](docs/adr/0005-detector-output-file-for-the-tracker.md) or propose changes.
-2. **Keep object identity across photos.** Match each detection to an object from the previous
-   photo using appearance (DINOv2 embeddings, compared with CLIP) and position relative to the
-   counter and other objects. Two identical cups must stay two objects.
-3. **Turn matches into events:** added, removed, and moved, each with a time interval. A missed
-   detection or an object hidden behind another must not be logged as removed.
-4. **Store the history in SQLite** with a documented schema: objects, events, positions, and
-   time intervals.
-5. **Tests:** synthetic detection sequences must produce the expected event log, including
-   duplicates, occlusion, two objects swapping places, and empty photos.
-
-6. Score the best model on a new, unseen session.
-7. Shoot scripted scenario sessions and log the true changes (what was added, moved, or removed,
-   and when) as ground truth for evaluation.
-
-### Together
-
-- **Evaluation:** agree the open values in the
-  [evaluation protocol](docs/evaluation-protocol.md) before testing, including the "moved"
-  threshold (it cannot be in pixels with a moving camera). Score event precision and recall on
-  the scripted scenarios against an IoU-only baseline.
-- **Assistant and web page:** Claude answers questions from the SQLite history through a FastAPI
-  service and the Next.js page.
-- **Final demo and report.**
+(sign in and accept the rules on the Rules tab first). The [data card](docs/data-card.md)
+records sources, licences and splits.
 
 ## Quick start
 
-Prerequisites: [uv](https://docs.astral.sh/uv/), Node.js 22+, pnpm 10, and Git. GNU Make is optional; every target
-in the `Makefile` is a single `uv` command you can run directly. For GPU training, an NVIDIA
-driver 580 or newer (check with `nvidia-smi`).
+Prerequisites: [uv](https://docs.astral.sh/uv/), Node.js 22+, pnpm 10, and Git. GNU Make is
+optional; every target in the `Makefile` is a single `uv` command you can run directly. For GPU
+training, an NVIDIA driver 580 or newer (check with `nvidia-smi`).
 
 ```sh
 # NVIDIA GPU (CUDA 13.0 PyTorch build)
@@ -96,8 +132,9 @@ uv run python -m objhist_detection.env_check --require-cuda   # or: make env-che
 uv sync --all-packages --extra cpu        # or: make bootstrap TORCH=cpu
 ```
 
-On a Mac, the `cpu` build also includes Apple GPU support: pass `--device mps` to detector
-commands (or `--device cpu`). Training is only practical on an NVIDIA GPU.
+Detector commands run on the first NVIDIA GPU by default. Elsewhere, pass `--device auto`
+(CUDA, then Apple's GPU, then the CPU), `--device mps` or `--device cpu`. Training is only
+practical on an NVIDIA GPU.
 
 Install the web app's dependencies with `pnpm install`; [Run the web page](#run-the-web-page)
 explains how to start it with the history service.
@@ -114,27 +151,13 @@ uv run pytest
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
-Run the best detector on every session (after unpacking the data package). Leave out
-`--device` on an NVIDIA GPU; on a Mac use `--device mps`, or `--device cpu` if that fails:
+Run the best detector on every session (after unpacking the data package; add
+`--device auto` without an NVIDIA GPU):
 
 ```sh
-uv run python -m objhist_detection.detect --no-tiled --device mps \
+uv run python -m objhist_detection.detect --no-tiled \
     --weights runs/detect/yolo26s-counter-random-relabeled-flipud-2026-10-28-1280-e15/weights/best.pt
 ```
-
-### Demo
-
-One command runs the whole system on the files in `demo/`: the trained detector on a few photos,
-a real session recorded as a history, and the web page on that history
-([demo/README.md](demo/README.md)):
-
-```sh
-uv run --no-env-file --all-packages --extra cpu python -m objhist_service.full_demo
-make demo      # the same, in a checkout that is already set up
-```
-
-The demo's photos, session and model copy are real captures and weights, so they are handed
-out with the demo and kept out of Git.
 
 Once a dataset is in place (see [data/README.md](data/README.md)), fine-tune YOLO26:
 
@@ -167,7 +190,9 @@ WebP copies with EXIF and GPS removed, cached under `OBJHIST_THUMBNAIL_DIR`. Ses
 on the page are kept in the service's own `session-names.json` next to the history
 (`OBJHIST_SESSION_NAMES_PATH`); the history itself is not changed by a rename. Restart the
 service after the history changes. Without a Claude key (`ANTHROPIC_API_KEY` in `.env`, or
-`ant auth login`), the page still shows the history and says the assistant is not configured.
+`ant auth login`), the page still shows the history and says the assistant is not set up. The
+service checks for the key again on each page load and question, so a key added or corrected
+later needs only a page reload.
 
 The console's address names the view, so it can be bookmarked or opened again later:
 `/app?session=<id>&photo=<id>&tab=moves&class=cup` opens that session and photo with the Moves
@@ -324,13 +349,16 @@ puts its artifacts in `./mlartifacts` instead of `runs/mlflow/artifacts`. Afterw
 | `packages/detection` | Dataset preparation, YOLO26 training and inference | Benoy |
 | `packages/tracking` | Identity association and the object history log | Justin |
 | `packages/assistant` | Natural-language questions over the history | Joint |
-| `packages/evaluation` | Scripted scenarios, event precision and recall | Joint |
-| `apps/web` | Next.js web page for asking questions and viewing history | Joint |
+| `packages/service` | FastAPI history service, video sessions, and the one-command demo | Joint |
+| `packages/evaluation` | Detector scoring (scenario metrics were not built) | Joint |
+| `apps/web` | Next.js website (Counterlog): the history console and the Ask tab | Joint |
+| `demo/` | The demo's guide; its photos, session and model come with the submission | |
 | `data/` | Local datasets, captures, and outputs (not committed) | |
 | `docs/` | Plan, checklist, data card, detector results, evaluation protocol, decisions | |
 
 ## Documentation
 
+- [Demo guide](demo/README.md)
 - [Problem statement and plan](docs/problem-statement-and-plan.md)
 - [Project checklist](docs/project-checklist.md)
 - [Data card](docs/data-card.md)
