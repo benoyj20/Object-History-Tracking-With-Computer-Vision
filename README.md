@@ -412,7 +412,7 @@ puts its artifacts in `./mlartifacts` instead of `runs/mlflow/artifacts`. Afterw
 | `packages/assistant` | Natural-language questions over the history | Joint |
 | `packages/service` | FastAPI history service, video sessions, and the one-command demo | Joint |
 | `packages/evaluation` | Detector scoring on held-out photos | Joint |
-| `apps/web` | Next.js website (Counterlog): the history console and the Ask tab | Joint |
+| `apps/web` | Next.js website (Counterlog): the history console and the Ask tab | Benoy |
 | `demo/` | The demo's guide; its photos, session and model come with the submission | |
 | `data/` | Local datasets, captures, and outputs (not committed) | |
 | `docs/` | Plan, checklist, data card, detector results, evaluation protocol, decisions | |
