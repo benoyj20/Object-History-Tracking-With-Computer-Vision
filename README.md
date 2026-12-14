@@ -1,17 +1,36 @@
+<div align="center">
+
 # Physical Version Control for Object History Tracking
 
-A phone camera takes snapshots of a shared kitchen counter over time. This project turns those
-snapshots into a history of the counter: what is on it, when each thing was put down or taken
-away, and what moved. Because the photos are snapshots, every change is reported as the
-interval between the last photo before it and the first photo after it, never as a single
-exact time. A web page shows the history photo by photo, and an assistant answers questions
-such as "when was the plate taken away?" from it.
+**Snapshots of a kitchen counter in. A history of what was put down, taken away and moved out,
+with an assistant that answers questions about it.**
 
-CS5330 Computer Vision final project, Northeastern University, by Justin Gubbens and Benoy Joseph.
+[![CI](https://github.com/benoyj20/Object-History-Tracking-With-Computer-Vision/actions/workflows/ci.yaml/badge.svg)](https://github.com/benoyj20/Object-History-Tracking-With-Computer-Vision/actions/workflows/ci.yaml)
+![Status: complete](https://img.shields.io/badge/status-complete-2ea44f)
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+![YOLO26](https://img.shields.io/badge/detector-YOLO26s-111F68)
+![FastAPI](https://img.shields.io/badge/service-FastAPI-009688?logo=fastapi&logoColor=white)
+![Next.js 16](https://img.shields.io/badge/web-Next.js%2016-000000?logo=nextdotjs&logoColor=white)
+![Claude](https://img.shields.io/badge/assistant-Claude-D97757)
 
-**Status: complete.** Final submission, 13 December 2026. The whole system, from photos or a
-phone video to a history on the website and answers from the assistant, is built, tested and
-merged into `main`, and its results are in [Project status](#project-status).
+<img src="apps/web/public/demo/counter-render.webp" alt="A rendered kitchen counter with a mug, a glass, a plate, a fork, a knife and a spoon" width="720">
+
+<sub>A Blender render of the counter used on the project's website. The real photos are private.</sub>
+
+**CS5330 Computer Vision final project** · Northeastern University · Justin Gubbens and Benoy Joseph<br>
+Final submission, 13 December 2026
+
+[Run the demo](#run-the-demo) · [Results](#results) · [How it works](#how-it-works) · [The website](#run-the-web-page) · [Documentation](#documentation)
+
+</div>
+
+---
+
+A phone camera takes snapshots of a shared kitchen counter. This project turns them into a
+history of the counter: what is on it, when each thing was put down or taken away, and what
+moved. Every change is reported as the interval between the last photo before it and the first
+photo after it, because snapshots never show the exact moment. A website shows the history
+photo by photo, and an assistant answers questions such as *"when was the plate taken away?"*
 
 ## Run the demo
 
@@ -21,92 +40,135 @@ One command runs the whole system on real data in `demo/`. Run it from the repos
 uv run --no-env-file --all-packages --extra cpu python -m objhist_service.full_demo
 ```
 
-With an NVIDIA GPU, use `--extra cu130` in place of `--extra cpu`. You need
-[uv](https://docs.astral.sh/uv/), Node.js 22+ and pnpm 10. The first run installs PyTorch and
-the web app's packages, so it takes a few minutes. In a checkout that is already set up,
-`make demo` does the same.
+| | |
+| --- | --- |
+| **NVIDIA GPU** | Use `--extra cu130` in place of `--extra cpu` |
+| **You need** | [uv](https://docs.astral.sh/uv/), Node.js 22+ and pnpm 10 |
+| **First run** | Installs PyTorch and the web app's packages, which takes a few minutes |
+| **Already set up** | `make demo` does the same |
+| **Stop** | Ctrl+C stops the website and the service |
 
-The terminal explains each step and what its result shows:
+The terminal explains every step as it runs, with a spinner while it works:
 
-1. **Detector.** The trained model finds the objects in three photos from three kitchens and
-   draws boxes on copies in `demo/output/`.
-2. **Detection on a real session.** It runs on 36 photos taken from a phone video of 9 December
-   2026, and one photo's detections are shown as a table.
-3. **Recording the history.** The detections are saved, counted, and checked for moves in a new
-   SQLite history.
-4. **The history.** Each change is printed with its interval and time zone. The session has
-   22 changes.
-5. **The assistant.** Three answers recorded with Claude on this same history are shown, with
-   the lookups behind each one and the check of its times and counts.
-6. **The website.** The history service and the web page start, and
-   http://127.0.0.1:3000/app opens on the session. Press Ctrl+C to stop both.
+| Step | What you see |
+| --- | --- |
+| 1. Detector | The trained model finds the objects in three photos from three kitchens and draws boxes on copies in `demo/output/` |
+| 2. A real session | Detection on 36 photos from a phone video of 9 December 2026, with one photo's objects shown as a table |
+| 3. Recording | The detections are saved, counted and checked for moves in a new SQLite history |
+| 4. The history | All 22 changes, each as an interval with its time zone |
+| 5. The assistant | Three answers recorded with Claude, each with the lookups behind it and the check of its times and counts |
+| 6. The website | http://127.0.0.1:3000/app opens on the session |
 
-The Ask tab answers live questions once a Claude key is set. Put `ANTHROPIC_API_KEY=...` in a
-`.env` file in the repository root and reload the page. The key can be added while the demo
-runs; there is no need to restart. Without a key, everything else works.
+<details>
+<summary><b>Sample output</b></summary>
 
-The demo's photos and model weights are real, so they are handed out with the submission and
-kept out of Git. [demo/README.md](demo/README.md) lists the files, shows sample output, and
-gives the manual commands.
+```text
+Session video-2026-12-09-160330-r2: 36 photos on December 9, 4:03:31 pm to 4:05:02 pm (UTC-05:00)
+  at the first photo: cup 2, fork 1, glass 1, knife 1, plate 1, spoon 1
+  between 4:03:31 pm and 4:03:34 pm: spoon taken away (1 -> 0)
+  between 4:03:36 pm and 4:03:39 pm: fork taken away (1 -> 0)
+  ...
+  22 changes; 0 moves on the counter
 
-## Project status
+Q: When was the plate taken away?
+   The plate was taken away between 4:04:04 and 4:04:07 pm on December 9. A plate was
+   put back between 4:04:08 and 4:04:17 pm. The history can't say whether it was the
+   same plate.
+   Looked up: class_events (class_name plate)
+   Check: 2 of 2 times and counts found in the lookups
+```
 
-Every part of the project is complete.
+</details>
 
-| Part | Status | What it does |
-| --- | --- | --- |
-| Detector | Complete | A fine-tuned YOLO26s finds cups, glasses, plates, forks, knives and spoons in counter photos. |
-| Object history | Complete | Records, per class, what was put down and taken away, each with the interval between two photos. A change is confirmed in 2 photos in a row, so one missed detection is never a removal. |
-| Moves | Complete | A second run per session records what moved on the counter, with the phone held still, for example on a stand. |
-| Assistant | Complete | Claude answers questions through read-only, allowlisted history lookups. Every time and count in an answer is checked against those lookups before it is shown. |
-| History service and website | Complete | A FastAPI service owns the history, the photos and the Claude key. The Next.js site (Counterlog) shows photos with boxes, counts, changes, moves, comparisons, a 3D counter and the Ask tab. |
-| Sessions from phone videos | Complete | Upload a video on the website. The service picks still frames, runs the detector, and adds the session to the history. |
-| Evaluation | Complete | The detector is scored on held-out photos, the history on sessions with known contents, and the assistant's answers against the history (results below). |
-| Tests and CI | Complete | About 960 Python tests and 393 web tests, run by GitHub Actions on every pull request. |
+> [!TIP]
+> To ask your own questions on the website's **Ask** tab, put `ANTHROPIC_API_KEY=...` in a
+> `.env` file in the repository root and reload the page. It works while the demo is running,
+> with no restart.
 
-### Results
+The demo's photos and model weights are real, so they come with the submission and are kept
+out of Git. [demo/README.md](demo/README.md) lists the files and gives the manual commands.
 
-- **Detector.** On 68 held-out test photos, the best model finds 453 of 470 objects and 189 of
-  203 pieces of cutlery (93%), with mAP50-95 0.934. Every training run and score is in
-  [detector results](docs/detector-results.md) and in MLflow.
-- **History.** The first kitchen's 8 sessions (145 photos) keep the same seven objects in every
-  photo. On them the counting history recorded just 1 false change, against 323 for an
-  appearance-based tracker built and compared in this project.
-- **Assistant.** In the three answers recorded for the demo, every time and count was found in
-  the history: 2 of 2, 4 of 4 and 1 of 1.
+## Results
+
+<table>
+<tr>
+<td align="center"><h3>93%</h3>of cutlery found<br><sub>189 of 203, on 68 held-out photos</sub></td>
+<td align="center"><h3>453 / 470</h3>objects found<br><sub>same 68 held-out photos</sub></td>
+<td align="center"><h3>0.934</h3>mAP50-95<br><sub>best YOLO26s model</sub></td>
+</tr>
+<tr>
+<td align="center"><h3>1 vs 323</h3>false changes<br><sub>counting history against an appearance tracker, 8 sessions, 145 photos</sub></td>
+<td align="center"><h3>7 / 7</h3>times and counts verified<br><sub>in the demo's recorded assistant answers</sub></td>
+<td align="center"><h3>1,350+</h3>automated tests<br><sub>about 960 Python and 393 web, run in CI</sub></td>
+</tr>
+</table>
+
+- **Detector.** Every training run and score is in [detector results](docs/detector-results.md)
+  and in MLflow.
+- **History.** The first kitchen's 8 sessions keep the same seven objects in every photo. On
+  them the counting history recorded just 1 false change, against 323 for an appearance-based
+  tracker built and compared in this project.
+- **Assistant.** Before an answer is shown, every time and count in it is checked against the
+  lookups it made.
 - **Privacy.** The browser never sees the history file, the full-size photos or the Claude key.
   Photos reach the page downscaled, with EXIF and GPS removed.
 
+## Project status
+
+| Part | Status | What it does |
+| --- | :---: | --- |
+| Detector | ✅ Complete | A fine-tuned YOLO26s finds cups, glasses, plates, forks, knives and spoons |
+| Object history | ✅ Complete | Records per class what was put down and taken away, each with its interval. A change must hold in 2 photos in a row, so one missed detection is never a removal |
+| Moves | ✅ Complete | A second run per session records what moved on the counter, with the phone held still, for example on a stand |
+| Assistant | ✅ Complete | Claude answers through read-only, allowlisted history lookups, and every answer is checked against them |
+| History service and website | ✅ Complete | FastAPI owns the history, the photos and the key. The Next.js site shows photos with boxes, counts, changes, moves, comparisons, a 3D counter and the Ask tab |
+| Sessions from phone videos | ✅ Complete | Upload a video on the website; the service picks still frames, runs the detector and adds the session |
+| Evaluation | ✅ Complete | The detector on held-out photos, the history on sessions with known contents, and the assistant's answers against the history |
+| Tests and CI | ✅ Complete | About 960 Python tests and 393 web tests, run by GitHub Actions on every pull request |
+
 ## How it works
 
-1. **Detect.** A YOLO26s model, fine-tuned on Kaggle close-ups and 449 labelled counter photos
-   from three kitchens, finds cups, glasses, plates, forks, knives and spoons in each photo
-   (`objhist_detection.detect`). It writes one JSON file per session
-   ([ADR 0005](docs/adr/0005-detector-output-file-for-the-tracker.md)).
-2. **Store.** `objhist_tracking.import_detections` saves the detections, with each photo's
-   capture time and time zone, in a SQLite history with versioned migrations
-   ([ADR 0006](docs/adr/0006-history-store-schema-and-detection-import.md)).
-3. **Count.** `objhist_tracking.count_session` turns the per-class counts into added and removed
-   events with their intervals ([ADR 0007](docs/adr/0007-class-count-history.md)). A missed
-   detection in one photo is not a removal. With `--moves`, a second run also records moves
-   ([ADR 0012](docs/adr/0012-class-count-moves.md)).
-4. **Serve.** The history service (`packages/service`, FastAPI) reads the history read-only and
-   serves it, the photos (downscaled, with EXIF and GPS removed) and the assistant
-   ([ADR 0008](docs/adr/0008-history-service-api.md)).
-5. **Show and ask.** The Next.js website shows the history. The assistant (`packages/assistant`)
-   answers with Claude (default model `claude-opus-5-5`) through read-only lookups, and says
-   when the history does not hold the answer.
+```mermaid
+flowchart LR
+    A["Photos or<br>a phone video"] --> B["YOLO26s<br>detector"]
+    B --> C[("SQLite<br>history")]
+    C --> D["Counting tracker<br>changes and moves"]
+    D --> C
+    C --> E["FastAPI<br>history service"]
+    E --> F["Next.js website<br>(Counterlog)"]
+    E <--> G["Claude assistant<br>read-only lookups"]
+```
+
+| Stage | What happens | Where |
+| --- | --- | --- |
+| **Detect** | A YOLO26s model, fine-tuned on Kaggle close-ups and 449 labelled counter photos from three kitchens, finds the objects in each photo and writes one JSON file per session | `objhist_detection.detect`, [ADR 0005](docs/adr/0005-detector-output-file-for-the-tracker.md) |
+| **Store** | The detections are saved with each photo's capture time and time zone, in a SQLite history with versioned migrations | `objhist_tracking.import_detections`, [ADR 0006](docs/adr/0006-history-store-schema-and-detection-import.md) |
+| **Count** | Per-class counts become added and removed events with their intervals; with `--moves`, a second run records moves | `objhist_tracking.count_session`, [ADR 0007](docs/adr/0007-class-count-history.md), [ADR 0012](docs/adr/0012-class-count-moves.md) |
+| **Serve** | The service reads the history read-only and serves it, the photos (downscaled, EXIF and GPS removed) and the assistant | `packages/service`, [ADR 0008](docs/adr/0008-history-service-api.md) |
+| **Show and ask** | The website shows the history; the assistant answers with Claude (default `claude-opus-5-5`) and says when the history does not hold the answer | `apps/web`, `packages/assistant` |
+
+### What it detects
+
+<table>
+<tr>
+<td align="center"><img src="apps/web/public/demo/counter-closeup-cup.webp" width="120" alt="Rendered cup"><br>cup</td>
+<td align="center"><img src="apps/web/public/demo/counter-closeup-glass.webp" width="120" alt="Rendered glass"><br>glass</td>
+<td align="center"><img src="apps/web/public/demo/counter-closeup-plate.webp" width="120" alt="Rendered plate"><br>plate</td>
+<td align="center"><img src="apps/web/public/demo/counter-closeup-fork.webp" width="120" alt="Rendered fork"><br>fork</td>
+<td align="center"><img src="apps/web/public/demo/counter-closeup-knife.webp" width="120" alt="Rendered knife"><br>knife</td>
+<td align="center"><img src="apps/web/public/demo/counter-closeup-spoon.webp" width="120" alt="Rendered spoon"><br>spoon</td>
+</tr>
+</table>
 
 ## Data
 
 The 450 counter photos (19 sessions with capture times), the labels, the train/val/test split
-and the trained models are not in GitHub. The photos are private and the files are large. Ask
-Benoy for the private data package; [data/README.md](data/README.md) describes the layout. The
-Kaggle close-ups used in training are not in the package either, because their rules forbid
-redistribution. For retraining only, download them from
+and the trained models are kept out of GitHub, because the photos are private and the files
+are large. Ask Benoy for the private data package; [data/README.md](data/README.md) describes
+the layout, and the [data card](docs/data-card.md) records sources, licences and splits. For
+retraining, download the Kaggle close-ups from
 [Kaggle Kitchenware Classification](https://www.kaggle.com/competitions/kitchenware-classification/data)
-(sign in and accept the rules on the Rules tab first). The [data card](docs/data-card.md)
-records sources, licences and splits.
+(sign in and accept the rules on the Rules tab first); their rules forbid redistribution.
 
 ## Quick start
 
@@ -173,6 +235,9 @@ the browser never sees any of them. Run both in two terminals:
 make service      # http://127.0.0.1:8000 (API docs at /docs); reads .env itself
 make dev-web      # http://127.0.0.1:3000 (landing page), http://127.0.0.1:3000/app (console)
 ```
+
+<details>
+<summary><b>Settings, page addresses, video sessions, moves, tracing and the synthetic demo</b></summary>
 
 The service reads `OBJHIST_HISTORY_PATH` (default `data/histories/history.sqlite`), the photos
 under `OBJHIST_SEQUENCES_DIR` (default `data/raw/sequences`) and `OBJHIST_ASSISTANT_PRESET`
@@ -262,6 +327,8 @@ The site uses the Archivo and Architects Daughter fonts (SIL Open Font License 1
 served by the app itself, so the site makes no requests to font services. Its design system is
 written down in `apps/web/DESIGN.md`.
 
+</details>
+
 ## Experiment tracking (MLflow)
 
 All detector training runs are in a local MLflow store, `runs/mlflow/` (ignored by Git), so they
@@ -281,6 +348,9 @@ Then open <http://127.0.0.1:5000> and the **objhist-detector** experiment.
 | **Runs** (<http://127.0.0.1:5000/#/experiments/1/runs>) | One row per training run. Click a name for its parameters, per-epoch curves, tags (folder, checkpoint SHA-256) and artifacts (plots, `results.csv`, score files). Tick several runs and click **Compare** for side-by-side curves. Use **Columns** to add held-out scores, for example search "cutlery". |
 | **Models** | One model per run: its checkpoint (`best.pt` unless chosen otherwise), the validation metrics of that epoch, and the held-out scores of those weights. The current best model has the tag `objhist.current_best = true`. |
 | Evaluation runs, Traces, and other GenAI tabs | Not used. They are for LLM apps and stay empty for training runs. |
+
+<details>
+<summary><b>What MLflow records, its commands, and how the best model is chosen</b></summary>
 
 ### What is recorded
 
@@ -329,6 +399,8 @@ are set (see `.env.example`); without them Ultralytics warns and trains without 
 `uv run python -m objhist_detection.experiment_tracking init` once before such a run, or MLflow
 puts its artifacts in `./mlartifacts` instead of `runs/mlflow/artifacts`. Afterwards, run
 `import-runs` and `log-models` on it.
+
+</details>
 
 ## Repository layout
 
